@@ -11,8 +11,9 @@ declare const process: { env: Record<string, string | undefined> };
 // and imports from this, and `assetUrl()` covers the assets fetched by URL string.
 const base = process.env.COZY_BASE ?? "/";
 
-// Stamped into the bundle so a running page can say which commit it is. The Dockerfile
-// passes Railway's RAILWAY_GIT_COMMIT_SHA in as COZY_COMMIT; a local build leaves it unset
+// Stamped into the bundle so a running page can say which commit it is. CI's Pages build
+// passes the commit in as COZY_COMMIT (the Dockerfile does the same from Railway's
+// RAILWAY_GIT_COMMIT_SHA); a local build leaves it unset
 // and the app reports "dev" rather than claiming a commit it cannot vouch for.
 const commit = process.env.COZY_COMMIT ?? "";
 

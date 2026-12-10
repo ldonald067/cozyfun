@@ -34,3 +34,37 @@ jobs:
 
       - name: Run full local gate
         run: npm run check
+
+      # The site is GitHub Pages, at pixelfun.littlealbumclub.net. `check` builds too, but its
+      # last build may be the subpath smoke's and carries no commit, so this one is built for the
+      # domain root and stamped, which is what `npm run deploy:verify` reads back.
+      - name: Build the site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          COZY_COMMIT: ${{ github.sha }}
+        run: npm run build
+
+      - name: Upload the site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: app/dist
+
+  # Only after the gate passes, so nothing reaches players that CI has not passed.
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

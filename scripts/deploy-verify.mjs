@@ -21,11 +21,10 @@
 //      to the slower JS engine and looks fine.
 //   4. The running app says "wasm sim online" rather than "js fallback". Point 3 checks the
 //      header; this checks the outcome, and they can disagree.
-//   5. CI actually passed for the commit that is live. Railway builds from `main` on push,
-//      on its own clock and with no knowledge of GitHub Actions, so a commit can be serving
-//      happily while its CI run is still going — or has already failed. Every other check
-//      here would say "green" about it. A GREEN DEPLOY IS NOT A GREEN BUILD unless somebody
-//      asks, so this asks.
+//   5. CI actually passed for the commit that is live. Railway built from `main` on its own
+//      clock, so a commit could serve while its CI run was still going or had failed. GitHub
+//      Pages deploys only after the gate passes, but a host can change again, a hand deploy
+//      skips CI, and A GREEN DEPLOY IS NOT A GREEN BUILD unless somebody asks, so this asks.
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import {
