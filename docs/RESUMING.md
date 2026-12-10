@@ -39,17 +39,16 @@ The `.ps1` scripts in `scripts/` are for Windows only; on a Mac or Linux, use th
 
 ## 3. If the site is down
 
-The game was served at `pixelfun.littlealbumclub.net` by a Railway service, building from `main`,
-and `littlealbumclub.net` shows it in an iframe that points to `pixelfun.littlealbumclub.net/embed.html`.
-If the Railway service or domain was let go, the main site's iframe shows an error until it
-is either pointed somewhere else or removed. That change lives in the site's own repository, not
-here.
+Since 2026-12-10 the game is on **GitHub Pages**, which is free for this public repository:
+CI deploys it after every green push to `main`, at `pixelfun.littlealbumclub.net`.
+`littlealbumclub.net` shows it in an iframe that points to `pixelfun.littlealbumclub.net/embed.html`;
+that main site was also on Railway, and whether it is up is that site's own repository's business.
 
-To bring the game back, follow `docs/EMBEDDING.md`, "How this one is deployed". Three things
-there are easy to get wrong. Railway only shows the custom-domain button after a service has
-deployed once. The domain needs two DNS records: the CNAME and a `_railway-verify` TXT record.
-And `.railway/railway.ts` is not applied by a push: run `railway config plan`, read every line,
-then `railway config apply`. Leave `COZY_BASE` unset for a domain root.
+If the game is down, check in this order: `gh run list` (did the deploy job run and pass?),
+the repository's Settings → Pages (still on, source "GitHub Actions", custom domain set), and
+the domain's DNS at Network Solutions (`pixelfun` must be a CNAME to `ldonald067.github.io`,
+and the domain must not have expired). `docs/EMBEDDING.md`, "How this one is deployed", has the
+details, and the old Railway setup if a container host is ever wanted again.
 
 Any static host works too, as long as it serves `.wasm` as `application/wasm`
 (`scripts/serve-static.mjs` does). The same section explains why the site that embeds the game
@@ -92,7 +91,7 @@ These come from months of working together. Each was learned the hard way.
   "not worth it". Payoffs land in the pixels or in sound, not in new panels. Hidden
   two-material discoveries are welcome, as long as a player can stumble on them in ordinary play.
 - **Work in batches:** build, run `npm run check`, commit, push, then check CI with
-  `gh run list`. A red CI run makes Railway skip that commit for good; it takes a new push.
+  `gh run list`. A red CI run deploys nothing; fix it or rerun it before believing the site.
 - **The visual direction** since 2026-10-30 is "a mix of realism but still pixel art", one
   batch of materials at a time, keeping what makes each material itself.
 - **Usage was always tight.** Keep sessions lean: search long docs with `grep -n` and read only

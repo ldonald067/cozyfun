@@ -429,8 +429,8 @@ The root npm scripts are the entrypoints. Each has a Windows `.ps1` wrapper in `
   could be looked for, "is the deployed binary even the same code" had to be answered by
   hand, by running a scenario through the downloaded wasm.
 
-  Vite stamps `__COZY_COMMIT__` from `COZY_COMMIT`, the Dockerfile feeds it Railway's
-  `RAILWAY_GIT_COMMIT_SHA` (via `ARG` — the only way a Dockerfile sees a build variable), and
+  Vite stamps `__COZY_COMMIT__` from `COZY_COMMIT`, which CI's Pages build sets to the
+  commit (the Dockerfile fed it Railway's `RAILWAY_GIT_COMMIT_SHA` via `ARG` while that was the host), and
   the app carries it as `data-cozy-commit`. Five assertions, each a way a deploy is wrong
   while looking normal: the page boots and reports a commit, that commit is the expected one,
   the wasm arrives as `application/wasm`, the app says "wasm sim online" rather than
@@ -439,7 +439,10 @@ The root npm scripts are the entrypoints. Each has a Windows `.ps1` wrapper in `
   disagree. A build with no commit stamps `dev`, which the gate fails on rather than passing
   over.
 
-  **A green deploy is not a green build.** Railway builds from `main` on push, on its own
+  **A green deploy is not a green build.** Since 2026-12 the host is GitHub Pages, deployed by
+  a CI job that runs only after the gate passes, so the two can no longer disagree by default;
+  the check stays because a host can change again. The rest of this entry is about Railway,
+  which was the host until then. Railway builds from `main` on push, on its own
   clock and with no knowledge of GitHub Actions, so a commit can be serving happily while its
   CI run is still going — or has already failed. Every other assertion here would call that
   deployment fine. The CI check is keyed on the SERVED sha rather than local `HEAD`, because
@@ -477,7 +480,7 @@ The root npm scripts are the entrypoints. Each has a Windows `.ps1` wrapper in `
   anybody ever checked it — which also covers manual redeploys and rollbacks, neither of
   which the toggle gates.
 
-- `npm run config:drift`: asks whether the Railway configuration in this repo is the one
+- `npm run config:drift` (inactive since Railway hosting ended in 2026-12): asks whether the Railway configuration in this repo is the one
   Railway is actually running. It exists because the migration off `railway.json` changed
   something that looks like nothing: **the authoring file no longer applies itself.**
 

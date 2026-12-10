@@ -6,9 +6,19 @@ host that serves files. The two things that actually decide whether an embed wor
 
 ## How this one is deployed
 
-`pixelfun.littlealbumclub.net` is live: a Railway service named `cozyfun`, sharing a project
-with the `album-club` service, building from this repo on `main`. A push to `main` redeploys
-the game and the site repo is never touched — `littlealbumclub.net` simply iframes it.
+`pixelfun.littlealbumclub.net` is GitHub Pages, since 2026-12-10. The `deploy` job in
+`.github/workflows/ci.yml` runs only after the full gate passes on a push to `main`: it builds
+for the domain root with `COZY_COMMIT` set to the commit, so `deploy:verify` can read it back,
+and publishes `app/dist`. The domain is a CNAME, `pixelfun` to `ldonald067.github.io`, at
+Network Solutions, and the repository's Pages settings hold the custom domain and HTTPS.
+GitHub serves `.wasm` as `application/wasm`. A push to `main` redeploys the game and the site
+repo is never touched — `littlealbumclub.net` simply iframes it.
+
+### The Railway setup, until 2026-12 (inactive)
+
+Railway hosting ended in 2026-12. Its files are kept because they work for any container host,
+and this is how it was run: a Railway service named `cozyfun`, sharing a project with the
+`album-club` service, building from this repo on `main`.
 
 Two things that were not obvious while setting this up, recorded so they are not rediscovered
 the hard way. Railway only offers the **Custom Domain** button on a service that has deployed
@@ -267,14 +277,20 @@ type, or if the app fell back to the JS engine. Then, by hand, for the things it
 
 ### When a push does not deploy
 
-**Check CI before `deploy:verify`.** Run `gh run list` after any push. The service waits for
-CI (`checkSuites: true`), and a red run makes Railway skip that commit for good: a rerun that
-goes green does not bring it back, so a good commit that failed on a flake needs a rerun to
-confirm the flake and then a new push. If the flake is Chrome failing to launch, read its
+**Check CI before `deploy:verify`.** Run `gh run list` after any push. The `deploy` job runs
+only when the gate passes, so a red run deploys nothing. Rerunning a failed run with
+`gh run rerun <id>` redeploys that commit once it goes green.
+If the deploy job itself failed, `gh run view <id> --log-failed` names the step; a Pages
+deploy fails when Pages is switched off in the repository settings or its source is not
+"GitHub Actions".
+
+The rest of this section is from the Railway setup. There, a red run made Railway skip that
+commit for good: a rerun that went green did not bring it back, so a good commit that failed
+on a flake needed a rerun to confirm the flake and then a new push. If the flake is Chrome failing to launch, read its
 stderr first: `launchBrowserOnce` in `scripts/browser-qa-helpers.mjs` waits 30 s and appends
 Chrome's stderr to the error.
 
-**If a push makes no deployment at all**, check https://status.railway.com first: during
+**If a push made no Railway deployment at all**, check https://status.railway.com first: during
 Railway's outage on 2026-10-21 builds stopped, and the service caught up on its own once they
 resumed. If the commit still
 has no deployment, deploy it from the service's GitHub source:

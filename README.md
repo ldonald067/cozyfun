@@ -123,10 +123,10 @@ Some key reactions:
 - `app/public/rooms` contains local room backdrop images used by those scene definitions.
 - `app/public/embed.html` is the click-to-load poster used when the sandbox is iframed into another site.
 - `scripts/*.mjs` are the cross-platform build, test, and QA steps invoked by the root npm scripts; `scripts/*.ps1` are Windows wrappers around them.
-- `scripts/serve-static.mjs` is the production server used by the container deploy.
-- `Dockerfile` and `railway.json` define the standalone deploy.
+- `.github/workflows/ci.yml` runs the gate and, on `main`, deploys the site to GitHub Pages.
+- `Dockerfile`, `.railway/railway.ts` and `scripts/serve-static.mjs` are the container deploy used until 2026-12, kept for any container host.
 
-The app is static after build. There is no account system, database, cloud save, hidden streaming dependency, or paid API dependency; the only server is `serve-static.mjs`, which serves files and nothing else. Desk Radio is an optional visible YouTube player supplied by the user.
+The app is static after build. There is no account system, database, cloud save, hidden streaming dependency, or paid API dependency; any static host that serves `.wasm` as `application/wasm` can run it. Desk Radio is an optional visible YouTube player supplied by the user.
 
 The Rust sim and the JavaScript fallback must stay byte-for-byte identical. `npm run test:parity` drives every scenario in `scripts/smoke-parity.mjs` through both engines and compares every cell each tick. Changing a rule in one engine and not the other is the single easiest way to break this project.
 
@@ -148,7 +148,7 @@ Imports are validated before loading. A scene must match the current world size.
 
 ## Deployment
 
-The live deploy is a container: `Dockerfile` builds both toolchains and `scripts/serve-static.mjs` serves the result, with `railway.json` pinning the Dockerfile builder. Pushing `main` redeploys `pixelfun.littlealbumclub.net`, which `littlealbumclub.net` iframes.
+The live deploy is GitHub Pages: after the gate passes on `main`, CI builds the site, stamps it with the commit and publishes it to `pixelfun.littlealbumclub.net`, which `littlealbumclub.net` iframes. Until 2026-12 it was a Railway container (`Dockerfile`, `scripts/serve-static.mjs`), which still works on any container host.
 
 For a plain static host (Cloudflare Pages and similar) instead:
 
@@ -177,7 +177,7 @@ Three gates sit outside `check`, because they need the live service rather than 
 ```txt
 deploy:verify   is the running deployment the commit you think it is, on the wasm engine
 qa:live         that, then browser and visual QA against COZY_QA_URL
-config:drift    is the Railway config in .railway/railway.ts the one Railway is running
+config:drift    is the Railway config in .railway/railway.ts the one Railway is running (inactive)
 ```
 
 And three measurement tools, which report rather than pass or fail:

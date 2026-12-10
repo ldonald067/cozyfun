@@ -81,14 +81,15 @@ check fail when it stops witnessing it.
 
 ## Deploy
 
-Pushing to `main` redeploys the game by itself. The site repo is never involved; it holds one
-iframe pointing at `pixelfun.littlealbumclub.net/embed.html`.
+Pushing to `main` redeploys the game by itself: CI runs the full gate, then builds the site,
+stamps it with the commit and publishes it to **GitHub Pages**, which serves
+`pixelfun.littlealbumclub.net` (a CNAME at Network Solutions). Nothing deploys when the gate
+fails. The site repo is never involved; it holds one iframe pointing at
+`pixelfun.littlealbumclub.net/embed.html`.
 
-**That is true of CODE and not of deploy CONFIG.** `.railway/railway.ts` replaced the
-deprecated `railway.json`, and it does not apply itself — Railway evaluates it through the
-CLI on an explicit `railway config apply`, where `railway.json` was read on every deploy.
-Editing it, committing and watching a green deploy changes nothing. `npm run config:drift`
-is what says so.
+Until 2026-12 the host was Railway. Its `Dockerfile`, `.railway/railway.ts`,
+`scripts/serve-static.mjs` and `npm run config:drift` are still here but nothing runs them;
+`docs/EMBEDDING.md` keeps how that setup worked, for any container host.
 
 `COZY_BASE` must stay unset for that deploy — it serves from its own root. Set it only when
 handing the build to another server to mount under a path.
