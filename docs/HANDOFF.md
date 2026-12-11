@@ -3,7 +3,8 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit
 messages carry each batch's measurements. Written 2026-10-31, after the solids batch: stone, sand,
 soil, ice, glass, wood and wall drawn as the real thing. Nothing else is in flight. The project was
-paused on 2026-11-03; `docs/RESUMING.md` covers setting up again and where the scratch tools went.*
+paused on 2026-11-03; `docs/RESUMING.md` covers setting up again and where the scratch tools went.
+Since 2026-12-10 the game is hosted on GitHub Pages, free, instead of Railway; see "Hosting" below.*
 
 ## Keep chats lean
 
@@ -356,13 +357,37 @@ publish against a stale version is refused.
 5. **Sabotage the rule in the sim**, both ways where it has two sides (never fires, always
    fires). This catches a witness of the wrong kind: a position standing in for a speed.
 
+## Hosting
+
+The game moved from Railway to **GitHub Pages** on 2026-12-10, because the owner stopped paying
+for a monthly host. It is free while the repo stays public.
+
+- **How it deploys:** the `deploy` job in `.github/workflows/ci.yml` runs only after the full
+  gate passes on a push to `main`. It builds with `COZY_COMMIT` and publishes `app/dist`.
+- **The domain:** a CNAME at Network Solutions points `pixelfun` to `ldonald067.github.io`.
+  GitHub Pages holds the custom domain, a Let's Encrypt certificate it renews itself, and
+  enforced HTTPS. `deploy:verify` passed all five checks on 0dcd16c.
+- **The Railway files are inactive.** `Dockerfile`, `.railway/railway.ts`,
+  `scripts/serve-static.mjs` and `config:drift` are kept for a future container host.
+  `docs/EMBEDDING.md` has both setups, and `docs/RESUMING.md` §3 the order to troubleshoot in.
+- **The main site is down.** `littlealbumclub.net` (the `@` CNAME) still points at Railway, so
+  the Cozy Vibes iframe that embeds this game shows nothing. It lives in a separate repo and is
+  not this project's job unless the owner asks.
+- **Not done, recommended:** verify the domain in the owner's GitHub account (Settings → Pages →
+  Add a domain, plus one TXT record) so nobody else can claim `pixelfun` if Pages is ever off.
+- **If `deploy:verify` fails only on the wasm check with a JSON 404**, suspect the machine's
+  DNS cache before the deploy. Node uses the system resolver and the browser does not, so a
+  stale cache can show a half-pass. Compare `dig +short` with
+  `curl --resolve <host>:443:185.199.108.153`, or flush the cache (macOS:
+  `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`).
+
 ## How to work
 
 - **Branch until green.** A push to `main` deploys once CI passes. Fast-forward `main` after
   the full gate, check `gh run list`, then `npm run deploy:verify`; add
   `COZY_QA_URL=https://pixelfun.littlealbumclub.net npm run qa:live` when players can see the
   change. When a push does not deploy, `docs/EMBEDDING.md` ("When a push does not deploy")
-  has the recovery. `deploy:verify` checks the game page, not `embed.html`: for a poster
+  has the recovery for Pages. `deploy:verify` checks the game page, not `embed.html`: for a poster
   change, capture the live poster too (`.tmp/poster/shot.mjs`, `motion.mjs`).
 - **Seconds are ticks over ~20**, never 60 (`TICKS_PER_SECOND` in
   `scripts/interaction-scenes.mjs`).
