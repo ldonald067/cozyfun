@@ -1677,12 +1677,29 @@ function assertFloor(label, floor, worst, detail) {
     if (top < 0) continue; for (let y = top + 1; y <= 85; y++) if (at(x, y) === MATERIAL.Soil && inside(x, y, MATERIAL.Soil, 0)) (y <= top + 2 ? soilTop : y >= top + 6 && at(x - 1, y) === MATERIAL.Soil && at(x + 1, y) === MATERIAL.Soil ? soilDeep : []).push([x, y]); }
 
   // Wall: a block is one piece, so tone changes between blocks more than inside them.
-  const toneByBlock = new Map();
-  for (const [x, y] of region(254, 296, 50, 85, MATERIAL.Wall, 2)) { const off = ((y >> 2) & 1) * 2, bx = (x + off) & 7, by = y & 3; if (bx < 2 || by < 2) continue;
+  const toneByBlock = new Map(), wall = region(254, 296, 50, 85, MATERIAL.Wall, 2);
+  for (const [x, y] of wall) { const off = ((y >> 2) & 1) * 2, bx = (x + off) & 7, by = y & 3; if (bx < 2 || by < 2) continue;
     const k = ((x + off) >> 3) * 1000 + (y >> 2); (toneByBlock.get(k) ?? toneByBlock.set(k, []).get(k)).push(lum(colourOf(x, y))); }
   const blockMeans = [...toneByBlock.values()].filter((v) => v.length >= 8).map(avg);
   const blockSpread = Math.sqrt(avg(blockMeans.map((m) => (m - avg(blockMeans)) ** 2)));
   const inBlock = avg([...toneByBlock.values()].filter((v) => v.length >= 8).map((v) => Math.sqrt(avg(v.map((l) => (l - avg(v)) ** 2)))));
+  // Weather lies on a wall too: of every face and joint pair, the share where the joint is darker by a
+  // step you can see, under a wet, frozen or starry skin. A plain wall is 1; a wall gone to static is near half.
+  const wallFaces = [], wallJoints = [];
+  for (const [x, y] of wall) { const off = ((y >> 2) & 1) * 2, bx = (x + off) & 7, by = y & 3; (bx === 0 || by === 0 ? wallJoints : bx >= 2 && by >= 2 ? wallFaces : []).push([x, y]); }
+  const jointsUnder = (flag) => {
+    const f = wallFaces.map(([x, y]) => lum(colourOf(x, y, T, flag))).sort((a, b) => a - b), j = wallJoints.map(([x, y]) => lum(colourOf(x, y, T, flag)) + 12).sort((a, b) => a - b);
+    let darker = 0, k = 0;
+    for (const v of j) { while (k < f.length && f[k] <= v) k++; darker += f.length - k; }
+    return darker / Math.max(1, f.length * j.length);
+  };
+  // Water gathers at a block's lower edge, so a wet wall's dark drips sit there: in mid-face they read as broken joints.
+  // Asked both ways (review): drips on the bottom row and none in mid-face, and beads standing bright, or a wall
+  // that lost its whole wet look would pass the joints and the cap.
+  const wetL = (x, y) => lum(colourOf(x, y, T, CELL_FLAG.Wet)), wetFace = wallFaces.map(([x, y]) => wetL(x, y)).sort((a, b) => a - b), wetMiddle = wetFace[wetFace.length >> 1];
+  const dripShare = (row) => { const cells = wallFaces.filter(([x, y]) => (y & 3) === row); return [cells.filter(([x, y]) => wetL(x, y) < wetMiddle - 20).length / Math.max(1, cells.length), cells.length]; };
+  const [midDrips, midFaceCount] = dripShare(2), [bottomDrips, bottomFaceCount] = dripShare(3);
+  const wetBeads = wallFaces.filter(([x, y]) => wetL(x, y) > wetMiddle + 25).length / Math.max(1, wallFaces.length);
 
   // Clean boards, the size of the play grid: neighbours, and small pieces of them, never edges.
   const FW = 220, FH = 140;
@@ -1719,11 +1736,12 @@ function assertFloor(label, floor, worst, detail) {
     iceFromWater: redmean(meanColour(iceDeep.map(([x, y]) => colourOf(x, y))), meanColour(waterDeep)),
     sunOverShade: avg(sunny) - avg(shady), glints, deepOverTopsoil: avg(soilDeep.map(([x, y]) => lum(colourOf(x, y)))) - avg(soilTop.map(([x, y]) => lum(colourOf(x, y)))),
     pebbles, blockRatio: blockSpread / Math.max(0.01, inBlock), sheenJog,
+    jointsWet: jointsUnder(CELL_FLAG.Wet), bottomDrips, wetBeads, jointsFrozen: jointsUnder(CELL_FLAG.Frozen), jointsCosmic: jointsUnder(CELL_FLAG.Cosmic),
     stonePieces: showing(flatStone, 22, -1, 4), icePieces: showing(flatIce, 24, 1, 2), woodPieces: showing(flatWood, 18, -1, 8),
   };
-  const caps = { stoneRepeat: repeats(flatStone, 22, -1), woodRepeat: repeats(flatWood, 42, -1), iceRepeat: repeats(flatIce, 24, 1), glintJump, crackShare: measured.crackShare, planeShare: measured.planeShare };
-  note(`\nSolids on painted scenes: ${stone.length} stone, ${wood.length} wood, ${iceBody.length} ice with ${iceRim.length} rim and ${iceDeep.length} deep, ${sunny.length}/${shady.length} sand, ${soilTop.length}/${soilDeep.length} soil, ${blockMeans.length} wall blocks. ${Object.entries({ ...measured, ...caps }).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")}.`);
-  if (stone.length < 800 || wood.length < 800 || iceBody.length < 500 || iceRim.length < 20 || iceDeep.length < 100 || sunny.length < 30 || shady.length < 30 || surfaceGrains.length < 20 || soilTop.length < 40 || soilDeep.length < 100 || blockMeans.length < 12) failures.push("the solids scene saw too little of something to judge.");
+  const caps = { midDrips, stoneRepeat: repeats(flatStone, 22, -1), woodRepeat: repeats(flatWood, 42, -1), iceRepeat: repeats(flatIce, 24, 1), glintJump, crackShare: measured.crackShare, planeShare: measured.planeShare };
+  note(`\nSolids on painted scenes: ${stone.length} stone, ${wood.length} wood, ${iceBody.length} ice with ${iceRim.length} rim and ${iceDeep.length} deep, ${sunny.length}/${shady.length} sand, ${soilTop.length}/${soilDeep.length} soil, ${blockMeans.length} wall blocks with ${wallFaces.length} face and ${wallJoints.length} joint cells. ${Object.entries({ ...measured, ...caps }).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")}.`);
+  if (stone.length < 800 || wood.length < 800 || iceBody.length < 500 || iceRim.length < 20 || iceDeep.length < 100 || sunny.length < 30 || shady.length < 30 || surfaceGrains.length < 20 || soilTop.length < 40 || soilDeep.length < 100 || blockMeans.length < 12 || wallFaces.length < 300 || wallJoints.length < 200 || midFaceCount < 100 || bottomFaceCount < 100) failures.push("the solids scene saw too little of something to judge.");
   // Each between the build and the same thing sabotaged (2026-10-31): `.tmp/solids/sab.py`.
   const FLOORS = [
     ["faceStep", 4.8, "Stone has lost its faces (6.3 built, 3.6 flat)."],
@@ -1743,6 +1761,12 @@ function assertFloor(label, floor, worst, detail) {
     ["deepOverTopsoil", 14, "Soil has lost its dark topsoil (23 built, 4 without)."],
     ["pebbles", 130, "The earth has lost its pebbles (228 grey cells on a board built, 55 without)."],
     ["blockRatio", 2, "A wall's blocks have stopped holding one tone (7.1 built, 0.3 cell by cell)."],
+    // Each between the build and the joints left under the weather or redrawn faint (2026-12-10).
+    ["jointsWet", 0.84, "A wet wall has lost its joints under the beads and reads as static (0.89 built, 0.79 faint, 0.68 without)."],
+    ["bottomDrips", 0.05, "A wet wall's drips have gone from the bottom of its blocks (0.10 built, 0.00 without, 0.01 with no wet look)."],
+    ["wetBeads", 0.12, "A wet wall has lost its beads of condensation (0.24 built, 0.00 without)."],
+    ["jointsFrozen", 0.9, "Frost has filled a wall's joints and it reads as static (1.00 built, 0.75 faint, 0.46 without)."],
+    ["jointsCosmic", 0.93, "A starry skin hides a wall's joints (1.00 built, 0.85 faint, 0.84 without)."],
     ["sheenJog", 0.25, "Glass's sheen has gone ruler straight (0.54 built, 0)."],
     ["stonePieces", 0.8, "A small piece of stone can land with no crack on it (0.96 built, 0.65 sparse)."],
     ["icePieces", 0.65, "A small piece of ice can land with no fracture in it (0.82 built, 0.46 sparse)."],
@@ -1755,6 +1779,7 @@ function assertFloor(label, floor, worst, detail) {
     ["crackShare", 0.18, "Stone has cracked on every face: crazy paving, not a rock (0.10 built, 0.27)."],
     ["planeShare", 0.12, "Ice has so many planes it is marble again (0.04 built, 0.22)."],
     ["glintJump", 90, "A glint flashes instead of swelling (39 built, 273 switched)."],
+    ["midDrips", 0.03, "A wet wall's dark drips have spread over its faces and read as broken joints (0.00 built, 0.06 scattered)."],
   ];
   for (const [name, floor, why] of FLOORS) if (!(measured[name] >= floor)) failures.push(`solids: ${name} ${measured[name].toFixed(2)}, floor ${floor}. ${why}`);
   for (const [name, cap, why] of CAPS) if (!(caps[name] <= cap)) failures.push(`solids: ${name} ${caps[name].toFixed(2)}, cap ${cap}. ${why}`);

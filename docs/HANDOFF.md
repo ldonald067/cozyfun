@@ -1,9 +1,10 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit
-messages carry each batch's measurements. Written 2026-10-31, after the solids batch: stone, sand,
-soil, ice, glass, wood and wall drawn as the real thing. Nothing else is in flight. The project was
-paused on 2026-11-03; `docs/RESUMING.md` covers setting up again and where the scratch tools went.
+messages carry each batch's measurements. Written 2026-12-10, after walls in weather: a wet, frozen
+or starry wall keeps its joints, as stone keeps its cracks. Nothing else is in flight. The project was
+paused on 2026-11-03 and resumed on 2026-12-10; `docs/RESUMING.md` covers setting up again and where
+the scratch tools went.
 Since 2026-12-10 the game is hosted on GitHub Pages, free, instead of Railway; see "Hosting" below.*
 
 ## Keep chats lean
@@ -29,21 +30,16 @@ The owner hits usage limits early.
 
 **The owner's direction (2026-10-30): "a mix of realism but still pixel art" for every element,
 one batch at a time.** They chose it on seeing the tuned water, and they decide from pictures that
-move. Water, heat, moonwater, oil and the solids are live. Start here:
+move. Water, heat, moonwater, oil, the solids and walls in weather are live. Start here:
 
-1. **First: walls in weather.** A wet, frozen or cosmic wall loses its bricks under the overlay; a
-   scorched one keeps them. `node .tmp/solids/states.mjs` then `python3 .tmp/solids/states.py` writes
-   `.tmp/solids/states.png`, where the wall column shows it (each material plain, wet, frozen, scorched,
-   cosmic; today on the left). Stone had the same fault and the fix to start from is at the end of
-   `stoneColor`: the structure is drawn again over the weather. The walls' overlays are in `wallColor`, and
-   each has a reason in its comment. Condensation was made into beads because a flat wash measured a delta
-   of 37, so the beads must still read as beads over the mortar. Gate it the way `crackWet` and
-   `crackCosmic` are gated in the probe's solids block, sabotage it, and show the owner the wall column
-   before and after. Renderer only.
-2. **Next batch: living things** (moss, fungus, flowers, stems, seeds, pollen; already detailed, so
+1. **First: living things** (moss, fungus, flowers, stems, seeds, pollen; already detailed, so
    small changes). The film template is `.tmp/solids/` (`film.mjs`, `sheet.py`, `sab.py`, `perf.mjs`,
-   `states.mjs`, `board.mjs`).
-3. **After that:** stardust, meteor, rocket and spark (the last three onto the heat scale, `heatColor`).
+   `states.mjs`, `board.mjs`); `walls-film.mjs` and `walls-thin.mjs` film weather in real play. Walls
+   taught one thing to carry over: `states.mjs` paints a flag over a whole block, and play does not.
+   Water, ice and stardust weather only the skin of a wall they touch, one to three cells, so the
+   before/after that looked plain on the states board was subtle in play. Measure on the cells play
+   weathers before promising a look.
+2. **After that:** stardust, meteor, rocket and spark (the last three onto the heat scale, `heatColor`).
    One shared idea is left for interactions: light that fades with distance, so fire lights nearby
    water and stone.
 

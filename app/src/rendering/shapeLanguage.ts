@@ -276,6 +276,7 @@ function wallColor({ variant, age, energy, flags, cells, width, height, x, y }: 
   const scorched = Boolean(flags & CELL_FLAG.Scorched);
   const cosmic = Boolean(flags & CELL_FLAG.Cosmic);
   const chipped = edge.count > 0 && ((hash + x * 3 + y * 5) % 37 === 0 || (brickX === 6 && brickY === 2));
+  const damp = dampContact.count > 0 || Boolean(flags & CELL_FLAG.Wet) || energy > 30;
 
   // A block was cut as one piece, so it keeps one tone from end to end.
   const block = hashCell((x + brickOffset) >> 3, y >> 2, 9);
@@ -286,7 +287,7 @@ function wallColor({ variant, age, energy, flags, cells, width, height, x, y }: 
   if (edge.top || edge.left) out = mixRgb(out, [236, 241, 248], 0.3);
   if (edge.right || edge.bottom) out = mixRgb(out, [28, 32, 41], 0.24);
   if (chipped) out = mixRgb(out, [20, 24, 31], 0.48);
-  if (dampContact.count > 0 || flags & CELL_FLAG.Wet || energy > 30) {
+  if (damp) {
     out = mixRgb(out, [83, 105, 114], dampContact.bottom ? 0.34 : 0.26);
     if (brickX === 0 || brickY === 0 || dampContact.top) out = mixRgb(out, [129, 164, 173], 0.18);
     if ((brickX === 1 || brickY === 3) && hash % 4 === 0) out = mixRgb(out, [154, 184, 188], 0.18);
@@ -296,9 +297,11 @@ function wallColor({ variant, age, energy, flags, cells, width, height, x, y }: 
     // The flag branch used to share the mild damp wash above, and the whole interaction
     // measured a colour delta of 37: it fired constantly and showed almost nothing. Beads
     // echo the glass-dew language so "condensed" looks like the same physics everywhere.
+    // Water runs down a face and gathers at its lower edge, so the dark drips sit along the
+    // bottom of each block: scattered over the face they read as broken joints.
     out = mixRgb(out, [66, 88, 99], 0.3);
     if (hash % 5 === 0) out = mixRgb(out, [196, 226, 234], 0.5);
-    else if ((hash + x) % 7 === 0) out = mixRgb(out, [44, 58, 68], 0.34);
+    else if (brickY === 3 && (hash + x) % 3 === 0) out = mixRgb(out, [44, 58, 68], 0.34);
   }
   if (plantContact.count > 0 && (brickY === 3 || plantContact.bottom)) {
     out = mixRgb(out, [70, 112, 70], 0.28);
@@ -340,6 +343,9 @@ function wallColor({ variant, age, energy, flags, cells, width, height, x, y }: 
     out = mixRgb(out, [93, 125, 184], 0.18);
     if ((brickX === 0 || brickY === 0 || moonContact.top) && hash % 5 === 0) out = mixRgb(out, [184, 196, 255], 0.34);
   }
+  // Weather lies on a wall and does not fill it: the joints show through, or a wet, frozen or starry
+  // wall reads as static (scorch never hid them). A bead or a star that lands in a joint goes under.
+  if ((damp || frozen || cosmic) && (brickX === 0 || brickY === 0)) out = mixRgb(out, [24, 30, 39], 0.4);
   if ((hash + x + y) % 23 === 0) out = mixRgb(out, [70, 78, 91], 0.26);
   const patina = Math.min(1, age / 12000);
   if (patina > 0.1) {
