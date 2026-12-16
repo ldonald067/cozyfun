@@ -84,9 +84,9 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
 
 **Small loose ends, worth offering:**
 
-- Show mushrooms in the showcase. The capture is taken a beat after the scene loads, so it never
-  holds one (review, 2026-12-16, low). An exhibit needs a third copy of `MUSHROOM_SHAPES`, which
-  `renderer:probe` would then hold to the sim, as it holds the showcase's `BLOOM_SHAPES`.
+- The showcase's bloom heads are a hand-kept copy of `BLOOM_SHAPES` that `renderer:probe` holds to
+  the sim. The mushroom shelf (2026-12-16) shows the other way: `showcaseTables()` writes the
+  engine's own table into the page script. Moving the heads to that would delete a copy and a check.
 - The blue cone stands within three minutes on 13 of 16 seeds of a moonwater-watered dab: only
   the few surface cells the moonwater touches carry the charge, and a plain cell sometimes wins the
   race to fruit. Fruiting it when a touching cell is charged changed nothing on eight seeds. If the

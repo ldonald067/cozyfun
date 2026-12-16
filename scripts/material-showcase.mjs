@@ -7,23 +7,30 @@ export const MATERIAL_SHOWCASE_TITLE = "Material Identity Showcase";
 // hand-typed copies of MATERIAL and CELL_FLAG for that reason, and a copy with a wrong value
 // sets a bit that means nothing — every exhibit carrying it is reviewed as something else.
 // The builder runs in Node, though, so it writes the real tables into the text it generates.
+// The mushroom designs are written in the same way, straight from the engine, so the exhibit
+// below has no copy of them to keep in step (the bloom heads further down do, and needed a
+// check to catch it going stale).
 let sourceTables;
 export function showcaseTables() {
   if (!sourceTables) {
-    const { MATERIAL, CELL_FLAG } = compileApp("showcase-cjs", ["materials.ts"]).load("materials");
-    sourceTables = { MATERIAL, CELL_FLAG };
+    const app = compileApp("showcase-cjs", ["materials.ts", "engine.ts"]);
+    const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
+    const { MUSHROOM_SHAPES } = app.load("engine");
+    sourceTables = { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES };
   }
   return sourceTables;
 }
 
 export function materialShowcaseScript() {
-  const { MATERIAL, CELL_FLAG } = showcaseTables();
+  const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES } = showcaseTables();
   return `(() => {
     const width = 220;
     const height = 140;
     const stride = 8;
     const material = ${JSON.stringify(MATERIAL)};
     const flag = ${JSON.stringify(CELL_FLAG)};
+    const mushroomShapes = ${JSON.stringify(MUSHROOM_SHAPES)};
+    const mushroomFlag = ${JSON.stringify({ fruit: MUSHROOM_FRUIT, base: MUSHROOM_BASE })};
     const cells = new Uint8Array(width * height * stride);
     const writeU16 = (offset, value) => {
       cells[offset] = value & 255;
@@ -404,6 +411,22 @@ export function materialShowcaseScript() {
       [130, 86, 0], [133, 88, 1], [135, 90, 2], [134, 94, 3],
       [130, 96, 4], [126, 94, 5], [125, 90, 6], [127, 88, 7],
     ]) setCell(x, y, material.Spark, 190, 8, 0, dir);
+
+    // Mushrooms (2026-12-16): the six designs a fungus mat pushes up, each standing whole on a
+    // one-row mat on a wall shelf, in the empty sky at the top. They are sim cells, not a
+    // drawing: the base sits on the mat with the fruit and base flags, every other cell carries
+    // the fruit flag at its offset from the base, and the design is the variant. The shapes are
+    // the engine's own, written in above. Steam and smoke rise into this strip from below within
+    // 40 ticks, so the shelf spans it; and the mat has nothing to eat and every mushroom is
+    // young, so nothing fruits, rots or crumbles before the shutter. The blue cone stands on a
+    // charged patch of mat, as it does in play.
+    line(62, 136, 17, material.Wall);
+    for (let x = 62; x <= 136; x++) setCell(x, 16, material.Fungus, 80, 300, x >= 125 ? flag.Cosmic : 0, x * 3 + 16);
+    for (const [bx, design] of [[69, 0], [82, 1], [93, 2], [105, 3], [118, 4], [130, 5]]) {
+      const charge = design === 5 ? flag.Cosmic : 0;
+      setCell(bx, 15, material.Fungus, 0, 400, mushroomFlag.fruit | mushroomFlag.base | charge, design);
+      for (const [dx, dy] of mushroomShapes[design]) setCell(bx + dx, 15 + dy, material.Fungus, 0, 400, mushroomFlag.fruit | charge, design);
+    }
 
     let binary = "";
     for (let i = 0; i < cells.length; i += 0x8000) binary += String.fromCharCode(...cells.slice(i, i + 0x8000));
