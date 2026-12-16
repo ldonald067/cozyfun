@@ -1,9 +1,9 @@
-import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { hashCell } from "./hash";
 import { washAt } from "./nightWash";
-import { FRACTURE_LINE, FRACTURE_SHADE, GRAIN_KNOT, GRAIN_LINE, ICE_BUBBLE, ICE_MARK, SEAM_CRACK, SEAM_LIP, SOIL_PEBBLE, STONE_SEAM, STONE_TONE, tileIndex, WOOD_MARK, WOOD_TONE } from "./solidFields";
+import { FRACTURE_LINE, FRACTURE_SHADE, GRAIN_KNOT, GRAIN_LINE, ICE_BUBBLE, ICE_MARK, MOSS_CUSHION, MYCELIUM, SEAM_CRACK, SEAM_LIP, SOIL_PEBBLE, STONE_SEAM, STONE_TONE, tileIndex, WOOD_MARK, WOOD_TONE } from "./solidFields";
 
 export type ShapeContext = {
   kind: number;
@@ -29,6 +29,15 @@ const MOONWATER_KINDS = [MATERIAL.Moonwater] as const;
 const STARDUST_KINDS = [MATERIAL.Stardust] as const;
 const WATER_KINDS = [MATERIAL.Water] as const;
 const OIL_KINDS = [MATERIAL.Oil] as const;
+// What a living mat can be buried under: itself, its neighbours in the soil loop, and the grains
+// and timber it grows on. Anything else above it (air, water, a stalk) leaves it at the surface.
+const MAT_COVER = new Uint8Array(256);
+for (const kind of [MATERIAL.Moss, MATERIAL.Fungus, MATERIAL.Soil, MATERIAL.Seed, MATERIAL.Wood, MATERIAL.Sand, MATERIAL.Stone]) MAT_COVER[kind] = 1;
+function coverAbove(cells: Uint8Array, width: number, height: number, x: number, y: number, max: number) {
+  let depth = 0;
+  while (depth < max && y - 1 - depth >= 0 && MAT_COVER[cells[((y - 1 - depth) * width + x) * CELL_STRIDE]]) depth++;
+  return depth;
+}
 const EMBER_KINDS = [MATERIAL.Ember] as const;
 const ICE_KINDS = [MATERIAL.Ice] as const;
 const STEAM_KINDS = [MATERIAL.Steam] as const;
@@ -1995,6 +2004,20 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
       // Deeply hydrated moss reads vividly lush, so a generous watering shows at a glance.
       out = mixRgb(out, [96, 214, 118], 0.28);
     }
+    // Real moss is a cushion: green tips catching the light on top, and under them the old
+    // stems that hold it up, dark and olive. The top cell takes its cushion's shape, lit at
+    // the crown and shadowed in the dip between two cushions; a cell under that is in the
+    // cushion's shade, and anything deeper is the old growth.
+    const depth = coverAbove(cells, width, height, x, y, 3);
+    const cushion = MOSS_CUSHION[x & 255];
+    if (depth === 0) {
+      if (cushion > 0) out = mixRgb(out, damp ? [196, 246, 138] : [170, 214, 98], cushion === 2 ? 0.3 : 0.16);
+      else if (cushion < 0) out = mixRgb(out, [28, 66, 34], 0.34);
+    } else if (depth === 1) {
+      out = mixRgb(out, [36, 84, 40], cushion < 0 ? 0.38 : 0.18);
+    } else {
+      out = mixRgb(out, [52, 62, 32], depth === 2 ? 0.42 : 0.6);
+    }
     if (Boolean(flags & CELL_FLAG.Wet) && energy > 110 && (hash % 4 === 0 || (edge.top && hash % 3 === 0))) {
       out = mixRgb(out, [222, 248, 255], 0.55);
     }
@@ -2025,8 +2048,7 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
     return out;
   }
 
-  const localX = (x + (hash & 1)) & 3;
-  const localY = (y + ((hash >> 3) & 1)) & 3;
+  if (flags & MUSHROOM_FRUIT) return mushroomColor(variant, age, flags, cells, width, height, x, y);
   const seedContact = contactInfo(cells, width, height, x, y, [MATERIAL.Seed]);
   const mossContact = contactInfo(cells, width, height, x, y, [MATERIAL.Moss]);
   const woodContact = contactInfo(cells, width, height, x, y, [MATERIAL.Wood]);
@@ -2035,23 +2057,18 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
   const digestingWood = woodContact.count > 0;
   const overtakingMoss = mossContact.count > 0;
   const soilDecomposer = soilContact.count > 0;
-  // Fungus grows in CLUMPS; moss is an even mat. Measured on the showcase, the two used to
-  // be the same fabric — luminance 176 +/- 31 against 169 +/- 31, and a cell-to-cell step of
-  // 33 apiece — so with colour removed there was no boundary between them at all and a
-  // fungus overtaking a carpet read as a recolour rather than as something eating it.
-  //
-  // The clump hash is taken at HALF resolution so a 2x2 patch shares its fate, and it drives
-  // the CAP, which is the strongest mark on the mat. Layering a clump wash over per-cell
-  // caps was tried first and moved the step metric by one point: a 0.34 mix cannot outvote
-  // marks painted at 0.66. Spores stay per-cell but are rarer, so they read as occasional
-  // flecks on a lumpy mat instead of the grain that made it moss-shaped.
-  const clump = hashCell(x >> 1, y >> 1, (variant ^ 0x5b) & 255);
-  const capCluster = clump % 3 === 0;
-  const cap = edge.top || capCluster || (localY === 0 && clump % 3 !== 1);
-  const gill = localY === 1 && (localX === 1 || localX === 2) && clump % 3 !== 0;
+  // The mat is mycelium: a skin on top in the colour of what it is eating, the strongest mark
+  // it has, over dark matter threaded with pale hyphae (`MYCELIUM`). The mushrooms it pushes up
+  // are drawn by `mushroomColor`.
+  const depth = coverAbove(cells, width, height, x, y, 1);
+  const thread = MYCELIUM[tileIndex(x, y)] !== 0;
+  const cap = depth === 0;
+  const gill = false;
   const spore = hash % 23 === 0 || (age > 80 && hash % 17 === 0);
 
-  out = mixRgb(out, [108, 61, 128], 0.16);
+  // The palette runs from plum to pale pink cell by cell, a grain loud enough to drown any
+  // shape drawn over it, so most of it is evened out first and the shapes carry the texture.
+  out = mixRgb(out, [168, 92, 150], 0.55);
   if (cosmic) out = mixRgb(out, moonFed ? [158, 153, 255] : [190, 147, 255], 0.22);
   if (soilDecomposer) out = mixRgb(out, [176, 126, 103], 0.2);
   if (digestingWood) out = mixRgb(out, [196, 139, 82], 0.3);
@@ -2095,14 +2112,15 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
           ? [229, 240, 173]
           : [250, 229, 239];
 
-  if (cap) out = mixRgb(out, capColor, 0.66);
-  if (gill) out = mixRgb(out, gillColor, 0.6);
-  // The shadow between caps is clump-scale too, or it re-speckles everything the caps just
-  // gathered together.
-  if (edge.bottom || (localY === 3 && clump % 3 !== 0) || clump % 7 === 1) {
-    out = mixRgb(out, rottingSeed ? [86, 33, 65] : digestingWood ? [98, 58, 42] : [83, 45, 104], 0.42);
+  const shade: Rgb = rottingSeed ? [86, 33, 65] : digestingWood ? [98, 58, 42] : [83, 45, 104];
+  if (cap) {
+    out = mixRgb(out, capColor, 0.6);
+  } else {
+    out = mixRgb(out, shade, 0.6);
+    if (thread) out = mixRgb(out, gillColor, 0.46);
   }
-  if (spore) out = mixRgb(out, sporeColor, 0.72);
+  // Spores fleck the skin. In the mat they were a per-cell sparkle that hid the threads.
+  if (spore && cap) out = mixRgb(out, sporeColor, 0.72);
   if (damp) out = mixRgb(out, cosmic ? [195, 190, 255] : [168, 216, 190], cosmic ? 0.36 : 0.22);
   if (flags & CELL_FLAG.Cosmic) {
     // The stored charge, as opposed to standing near something cosmic. Proximity already
@@ -2123,6 +2141,73 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
     out = mixRgb(out, [188, 222, 240], 0.5);
     if (cap || gill) out = mixRgb(out, [238, 251, 255], 0.22);
   }
+  return out;
+}
+
+// Mushrooms (the owner's pick, 2026-12-15, from a mock of six on a fungus mat). The sim grows
+// each one's cells (MUSHROOM_SHAPES in sim/src/lib.rs, written from these grids by
+// .tmp/mushrooms/gen.py) and `renderer:probe` holds the two together. The base is the centre of
+// the bottom row, the stalk's bottom cell; a design is the mushroom's variant. Letters: L lit cap,
+// C cap, D shaded cap, S spot, U underside, G gill or rib, K ink drip, T stalk, t stalk shade,
+// R ring. Original designs after real species; the reference art is never shipped.
+export const MUSHROOM_ART: ReadonlyArray<{ name: string; rows: readonly string[]; tones: Readonly<Record<string, Rgb>> }> = [
+  { name: "fly agaric", tones: { L: [236, 96, 80], C: [204, 46, 42], D: [146, 28, 34], S: [246, 236, 226], U: [238, 214, 168], G: [204, 172, 126], T: [236, 230, 218], t: [192, 182, 168], R: [252, 246, 238] },
+    rows: ["....CCC....", "..CCSLLCC..", ".CCLLCCSCC.", "CSCCCCCCSCD", "CCCCSCCCCDD", ".UUGUUUGUU.", "....TTt....", "...RRRRR...", "....TTt....", "...TTTtt..."] },
+  { name: "penny bun", tones: { L: [184, 128, 80], C: [142, 88, 52], D: [96, 56, 34], U: [218, 200, 144], T: [228, 216, 186], t: [186, 170, 138] },
+    rows: ["..LLCCC..", ".LLLCCCD.", "LLCCCCCDD", "CCCCCCDDD", ".UUUUUUU.", "..TTTTt..", "..TTTTt..", ".TTTTTtt."] },
+  { name: "inky cap", tones: { L: [246, 244, 238], C: [206, 206, 214], D: [122, 124, 142], G: [86, 88, 106], K: [18, 18, 26], T: [238, 238, 240], t: [198, 198, 206] },
+    rows: ["..LLC..", ".LLCCD.", ".LCCCD.", "LLCCCDD", "LCCCCDD", "GDGDGDG", "K.KTK.K", "K.TTt.K", "..TTt.."] },
+  { name: "lilac parasol", tones: { L: [248, 200, 238], C: [214, 140, 206], D: [158, 90, 158], G: [184, 108, 174], U: [116, 60, 116], T: [204, 156, 194], t: [160, 112, 152] },
+    rows: ["....LLC....", "..CLLLCCC..", ".CGCLCCGCD.", "CGCCGCGCCGD", "UUUUUUUUUUU", ".....T.....", ".....T.....", ".....Tt....", "....TTTt..."] },
+  { name: "chanterelle", tones: { L: [255, 214, 98], C: [240, 168, 40], D: [198, 118, 24], G: [214, 132, 26], T: [236, 160, 38], t: [196, 120, 26] },
+    rows: ["CL.....LC", "CLLCCCLLC", ".CLLLLLD.", "..GCGCG..", "...GCG...", "...CGC...", "...TTt...", "...TTt..."] },
+  { name: "blue cone", tones: { L: [126, 214, 255], C: [58, 150, 232], D: [30, 90, 170], U: [24, 58, 118], T: [44, 76, 88] },
+    rows: ["....L....", "...LLC...", "..LLCCD..", ".LLCCCDD.", "LLCCCCDDD", ".UUUUUUU.", "....T....", "....T....", "....T...."] },
+];
+// Each design as offsets from its base, with the tone at each.
+export const MUSHROOM_CELLS = MUSHROOM_ART.map(({ rows, tones }) => {
+  const bx = rows[0].length >> 1, by = rows.length - 1;
+  const cells: { dx: number; dy: number; tone: Rgb }[] = [];
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") cells.push({ dx: x - bx, dy: y - by, tone: tones[ch] }); }));
+  return cells;
+});
+// The flags a mushroom cell carries, for harnesses that stand one up.
+export const MUSHROOM_FRUIT_FLAG = MUSHROOM_FRUIT;
+export const MUSHROOM_BASE_FLAG = MUSHROOM_BASE;
+// Exported for renderer:probe, which sweeps a mushroom across the age it starts to rot at.
+export const MUSHROOM_LIFE_AGE = 1800;
+// The sim's MUSHROOM_LIFE: past it a mushroom is rotting, and browns until it goes.
+const MUSHROOM_LIFE = MUSHROOM_LIFE_AGE;
+const MUSHROOM_ROT: Rgb = [88, 66, 48];
+
+function mushroomColor(variant: number, age: number, flags: number, cells: Uint8Array, width: number, height: number, x: number, y: number): Rgb {
+  const design = MUSHROOM_CELLS[variant % MUSHROOM_CELLS.length];
+  let tone: Rgb | undefined;
+  let baseAge = age;
+  if (flags & MUSHROOM_BASE) {
+    tone = design.find((c) => c.dx === 0 && c.dy === 0)?.tone;
+  } else {
+    for (const c of design) {
+      if (c.dx === 0 && c.dy === 0) continue;
+      const bx = x - c.dx, by = y - c.dy;
+      if (bx < 0 || by < 0 || bx >= width || by >= height) continue;
+      const at = (by * width + bx) * CELL_STRIDE;
+      const baseFlags = readU16(cells, at + 6);
+      if (cells[at] === MATERIAL.Fungus && (baseFlags & (MUSHROOM_FRUIT | MUSHROOM_BASE)) === (MUSHROOM_FRUIT | MUSHROOM_BASE) && cells[at + 1] === variant) {
+        tone = c.tone;
+        baseAge = readU16(cells, at + 2);
+        break;
+      }
+    }
+  }
+  // A cell whose base has gone is crumbling.
+  let out: Rgb = tone ?? mixRgb(design[0].tone, MUSHROOM_ROT, 0.62);
+  // Browning ramps up from nothing, so a whole mushroom never changes colour on one tick.
+  if (baseAge > MUSHROOM_LIFE) out = mixRgb(out, MUSHROOM_ROT, Math.min(0.5, (baseAge - MUSHROOM_LIFE) / 400));
+  // Wet, a mushroom darkens, the way a cap does in rain.
+  if (flags & CELL_FLAG.Wet) out = [Math.round(out[0] * 0.74), Math.round(out[1] * 0.74), Math.round(out[2] * 0.74)];
+  if (flags & CELL_FLAG.Scorched) out = mixRgb(out, [44, 30, 26], 0.6);
+  if (flags & CELL_FLAG.Frozen) out = mixRgb(out, [196, 228, 240], 0.5);
   return out;
 }
 

@@ -1,8 +1,9 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit
-messages carry each batch's measurements. Written 2026-12-10, after walls in weather: a wet, frozen
-or starry wall keeps its joints, as stone keeps its cracks. Nothing else is in flight. The project was
+messages carry each batch's measurements. Written 2026-12-16, after moss, fungus and mushrooms: moss
+is drawn by depth with cushion crowns, a fungus mat is mycelium under a lit skin, and a feeding mat
+grows real mushrooms, six designs, in the sim. Nothing else is in flight. The project was
 paused on 2026-11-03 and resumed on 2026-12-10; `docs/RESUMING.md` covers setting up again and where
 the scratch tools went.
 Since 2026-12-10 the game is hosted on GitHub Pages, free, instead of Railway; see "Hosting" below.*
@@ -30,15 +31,17 @@ The owner hits usage limits early.
 
 **The owner's direction (2026-10-30): "a mix of realism but still pixel art" for every element,
 one batch at a time.** They chose it on seeing the tuned water, and they decide from pictures that
-move. Water, heat, moonwater, oil, the solids and walls in weather are live. Start here:
+move. Water, heat, moonwater, oil, the solids, walls in weather, moss and fungus are live. Start here:
 
-1. **First: living things** (moss, fungus, flowers, stems, seeds, pollen; already detailed, so
-   small changes). The film template is `.tmp/solids/` (`film.mjs`, `sheet.py`, `sab.py`, `perf.mjs`,
-   `states.mjs`, `board.mjs`); `walls-film.mjs` and `walls-thin.mjs` film weather in real play. Walls
-   taught one thing to carry over: `states.mjs` paints a flag over a whole block, and play does not.
-   Water, ice and stardust weather only the skin of a wall they touch, one to three cells, so the
-   before/after that looked plain on the states board was subtle in play. Measure on the cells play
-   weathers before promising a look.
+1. **First: the rest of the living things** (flowers, stems, seeds, pollen; already detailed, so
+   small changes). The film template is now `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
+   plank, a fungus log, wall moss and a seed shelf, and it runs each side on its own engine as well
+   as its own renderer, so it films sim changes too (the two sides then drift apart, as their dice
+   differ). `.tmp/solids/` still has `sab.py`, `perf.mjs`, `states.mjs` and `board.mjs`. Walls taught
+   one thing to carry over: `states.mjs` paints a flag over a whole block, and play does not, so
+   measure on the cells play reaches before promising a look. Mushrooms taught another: a shape needs
+   empty cells around it, and a renderer cannot make those. The owner could not see caps drawn inside
+   a solid mat; only sim-grown mushrooms read.
 2. **After that:** stardust, meteor, rocket and spark (the last three onto the heat scale, `heatColor`).
    One shared idea is left for interactions: light that fades with distance, so fire lights nearby
    water and stone.
@@ -55,7 +58,8 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
 **The recipe, which has held for two batches:**
 
 1. Pick the one or two things that make the real material look real. Draw only those, in the cells
-   the sim already makes, reading neighbours and the clock. No sim change without asking.
+   the sim already makes, reading neighbours and the clock. No sim change without asking: mushrooms
+   were the one so far, asked with a mock at game scale (`.tmp/mushrooms-ref/mushroom-mock.png`).
 2. Keep what makes it itself. Fire's flicker, lava's crust and oil's sheen were lost by an earlier
    painted pass, which was ruled out. A new look that reads as a neighbour has failed, as the first
    lava did by reading as a heater and as fire.
@@ -79,6 +83,14 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
    water mock's streaks never drew. Then the gate once, `/adversarial-review`, ship on their word.
 
 **Small loose ends, worth offering:**
+
+- Show mushrooms in the showcase. The capture is taken a beat after the scene loads, so it never
+  holds one (review, 2026-12-16, low). An exhibit needs a third copy of `MUSHROOM_SHAPES`, which
+  `renderer:probe` would then hold to the sim, as it holds the showcase's `BLOOM_SHAPES`.
+- The blue cone stands within three minutes on 13 of 16 seeds of a moonwater-watered dab: only
+  the few surface cells the moonwater touches carry the charge, and a plain cell sometimes wins the
+  race to fruit. Fruiting it when a touching cell is charged changed nothing on eight seeds. If the
+  owner wants it surer, the charge has to spread through the mat, which is a sim change.
 
 - Retake `flower.pollen` "a moonlit garden puffs pollen more often" over 32 seeds on big heads (last
   taken on the fuller garden, 30/32; buds now puff nothing while they wait).
@@ -155,6 +167,15 @@ mock. It remains open only for steam and smoke, and heat has since given those a
 ## Decisions already made — do not relitigate
 
 All by the owner, after seeing pictures or measurements:
+
+- **Moss, fungus and mushrooms** (2026-12-15), from a moving side-by-side (`.tmp/living/lapse.gif`)
+  and a mock of six mushrooms at game scale. Moss is drawn by depth with cushion crowns; the fungus
+  mat is mycelium; mushrooms are grown by the sim from six original designs after real species
+  (fly agaric, penny bun, inky cap, lilac parasol, chanterelle, a blue cone for a cosmic mat),
+  never copied from the reference sheet in `.tmp/mushrooms-ref/`, which is stock art never to ship
+  or commit. They count under `fungus.digests`, because fungus already has the six roles a toolbar
+  material may document. Rates, lifespan and the design per variant were first guesses the owner
+  accepted; tune them freely. `docs/VISUAL_PIPELINE.md` has the rule and the numbers.
 
 - **Solids break the way solids break** (2026-10-31), from a moving side-by-side
   (`.tmp/solids/solids.gif`) and `.tmp/solids/full-board.png`. `docs/VISUAL_PIPELINE.md` has the rules.
@@ -295,8 +316,10 @@ All by the owner, after seeing pictures or measurements:
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 183 checks, bound to all 118 role ids, on the audit's seed
-(2026-10-29, with big heads). Retaken over 32 seeds on 2026-10-29 at `a19b507` (before the
+`npm run interaction:audit` passes 185 checks, bound to all 118 role ids, on the audit's seed
+(2026-12-16; the two mushroom checks pass 16 of 16 and 13 of 16 seeds, and the seven checks that
+credited "fungus appeared" now credit mat cells only, unchanged at 8 of 8). The 32-seed retake below
+is from 2026-10-29, with big heads. Retaken over 32 seeds on 2026-10-29 at `a19b507` (before the
 wash), with the plant checks retaken on the fuller garden and the `flower.opens`,
 `pollen.seeds`, `stem.climbs` and `seed.germinates` checks on big heads, these pass on fewer
 than 32:
@@ -411,6 +434,11 @@ These were backed up to the `scratch-tools` branch on 2026-11-03 (scripts only, 
 copies or captures); `docs/RESUMING.md` says how to restore them. Each script's header gives its
 purpose and arguments; read the header, not this list.
 
+- **Living things:** `.tmp/living/` — `film.mjs` + `sheet.py` (today against the build, each side
+  its own engine; `base` is a `git archive` copy of `app/src`), `probe.mjs`, `dab.mjs`.
+  `.tmp/mushrooms/` — `gen.py` (the designs' art to the BFS shape tables for both engines; edit the
+  art in `shapeLanguage.ts` and here together), `try.mjs` (both engines on a dab, agreeing),
+  `sweep.mjs` (the audit scene over seeds), `scenario.mjs`, `timing.mjs`, `peek.mjs`.
 - **Solids:** `.tmp/solids/` — `film.mjs` + `sheet.py` (today against the build, moving, the template for
   each new batch), `states.mjs` + `states.py` (each solid plain, wet, frozen, scorched, cosmic),
   `board.mjs` (a full board, for tiles), `sab.py` (the sabotage table; it edits the real renderer and

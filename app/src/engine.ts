@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -1845,6 +1845,10 @@ class JsSandboxEngine implements SandboxEngine {
   private fungus(x: number, y: number, old: Uint8Array, next: Uint8Array) {
     const idx = this.index(x, y);
     if (readU16(next, idx + 6) & CELL_FLAG.Frozen) return;
+    if (readU16(old, idx + 6) & MUSHROOM_FRUIT) {
+      this.mushroom(x, y, old, next);
+      return;
+    }
     if (!this.chance(48)) return;
     let hasFood = false;
     for (const nidx of this.neighbors(x, y)) {
@@ -1856,7 +1860,9 @@ class JsSandboxEngine implements SandboxEngine {
         writeCellBytes(next, nidx, MATERIAL.Fungus, old[nidx + 1], 90, 0, CELL_FLAG.Wet);
         return;
       }
-      if (other === MATERIAL.Moss && !(readU16(old, nidx + 6) & CELL_FLAG.Frozen) && (otherWet || readU16(old, nidx + 2) > 120) && this.chance(7)) {
+      // Moss counts as soaked past 90, not the seed's 70: update_fungus in lib.rs.
+      const mossSoaked = Boolean(readU16(old, nidx + 6) & CELL_FLAG.Wet) || readU16(old, nidx + 4) > 90;
+      if (other === MATERIAL.Moss && !(readU16(old, nidx + 6) & CELL_FLAG.Frozen) && (mossSoaked || readU16(old, nidx + 2) > 120) && this.chance(7)) {
         writeCellBytes(next, nidx, MATERIAL.Fungus, old[nidx + 1], 80, 0, readU16(old, nidx + 6) & CELL_FLAG.Wet);
         return;
       }
@@ -1872,11 +1878,92 @@ class JsSandboxEngine implements SandboxEngine {
         return;
       }
     }
+    // Fruiting: a mat that is still feeding pushes up a mushroom. See update_fungus.
+    if (hasFood && readU16(old, idx + 2) > FRUIT_AGE) {
+      const design = this.fruitDesign(x, y, old, next);
+      if (design >= 0 && this.chance(FRUIT_ODDS) && this.fruitFits(x, y - 1, design, old, next)) {
+        writeCellBytes(next, this.index(x, y - 1), MATERIAL.Fungus, design, 0, 0, MUSHROOM_FRUIT | MUSHROOM_BASE | (readU16(old, idx + 6) & CELL_FLAG.Cosmic));
+        return;
+      }
+    }
     // Starvation collapse: an old fungus with nothing left to digest crumbles back
     // into fresh soil, closing the soil -> moss -> fungus -> soil loop.
     if (readU16(old, idx + 2) > 600 && !hasFood && this.chance(20)) {
       writeCellBytes(next, idx, MATERIAL.Soil, old[idx + 1], 0);
     }
+  }
+
+  // The design a mat cell would fruit if its column has room above it, else -1. See fruit_design.
+  private fruitDesign(x: number, y: number, old: Uint8Array, next: Uint8Array) {
+    const idx = this.index(x, y);
+    const design = readU16(old, idx + 6) & CELL_FLAG.Cosmic ? FRUIT_COSMIC_DESIGN : FRUIT_DESIGNS[old[idx + 1] & 7];
+    for (let dy = 1; dy <= MUSHROOM_HEADROOM[design] + 1; dy++) {
+      if (y - dy < 0) return -1;
+      const site = this.index(x, y - dy);
+      if (!petalSiteFree(old[site]) || !petalSiteFree(next[site])) return -1;
+    }
+    return design;
+  }
+
+  // Whether every cell of the design has room and no other mushroom is within reach. See fruit_fits.
+  private fruitFits(x: number, y: number, design: number, old: Uint8Array, next: Uint8Array) {
+    for (const [dx, dy] of MUSHROOM_SHAPES[design]) {
+      if (x + dx < 0 || y + dy < 0 || x + dx >= this.w || y + dy >= this.h) return false;
+      const site = this.index(x + dx, y + dy);
+      if (!petalSiteFree(old[site]) || !petalSiteFree(next[site])) return false;
+    }
+    for (let cy = Math.max(0, y - MUSHROOM_REACH_Y); cy <= Math.min(this.h - 1, y + MUSHROOM_REACH_Y); cy++) {
+      for (let cx = Math.max(0, x - MUSHROOM_REACH_X); cx <= Math.min(this.w - 1, x + MUSHROOM_REACH_X); cx++) {
+        const at = this.index(cx, cy);
+        for (const cells of [old, next]) {
+          if (cells[at] === MATERIAL.Fungus && readU16(cells, at + 6) & MUSHROOM_FRUIT) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  // A mushroom: its base opens the rest and rots after MUSHROOM_LIFE; the rest crumbles once
+  // the base is gone. See update_mushroom.
+  private mushroom(x: number, y: number, old: Uint8Array, next: Uint8Array) {
+    const idx = this.index(x, y);
+    if (next[idx] !== MATERIAL.Fungus) return;
+    const variant = old[idx + 1];
+    const flags = readU16(old, idx + 6);
+    const shape = MUSHROOM_SHAPES[variant % MUSHROOM_SHAPES.length];
+    if (flags & MUSHROOM_BASE) {
+      const held = y + 1 < this.h && holdsMushroom(old[this.index(x, y + 1)]);
+      if (!held || (readU16(old, idx + 2) > MUSHROOM_LIFE && this.chance(MUSHROOM_WILT))) {
+        writeCellBytes(next, idx, MATERIAL.Soil, variant, 0);
+        return;
+      }
+      if (this.chance(MUSHROOM_GROWS)) {
+        for (const [dx, dy] of shape) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (!this.inBounds(nx, ny)) continue;
+          const site = this.index(nx, ny);
+          if (petalSiteFree(old[site]) && petalSiteFree(next[site])) {
+            writeCellBytes(next, site, MATERIAL.Fungus, variant, 0, 0, MUSHROOM_FRUIT | (flags & CELL_FLAG.Cosmic));
+            break;
+          }
+        }
+      }
+      return;
+    }
+    if (!this.mushroomBaseAt(x, y, variant, old) && this.chance(MUSHROOM_CRUMBLES)) {
+      writeCellBytes(next, idx, MATERIAL.Soil, variant, 0);
+    }
+  }
+
+  private mushroomBaseAt(x: number, y: number, variant: number, old: Uint8Array) {
+    return MUSHROOM_SHAPES[variant % MUSHROOM_SHAPES.length].some(([dx, dy]) => {
+      const bx = x - dx;
+      const by = y - dy;
+      if (!this.inBounds(bx, by)) return false;
+      const at = this.index(bx, by);
+      return old[at] === MATERIAL.Fungus && (readU16(old, at + 6) & (MUSHROOM_FRUIT | MUSHROOM_BASE)) === (MUSHROOM_FRUIT | MUSHROOM_BASE) && old[at + 1] === variant;
+    });
   }
 
   private move(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array, canSinkThroughGas = true) {
@@ -2109,6 +2196,33 @@ const PETAL_ENERGY = 150;
 const PETAL_COST = 1;
 const POLLEN_RESERVE = 40;
 const POLLEN_COST = 15;
+// Mushrooms: offsets from the base in opening order, written by .tmp/mushrooms/gen.py.
+// Mirrors MUSHROOM_SHAPES and its constants in sim/src/lib.rs.
+export const MUSHROOM_SHAPES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  // fly agaric, 66 cells
+  [[0, -1], [-1, 0], [1, 0], [0, -2], [-1, -1], [1, -1], [-2, 0], [2, 0], [0, -3], [-1, -2], [1, -2], [0, -4], [-1, -3], [1, -3], [-2, -2], [2, -2], [0, -5], [-1, -4], [1, -4], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [0, -7], [-1, -6], [1, -6], [-2, -5], [2, -5], [-3, -4], [3, -4], [0, -8], [-1, -7], [1, -7], [-2, -6], [2, -6], [-3, -5], [3, -5], [-4, -4], [4, -4], [0, -9], [-1, -8], [1, -8], [-2, -7], [2, -7], [-3, -6], [3, -6], [-4, -5], [4, -5], [-1, -9], [1, -9], [-2, -8], [2, -8], [-3, -7], [3, -7], [-4, -6], [4, -6], [-5, -5], [5, -5], [-3, -8], [3, -8], [-4, -7], [4, -7], [-5, -6], [5, -6]],
+  // penny bun, 54 cells
+  [[0, -1], [-1, 0], [1, 0], [0, -2], [-1, -1], [1, -1], [-2, 0], [2, 0], [0, -3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-3, 0], [3, 0], [0, -4], [-1, -3], [1, -3], [-2, -2], [2, -2], [0, -5], [-1, -4], [1, -4], [-2, -3], [2, -3], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [-3, -3], [3, -3], [0, -7], [-1, -6], [1, -6], [-2, -5], [2, -5], [-3, -4], [3, -4], [-1, -7], [1, -7], [-2, -6], [2, -6], [-3, -5], [3, -5], [-4, -4], [4, -4], [-2, -7], [2, -7], [-3, -6], [3, -6], [-4, -5], [4, -5]],
+  // inky cap, 47 cells
+  [[0, -1], [-1, 0], [1, 0], [0, -2], [-1, -1], [1, -1], [0, -3], [-1, -2], [1, -2], [0, -4], [-1, -3], [1, -3], [0, -5], [-1, -4], [1, -4], [-2, -3], [2, -3], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [-3, -3], [3, -3], [0, -7], [-1, -6], [1, -6], [-2, -5], [2, -5], [-3, -4], [3, -4], [-3, -2], [3, -2], [0, -8], [-1, -7], [1, -7], [-2, -6], [2, -6], [-3, -5], [3, -5], [-3, -1], [3, -1], [-1, -8], [1, -8], [-2, -7], [2, -7]],
+  // lilac parasol, 49 cells
+  [[0, -1], [-1, 0], [1, 0], [0, -2], [1, -1], [2, 0], [0, -3], [0, -4], [0, -5], [-1, -4], [1, -4], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [0, -7], [-1, -6], [1, -6], [-2, -5], [2, -5], [-3, -4], [3, -4], [0, -8], [-1, -7], [1, -7], [-2, -6], [2, -6], [-3, -5], [3, -5], [-4, -4], [4, -4], [-1, -8], [1, -8], [-2, -7], [2, -7], [-3, -6], [3, -6], [-4, -5], [4, -5], [-5, -4], [5, -4], [-3, -7], [3, -7], [-4, -6], [4, -6], [-5, -5], [5, -5]],
+  // chanterelle, 37 cells
+  [[0, -1], [-1, 0], [1, 0], [0, -2], [-1, -1], [1, -1], [0, -3], [-1, -2], [1, -2], [0, -4], [-1, -3], [1, -3], [0, -5], [-1, -4], [1, -4], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [-1, -6], [1, -6], [-2, -5], [2, -5], [-2, -6], [2, -6], [-3, -5], [3, -5], [-3, -6], [3, -6], [-3, -7], [-4, -6], [3, -7], [4, -6], [-4, -7], [4, -7]],
+  // blue cone, 35 cells
+  [[0, -1], [0, -2], [0, -3], [0, -4], [-1, -3], [1, -3], [0, -5], [-1, -4], [1, -4], [-2, -3], [2, -3], [0, -6], [-1, -5], [1, -5], [-2, -4], [2, -4], [-3, -3], [3, -3], [0, -7], [-1, -6], [1, -6], [-2, -5], [2, -5], [-3, -4], [3, -4], [0, -8], [-1, -7], [1, -7], [-2, -6], [2, -6], [-3, -5], [3, -5], [-4, -4], [4, -4]],
+];
+const MUSHROOM_HEADROOM = [9, 7, 8, 8, 7, 8];
+const FRUIT_DESIGNS = [0, 1, 2, 3, 4, 1, 3, 0];
+const FRUIT_COSMIC_DESIGN = 5;
+const FRUIT_AGE = 60;
+const FRUIT_ODDS = 12;
+const MUSHROOM_REACH_X = 11;
+const MUSHROOM_REACH_Y = 12;
+const MUSHROOM_GROWS = 2;
+const MUSHROOM_LIFE = 1800;
+const MUSHROOM_WILT = 200;
+const MUSHROOM_CRUMBLES = 24;
 const PETAL_SHED_AGE = 3600;
 // A sprouting stalk's height budget, 55 a segment. See lib.rs.
 const STEM_BUDGET = 365;
@@ -2205,6 +2319,11 @@ function wellspringSource(kind: number) {
     kind === MATERIAL.Moonwater ||
     kind === MATERIAL.Rocket
   );
+}
+
+// What a mushroom's base stands on: anything solid. See holds_mushroom.
+function holdsMushroom(kind: number) {
+  return kind !== MATERIAL.Empty && !isGas(kind) && !freeLiquid(kind) && !isMote(kind);
 }
 
 function waterLike(kind: number) {

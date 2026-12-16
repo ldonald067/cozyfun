@@ -28,6 +28,10 @@ export const WELLSPRING_TAUGHT = CELL_FLAG.Rooted;
 // On pollen, the rooted flag marks a petal a flower shed rather than a mote it puffed, so the
 // renderer can draw it in its flower's colour. `FLAG_PETAL` in sim/src/lib.rs is the same bit.
 export const POLLEN_PETAL = CELL_FLAG.Rooted;
+// On fungus, a mushroom the mat pushed up (FLAG_FRUIT in sim/src/lib.rs), and on a mushroom
+// its base, the stalk's bottom cell that holds it up (FLAG_FRUIT_BASE).
+export const MUSHROOM_FRUIT = CELL_FLAG.Windborne;
+export const MUSHROOM_BASE = CELL_FLAG.Rooted;
 
 export const MATERIAL = {
   Empty: 0,

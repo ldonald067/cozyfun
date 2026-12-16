@@ -21,11 +21,11 @@ const root = resolve(import.meta.dirname, "..");
 
 // The TS engine as CommonJS, through the one compile every harness shares.
 const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
-const { createFallbackEngine } = app.load("engine");
+const { createFallbackEngine, MUSHROOM_SHAPES } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise, and this file used to keep one for
 // every material id.
-const { MATERIAL: M, CELL_FLAG } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -2033,6 +2033,88 @@ const scenarios = [
       return null;
     },
   },
+  {
+    // Fungus takes moss only when the moss is wet, soaked past energy 90, or older than 120
+    // ticks. The JS mirror read "soaked" as past 70, the seed's threshold, so young dry moss
+    // between the two was taken on one side only and the engines parted for good (found by
+    // review, 2026-12-16; it predates mushrooms). Painted moss starts at 70, so it takes water
+    // to land between the two: hence loaded cells, a young dry moss at 80 beside a fungus.
+    name: "fungus beside young dry moss between the two soaked thresholds",
+    w: 16, h: 16, seed: 19, ticks: 200,
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      const put = (x, y, kind, energy = 0, age = 0) => { const o = (y * w + x) * STRIDE; bytes[o] = kind; bytes[o + 2] = age; bytes[o + 4] = energy; };
+      for (let x = 0; x < w; x++) put(x, 11, M.Wall);
+      for (const x of [2, 5, 8, 11]) { put(x, 10, M.Fungus, 80, 61); put(x + 1, 10, M.Moss, 90, 0); }
+      return bytes;
+    },
+    paint() {},
+    // Ticks a moss spent in the window, summed over the four pairs: dry, under 120 ticks old,
+    // energy 71-90, a fungus beside it. Moss dries about a point a tick, so each pair gives the
+    // fungus about twenty ticks to roll in it; with the old mirror this seed parted at tick 26.
+    observe(seen, cells, w, h) {
+      seen.window ??= 0;
+      for (const x of [2, 5, 8, 11]) {
+        const o = (10 * w + x + 1) * STRIDE;
+        const flags = cells[o + 6] | (cells[o + 7] << 8), energy = cells[o + 4] | (cells[o + 5] << 8), age = cells[o + 2] | (cells[o + 3] << 8);
+        if (cells[o] === M.Moss && cells[(10 * w + x) * STRIDE] === M.Fungus && !(flags & CELL_FLAG.Wet) && age <= 120 && energy > 70 && energy <= 90) seen.window++;
+      }
+    },
+    expect(seen) {
+      if (seen.window < 40) return `young dry moss sat between the thresholds for only ${seen.window} pair-ticks`;
+      return null;
+    },
+  },
+  (() => {
+    let lastFruit = new Set();
+    return {
+    // Mushrooms (2026-12-15): fungus painted with the app's brush on a wood log and on a soil
+    // bed, and a third patch fed moonwater. Each feeding mat pushes up mushrooms that open whole,
+    // stand, rot and crumble back to soil; the moonwater-fed one fruits the blue cone.
+    // Seed 64 fruits the penny bun, inky cap, chanterelle and blue cone; the first seed this
+    // ran on stopped fruiting a blue cone at all once a mushroom had to fit whole before it
+    // started. The blue cone stands in this scene on 6 of 8 seeds (2026-12-16), so a seed that
+    // loses it is the dice, not the rule: the interaction audit is what gates its reach.
+    name: "fungus mats push up mushrooms that rot back to soil",
+    w: 96, h: 48, seed: 64, ticks: 3600,
+    paint(p) {
+      for (let x = 0; x < 96; x += 2) p(x, 46, 1, M.Wall);
+      for (let x = 4; x <= 40; x++) for (let y = 40; y <= 43; y++) p(x, y, 0, M.Wood);
+      p(12, 36, 4, M.Fungus, 55);
+      for (let x = 52; x <= 92; x++) p(x, 43, 2, M.Soil);
+      p(64, 37, 4, M.Fungus, 55);
+      p(84, 37, 3, M.Fungus, 55);
+    },
+    // One splash charges only a few of the mat's surface cells, too few to beat a plain
+    // mushroom to the spot, so the moonwater keeps dripping as a player's watering would.
+    act(p, t) { if (t < 1600 && t % 40 === 0) p(84, 30, 1, M.Moonwater); },
+    observe(seen, cells, w, h) {
+      const fruitAt = (i) => cells[i * STRIDE] === M.Fungus && (cells[i * STRIDE + 6] | (cells[i * STRIDE + 7] << 8)) & MUSHROOM_FRUIT;
+      seen.designs ??= [];
+      seen.whole ??= 0;
+      seen.crumbled ??= 0;
+      const fruit = new Set();
+      for (let i = 0; i < w * h; i++) {
+        if (!fruitAt(i)) continue;
+        fruit.add(i);
+        if (!((cells[i * STRIDE + 6] | (cells[i * STRIDE + 7] << 8)) & MUSHROOM_BASE)) continue;
+        const v = cells[i * STRIDE + 1], x = i % w, y = Math.floor(i / w), shape = MUSHROOM_SHAPES[v % MUSHROOM_SHAPES.length];
+        if (!seen.designs.includes(v)) seen.designs.push(v);
+        const open = shape.filter(([dx, dy]) => x + dx >= 0 && x + dx < w && y + dy >= 0 && fruitAt((y + dy) * w + x + dx) && cells[((y + dy) * w + x + dx) * STRIDE + 1] === v).length;
+        if (open === shape.length) seen.whole++;
+      }
+      for (const i of lastFruit) if (!fruit.has(i) && cells[i * STRIDE] === M.Soil) seen.crumbled++;
+      lastFruit = fruit;
+    },
+    expect(seen) {
+      if (!seen.whole) return "no mushroom ever stood whole";
+      if (seen.designs.length < 2) return `only ${seen.designs.length} design came up`;
+      if (!seen.designs.includes(5)) return "the moonwater-fed mat fruited no blue cone";
+      if (!seen.crumbled) return "no mushroom cell ever crumbled back to soil";
+      return null;
+    },
+    };
+  })(),
 ];
 
 // BLOOM_SHAPES 0 (cornflower) and 5 (lavender) from sim/src/lib.rs, for the cut-bloom scenario.

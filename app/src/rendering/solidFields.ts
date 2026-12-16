@@ -154,8 +154,47 @@ function buildPebbles() {
   return mark;
 }
 
+// Living mats, laid out the same way. A cushion runs along the top of a mat, so it is keyed on the
+// column alone and stays put while the mat under it grows or is eaten.
+
+// Moss grows in cushions. Each is three to six columns wide, highest in the middle, with a dip
+// where it meets the next one: -1 the dip, 0 a shoulder, 1 a flank, 2 the crown.
+function buildCushions() {
+  const lift = new Int8Array(TILE);
+  const SHAPES = [[-1, 2, 0], [-1, 1, 2, 0], [-1, 1, 2, 1, 0], [-1, 0, 1, 2, 1, 0]];
+  let x = 0;
+  for (let n = 0; x < TILE; n++) {
+    const shape = SHAPES[Math.floor(unit(n, 1, 51) * SHAPES.length)];
+    for (const v of shape) if (x < TILE) lift[x++] = v;
+  }
+  return lift;
+}
+
+// Under the mushrooms a fungus is mycelium: pale threads that wander and fork through the dark
+// matter it is eating. Mostly sideways, as a mat spreads.
+function buildMycelium() {
+  const mark = new Uint8Array(SPAN);
+  for (let n = 0; n < 640; n++) {
+    let x = Math.floor(unit(n, 8, 53) * TILE), y = Math.floor(unit(n, 9, 53) * TILE);
+    let dx = unit(n, 10, 53) < 0.5 ? -1 : 1;
+    const steps = 12 + Math.floor(unit(n, 11, 53) * 22);
+    for (let s = 0; s < steps; s++) {
+      mark[tileIndex(x, y)] = 1;
+      const turn = unit(n * 64 + s, 12, 53);
+      if (turn < 0.12) y += 1;
+      else if (turn < 0.24) y -= 1;
+      else if (turn < 0.27) dx = -dx;
+      x += dx;
+      if (unit(n * 64 + s, 13, 53) < 0.07) mark[tileIndex(x, y + (turn < 0.5 ? 1 : -1))] = 1;
+    }
+  }
+  return mark;
+}
+
 const stone = buildStone();
 const wood = buildWood();
+export const MOSS_CUSHION = buildCushions();
+export const MYCELIUM = buildMycelium();
 export const STONE_TONE = stone.tone;
 export const STONE_SEAM = stone.seam;
 export const ICE_MARK = buildIce();

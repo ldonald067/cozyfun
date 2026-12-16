@@ -242,6 +242,44 @@ const SET_SEED_ENERGY: u16 = 40;
 /// at 26 an attuned spring held a permanent 3-4 cells of standing water, because the water
 /// vanished about as fast as it arrived. That was read at the time as soil absorbing it; it
 /// was the move clobber — nothing in the game absorbs standing water (see ROADMAP Phase 20).
+/// Mushrooms (the owner's pick, 2026-12-15, from a mock of six standing on a fungus mat): a mat
+/// that is still feeding pushes one up into open air now and then. Each is drawn as a grid in
+/// `MUSHROOM_ART` (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from
+/// the base, the stalk's bottom cell, in the order they open: breadth-first from the base, so
+/// every cell opens touching one already open. `renderer:probe` holds the two together.
+/// Written by `.tmp/mushrooms/gen.py`.
+const MUSHROOM_SHAPES: [&[(i32, i32)]; 6] = [
+    // fly agaric, 66 cells
+    &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (0, -3), (-1, -2), (1, -2), (0, -4), (-1, -3), (1, -3), (-2, -2), (2, -2), (0, -5), (-1, -4), (1, -4), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (0, -9), (-1, -8), (1, -8), (-2, -7), (2, -7), (-3, -6), (3, -6), (-4, -5), (4, -5), (-1, -9), (1, -9), (-2, -8), (2, -8), (-3, -7), (3, -7), (-4, -6), (4, -6), (-5, -5), (5, -5), (-3, -8), (3, -8), (-4, -7), (4, -7), (-5, -6), (5, -6)],
+    // penny bun, 54 cells
+    &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (0, -3), (-1, -2), (1, -2), (-2, -1), (2, -1), (-3, 0), (3, 0), (0, -4), (-1, -3), (1, -3), (-2, -2), (2, -2), (0, -5), (-1, -4), (1, -4), (-2, -3), (2, -3), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-3, -3), (3, -3), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (-2, -7), (2, -7), (-3, -6), (3, -6), (-4, -5), (4, -5)],
+    // inky cap, 47 cells
+    &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (0, -3), (-1, -2), (1, -2), (0, -4), (-1, -3), (1, -3), (0, -5), (-1, -4), (1, -4), (-2, -3), (2, -3), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-3, -3), (3, -3), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (-3, -2), (3, -2), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-3, -1), (3, -1), (-1, -8), (1, -8), (-2, -7), (2, -7)],
+    // lilac parasol, 49 cells
+    &[(0, -1), (-1, 0), (1, 0), (0, -2), (1, -1), (2, 0), (0, -3), (0, -4), (0, -5), (-1, -4), (1, -4), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (-1, -8), (1, -8), (-2, -7), (2, -7), (-3, -6), (3, -6), (-4, -5), (4, -5), (-5, -4), (5, -4), (-3, -7), (3, -7), (-4, -6), (4, -6), (-5, -5), (5, -5)],
+    // chanterelle, 37 cells
+    &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (0, -3), (-1, -2), (1, -2), (0, -4), (-1, -3), (1, -3), (0, -5), (-1, -4), (1, -4), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-1, -6), (1, -6), (-2, -5), (2, -5), (-2, -6), (2, -6), (-3, -5), (3, -5), (-3, -6), (3, -6), (-3, -7), (-4, -6), (3, -7), (4, -6), (-4, -7), (4, -7)],
+    // blue cone, 35 cells
+    &[(0, -1), (0, -2), (0, -3), (0, -4), (-1, -3), (1, -3), (0, -5), (-1, -4), (1, -4), (-2, -3), (2, -3), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-3, -3), (3, -3), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4)],
+];
+const MUSHROOM_HEADROOM: [i32; 6] = [9, 7, 8, 8, 7, 8];
+/// Which design a mat cell fruits, by its variant; a cosmic mat fruits the blue cone (5).
+const FRUIT_DESIGNS: [u8; 8] = [0, 1, 2, 3, 4, 1, 3, 0];
+const FRUIT_COSMIC_DESIGN: u8 = 5;
+/// A mat cell fruits only once it is this old, so a fresh dab settles into a mat first.
+const FRUIT_AGE: u16 = 60;
+/// Odds a feeding surface cell fruits, on a turn the mat acts (one tick in 48) and digests nothing.
+const FRUIT_ODDS: u32 = 12;
+/// No mushroom stands this close to another: caps are up to 11 wide, so two never touch.
+const MUSHROOM_REACH_X: i32 = 11;
+const MUSHROOM_REACH_Y: i32 = 12;
+/// A base opens a cell on one tick in this many, so a mushroom rises over seconds, watched.
+const MUSHROOM_GROWS: u32 = 2;
+/// How long a mushroom stands, by its base's age (90 s), and then the odds a tick it rots.
+const MUSHROOM_LIFE: u16 = 1800;
+const MUSHROOM_WILT: u32 = 200;
+/// Odds a tick that a mushroom cell whose base has gone crumbles to soil.
+const MUSHROOM_CRUMBLES: u32 = 24;
 const WELLSPRING_POUR: u32 = 7;
 /// How far a spring will push through its own material to reach open space.
 const WELLSPRING_REACH: i32 = 4;
@@ -267,6 +305,13 @@ const FLAG_PETAL: u16 = FLAG_ROOTED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
 /// otherwise read only on oil and on a gliding seed.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
+/// On fungus, the windborne bit marks a mushroom: a cell a fungus mat pushed up into the air
+/// (`update_mushroom`), not mat. The bit is otherwise read only on a gliding seed. Kept by
+/// `FLAG_MASK`, so a saved mushroom stays one.
+const FLAG_FRUIT: u16 = FLAG_WINDBORNE;
+/// On a mushroom, the rooted bit marks its base: the stalk's bottom cell, standing on the mat,
+/// which opens the rest of the mushroom and holds it up, as a crown does a flower's head.
+const FLAG_FRUIT_BASE: u16 = FLAG_ROOTED;
 /// How long a re-taught spring keeps its latch once it is free of ice, in ticks (about 30 s).
 /// The cell's own `age` is the clock: nothing else reads a wellspring's age, and a scene load
 /// keeps it, where it clamps energy.
@@ -2683,6 +2728,10 @@ impl Universe {
         if next[idx].flags & FLAG_FROZEN != 0 {
             return;
         }
+        if cell.flags & FLAG_FRUIT != 0 {
+            self.update_mushroom(idx, cell, old, next);
+            return;
+        }
         let (x, y) = self.xy(idx);
         if !self.chance(48) {
             return;
@@ -2735,11 +2784,122 @@ impl Universe {
                 return;
             }
         }
+        // Fruiting: a mat that is still feeding pushes up a mushroom into the open air above
+        // it, as long as there is room for one and none stands near.
+        if has_food && cell.age > FRUIT_AGE {
+            if let Some(design) = self.fruit_design(x, y, cell, old, next) {
+                if self.chance(FRUIT_ODDS) && self.fruit_fits(x, y - 1, design, old, next) {
+                    let site = self.idx(x as u32, (y - 1) as u32);
+                    next[site] = Cell::new(Material::Fungus as u8, design, 0);
+                    next[site].flags = FLAG_FRUIT | FLAG_FRUIT_BASE | (cell.flags & FLAG_COSMIC);
+                    return;
+                }
+            }
+        }
         // Starvation collapse: an old fungus with nothing left to digest crumbles back
         // into fresh soil, closing the soil -> moss -> fungus -> soil loop.
         if cell.age > 600 && !has_food && self.chance(20) {
             next[idx] = Cell::new(Material::Soil as u8, cell.variant, 0);
         }
+    }
+
+    /// The design a mat cell at (x, y) would fruit, if the column above it is clear, last tick
+    /// and already this one, from the base to the top of the cap. `fruit_fits` checks the rest.
+    fn fruit_design(&self, x: i32, y: i32, cell: Cell, old: &[Cell], next: &[Cell]) -> Option<u8> {
+        let design = if cell.flags & FLAG_COSMIC != 0 {
+            FRUIT_COSMIC_DESIGN
+        } else {
+            FRUIT_DESIGNS[usize::from(cell.variant) & 7]
+        };
+        for dy in 1..=MUSHROOM_HEADROOM[usize::from(design)] + 1 {
+            if y - dy < 0 {
+                return None;
+            }
+            let site = self.idx(x as u32, (y - dy) as u32);
+            if !petal_site_free(old[site]) || !petal_site_free(next[site]) {
+                return None;
+            }
+        }
+        Some(design)
+    }
+
+    /// Whether a mushroom of `design` standing on a base at (x, y) has room for every cell of
+    /// its design, and no other mushroom is within reach. The column above the base, the cheap
+    /// half, is `fruit_design`'s; this runs only on a winning roll. Without it a stalk foot that
+    /// spreads beside the base, the fly agaric's and penny bun's, could land on a bump of mat and
+    /// leave the mushroom unfinished for its whole life.
+    fn fruit_fits(&self, x: i32, y: i32, design: u8, old: &[Cell], next: &[Cell]) -> bool {
+        for &(dx, dy) in MUSHROOM_SHAPES[usize::from(design)] {
+            if !self.in_bounds(x + dx, y + dy) {
+                return false;
+            }
+            let site = self.idx((x + dx) as u32, (y + dy) as u32);
+            if !petal_site_free(old[site]) || !petal_site_free(next[site]) {
+                return false;
+            }
+        }
+        for cy in (y - MUSHROOM_REACH_Y).max(0)..=(y + MUSHROOM_REACH_Y).min(self.height as i32 - 1) {
+            for cx in (x - MUSHROOM_REACH_X).max(0)..=(x + MUSHROOM_REACH_X).min(self.width as i32 - 1) {
+                let at = self.idx(cx as u32, cy as u32);
+                for other in [old[at], next[at]] {
+                    if other.kind == Material::Fungus as u8 && other.flags & FLAG_FRUIT != 0 {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// A mushroom. Its base stands on the mat and opens the rest of it, one cell a beat, then
+    /// after `MUSHROOM_LIFE` rots back to soil, which the mat feeds on again. Every other cell
+    /// hangs from its base, found at the offset its design opened it at, and crumbles to soil
+    /// once the base is gone: burnt, rotted, or knocked off a mat that was eaten from under it.
+    fn update_mushroom(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        if next[idx].kind != Material::Fungus as u8 {
+            return;
+        }
+        let (x, y) = self.xy(idx);
+        let design = usize::from(cell.variant) % MUSHROOM_SHAPES.len();
+        if cell.flags & FLAG_FRUIT_BASE != 0 {
+            let held = y + 1 < self.height as i32
+                && holds_mushroom(old[self.idx(x as u32, (y + 1) as u32)].kind);
+            if !held || (cell.age > MUSHROOM_LIFE && self.chance(MUSHROOM_WILT)) {
+                next[idx] = Cell::new(Material::Soil as u8, cell.variant, 0);
+                return;
+            }
+            if self.chance(MUSHROOM_GROWS) {
+                for &(dx, dy) in MUSHROOM_SHAPES[design] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if !self.in_bounds(nx, ny) {
+                        continue;
+                    }
+                    let site = self.idx(nx as u32, ny as u32);
+                    if petal_site_free(old[site]) && petal_site_free(next[site]) {
+                        next[site] = Cell::new(Material::Fungus as u8, cell.variant, 0);
+                        next[site].flags = FLAG_FRUIT | (cell.flags & FLAG_COSMIC);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+        if !self.mushroom_base_at(x, y, cell.variant, old) && self.chance(MUSHROOM_CRUMBLES) {
+            next[idx] = Cell::new(Material::Soil as u8, cell.variant, 0);
+        }
+    }
+
+    /// Whether the mushroom cell at (x, y) still has its base, at the offset it opened at.
+    fn mushroom_base_at(&self, x: i32, y: i32, variant: u8, old: &[Cell]) -> bool {
+        MUSHROOM_SHAPES[usize::from(variant) % MUSHROOM_SHAPES.len()].iter().any(|&(dx, dy)| {
+            let (bx, by) = (x - dx, y - dy);
+            self.in_bounds(bx, by) && {
+                let base = old[self.idx(bx as u32, by as u32)];
+                base.kind == Material::Fungus as u8
+                    && base.flags & (FLAG_FRUIT | FLAG_FRUIT_BASE) == FLAG_FRUIT | FLAG_FRUIT_BASE
+                    && base.variant == variant
+            }
+        })
     }
 
     fn update_stardust(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
@@ -3316,6 +3476,11 @@ fn is_wellspring_source(kind: u8) -> bool {
         || kind == Material::Meteor as u8
         || kind == Material::Moonwater as u8
         || kind == Material::Rocket as u8
+}
+
+/// What a mushroom's base stands on: anything solid. Not air, gas, a loose liquid or a mote.
+fn holds_mushroom(kind: u8) -> bool {
+    kind != Material::Empty as u8 && !is_gas(kind) && !is_free_liquid(kind) && !is_mote(kind)
 }
 
 fn is_water_like(kind: u8) -> bool {

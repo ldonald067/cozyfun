@@ -43,7 +43,7 @@ const nightWash = app.load("rendering/nightWash");
 const { MATERIAL, CELL_FLAG, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
-// The renderer reads three numbers that BELONG to the simulation, so that a seed head is
+// The renderer reads four numbers that BELONG to the simulation, so that a seed head is
 // drawn under exactly the condition that makes it one and ash is full exactly when the sim
 // calls an ember out. Mirroring them is the right call — the alternative is a renderer that
 // guesses — but a mirror with nothing checking it is a promise, not a fact. Parity only
@@ -54,6 +54,7 @@ const MIRRORED = [
   { name: "PETAL_SHED_AGE", renderer: shape.PETAL_SHED_AGE },
   { name: "POLLEN_RESERVE", renderer: shape.POLLEN_RESERVE },
   { name: "COLD_CHAR_ENERGY", renderer: shape.COLD_CHAR_ENERGY },
+  { name: "MUSHROOM_LIFE", renderer: shape.MUSHROOM_LIFE_AGE },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -278,6 +279,118 @@ const ENGINE_BLOOM_SHAPES = (() => {
   } else {
     checks.push({ label: "FLOWER_REACH matches the heads the sim grows", floor: 8, worst: 8, detail: "" });
   }
+}
+
+// Mushrooms (2026-12-15). The sim grows each design's cells, MUSHROOM_SHAPES in sim/src/lib.rs
+// and app/src/engine.ts, and the renderer draws each cell by its offset from the base, from
+// its own art (MUSHROOM_ART in shapeLanguage.ts). Parity compares the two engines only for the
+// designs a scenario happens to fruit, and nothing else compares the art with either, so a
+// cell the art places where the sim never opens one would draw nothing, and the reverse would
+// draw a crumbling cell in the middle of a healthy cap. Parse all three and compare.
+const MUSHROOM_DESIGNS = (() => {
+  const norm = (pairs) => pairs.map(([x, y]) => `${x},${y}`).sort().join(" ");
+  const table = (text, pairRe, itemRe) => {
+    const declAt = text.indexOf("const MUSHROOM_SHAPES");
+    if (declAt < 0) return null;
+    const from = text.indexOf("= [", declAt) + 3;
+    const block = text.slice(from, text.indexOf("\n];", from));
+    return [...block.matchAll(itemRe)].map((m) => [...m[1].matchAll(pairRe)].map((q) => [Number(q[1]), Number(q[2])]));
+  };
+  const inRust = table(rust, /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, /&\[([^\]]*)\],/g);
+  const inEngine = table(engine, /\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/g, /^\s*\[((?:\[-?\d+, -?\d+\],? ?)+)\],\s*$/gm);
+  const inArt = (shape.MUSHROOM_CELLS ?? []).map((cells) => cells.filter(({ dx, dy }) => dx || dy).map(({ dx, dy }) => [dx, dy]));
+  const counts = [inRust?.length, inEngine?.length, inArt.length];
+  if (counts.some((n) => n !== 6)) {
+    failures.push(`MUSHROOM_SHAPES: parsed ${counts.join("/")} designs from sim/engine/renderer art, expected 6 each. ` +
+      `The tables moved and this check can no longer read them.`);
+    return [];
+  }
+  let agree = 0;
+  for (let i = 0; i < 6; i++) {
+    if (norm(inRust[i]) !== norm(inEngine[i])) {
+      failures.push(`MUSHROOM_SHAPES[${i}] differs between sim/src/lib.rs and app/src/engine.ts. The two engines would grow different mushrooms.`);
+    } else if (norm(inRust[i]) !== norm(inArt[i])) {
+      failures.push(`MUSHROOM_ART[${i}] (${shape.MUSHROOM_ART[i].name}) draws a different mushroom from the one MUSHROOM_SHAPES[${i}] grows. ` +
+        `Regenerate the tables from the art with .tmp/mushrooms/gen.py, or redraw the art.`);
+    } else agree++;
+  }
+  if (agree === 6) checks.push({ label: "MUSHROOM_SHAPES agree across sim, engine and the renderer's art", floor: 6, worst: 6, detail: "" });
+  return inRust;
+})();
+
+// What a player is shown of each design, standing whole on a mat. Measured per cell, so "the
+// mushroom is drawn" means every cell the sim opened is drawn in its design's colour.
+if (MUSHROOM_DESIGNS.length === 6) {
+  const { board, colourAt, width: MW, height: MH } = grid(30, 18);
+  const FRUIT = shape.MUSHROOM_FRUIT_FLAG, BASE = shape.MUSHROOM_BASE_FLAG;
+  const base = [15, MH - 4];
+  const stood = (v, age = 400, flags = 0) => board((put) => {
+    for (let x = 0; x < MW; x++) put(x, MH - 2, MATERIAL.Wall);
+    for (let x = 0; x < MW; x++) put(x, MH - 3, MATERIAL.Fungus, 80, 300, 0, x);
+    put(base[0], base[1], MATERIAL.Fungus, 0, age, FRUIT | BASE | flags, v);
+    for (const [dx, dy] of MUSHROOM_DESIGNS[v]) put(base[0] + dx, base[1] + dy, MATERIAL.Fungus, 0, age, FRUIT | flags, v);
+  });
+  let seen = 0, total = 0, offTone = null, fromMat = Infinity, matAt = null, fromNight = Infinity, nightAt = null;
+  for (let v = 0; v < 6; v++) {
+    const art = shape.MUSHROOM_CELLS[v], name = shape.MUSHROOM_ART[v].name;
+    const cells = stood(v);
+    const skin = [];
+    for (let x = 0; x < MW; x++) if (Math.abs(x - base[0]) > 6) skin.push(colourAt(cells, x, MH - 3, 0));
+    for (const t of TIMES) {
+      const drawn = art.map(({ dx, dy, tone }) => ({ got: colourAt(cells, base[0] + dx, base[1] + dy, t), tone }));
+      if (t === 0) {
+        total += art.length;
+        for (const { got, tone } of drawn) {
+          if (redmean(got, tone) <= 8) seen++;
+          else offTone ??= `${name}: drew ${got} where its art is ${tone}`;
+        }
+      }
+      // The median cell, so a dark stalk shade does not decide whether the mushroom is seen.
+      const median = (ds) => ds.sort((a, b) => a - b)[ds.length >> 1];
+      const mat = median(drawn.map(({ got }) => Math.min(...skin.map((c) => redmean(got, c)))));
+      if (mat < fromMat) { fromMat = mat; matAt = `${name}, time ${t}`; }
+      const night = median(drawn.map(({ got }) => Math.min(...NIGHTS.map((n) => redmean(got, n)))));
+      if (night < fromNight) { fromNight = night; nightAt = `${name}, time ${t}`; }
+    }
+  }
+  assertFloor(`mushroom cells drawn in their design's colour (of ${total})`, total, seen,
+    `${offTone ?? ""}. A cell drawn otherwise is one the art and the sim disagree about, or a state cue on a healthy mushroom.`);
+  // 50 measured (2026-12-16), the lilac parasol on a plain purple mat; the floor is the 45 the
+  // palette gate holds every pair of materials to. It is a design floor, not a sabotage
+  // tripwire: drawn as plain mat the same cells measure 207, a buried stalk being dark mat
+  // under a lit skin. The tone count above is what catches a renderer that stops drawing them
+  // (0 of 288) or art moved off the sim's cells (288 of 289).
+  assertFloor("a mushroom's median cell against the mat it stands on, faintest design", 45, fromMat,
+    `worst at ${matAt}. Below this a mushroom melts into its mat, which is why the in-mat caps were replaced.`);
+  assertFloor("a mushroom's median cell against the night, faintest design", 60, fromNight,
+    `worst at ${nightAt}. Below this a mushroom is a hole in the sky.`);
+
+  // Review (2026-12-16): watered mushrooms drew exactly as dry ones, 0 apart on all 288 cells,
+  // and rot browning switched on at 20% in one tick, an 85-107 jump across a whole mushroom.
+  // Wet is scored on the median cell, the way the other mushroom checks are; the ceiling is on
+  // the single largest cell step between two ticks anywhere in the rotting range.
+  const life = shape.MUSHROOM_LIFE_AGE;
+  let wet = Infinity, wetAt = null, step = 0, stepAt = null;
+  for (let v = 0; v < 6; v++) {
+    const art = shape.MUSHROOM_CELLS[v], name = shape.MUSHROOM_ART[v].name;
+    const dry = stood(v), damp = stood(v, 400, CELL_FLAG.Wet);
+    const ds = art.map(({ dx, dy }) => redmean(colourAt(dry, base[0] + dx, base[1] + dy, 0), colourAt(damp, base[0] + dx, base[1] + dy, 0)));
+    const median = ds.sort((a, b) => a - b)[ds.length >> 1];
+    if (median < wet) { wet = median; wetAt = name; }
+    let prevCells = stood(v, life - 2);
+    for (let age = life - 1; age <= life + 420; age++) {
+      const now = stood(v, age);
+      for (const { dx, dy } of art) {
+        const d = redmean(colourAt(prevCells, base[0] + dx, base[1] + dy, 0), colourAt(now, base[0] + dx, base[1] + dy, 0));
+        if (d > step) { step = d; stepAt = `${name}, age ${age - 1} to ${age}`; }
+      }
+      prevCells = now;
+    }
+  }
+  assertFloor("a wet mushroom's median cell against the same mushroom dry, faintest design", 24, wet,
+    `worst on the ${wetAt}. 24 is the interaction audit's contrast floor: below it the state is not seen.`);
+  if (step > 4) failures.push(`a rotting mushroom changes ${step} in one tick at ${stepAt}; ceiling 4, so the browning is a ramp and not a pop.`);
+  else checks.push({ label: `rot browning is a ramp: the largest one-tick cell step is ${step} (ceiling 4)`, floor: 0, worst: 0, detail: "" });
 }
 
 function assertFloor(label, floor, worst, detail) {

@@ -4559,3 +4559,168 @@ fn a_bloom_still_in_its_prime_scatters_nothing() {
         "a bloom that has not spent its budget has nothing to sow yet"
     );
 }
+
+// Mushrooms (2026-12-15). A fungus mat that is still feeding pushes them up.
+
+/// A wood block under a fungus mat old enough to fruit, on a wall floor, in a board tall enough
+/// for any mushroom. `food` false puts the mat straight on the wall instead, with nothing to eat.
+fn fungus_mat(seed: u32, food: bool) -> Universe {
+    let mut u = Universe::new(56, 32, seed);
+    for x in 0..56 {
+        set_cell(&mut u, x, 31, Material::Wall);
+    }
+    for x in 4..52 {
+        if food {
+            for y in 27..31 {
+                set_cell(&mut u, x, y, Material::Wood);
+            }
+        }
+        set_cell_state(&mut u, x, if food { 26 } else { 30 }, Material::Fungus, 150, 80, 0);
+    }
+    u
+}
+
+fn mushroom_bases(u: &Universe) -> Vec<(i32, i32, u8)> {
+    let mut bases = Vec::new();
+    for (i, c) in u.cells.iter().enumerate() {
+        if c.kind == Material::Fungus as u8 && c.flags & (FLAG_FRUIT | FLAG_FRUIT_BASE) == FLAG_FRUIT | FLAG_FRUIT_BASE {
+            bases.push(((i as u32 % u.width) as i32, (i as u32 / u.width) as i32, c.variant));
+        }
+    }
+    bases
+}
+
+/// How many cells of the mushroom on the base at (x, y) stand, its base included.
+fn mushroom_size(u: &Universe, x: i32, y: i32, variant: u8) -> usize {
+    1 + MUSHROOM_SHAPES[usize::from(variant) % MUSHROOM_SHAPES.len()]
+        .iter()
+        .filter(|&&(dx, dy)| {
+            u.in_bounds(x + dx, y + dy) && {
+                let c = u.cells[u.idx((x + dx) as u32, (y + dy) as u32)];
+                c.kind == Material::Fungus as u8 && c.flags & FLAG_FRUIT != 0 && c.variant == variant
+            }
+        })
+        .count()
+}
+
+#[test]
+fn every_mushroom_design_opens_cell_by_cell_from_its_base() {
+    for (design, shape) in MUSHROOM_SHAPES.iter().enumerate() {
+        let mut open = vec![(0, 0)];
+        for &(dx, dy) in shape.iter() {
+            assert!(
+                open.iter().any(|&(ox, oy): &(i32, i32)| (ox - dx).abs() + (oy - dy).abs() == 1),
+                "design {design}: ({dx}, {dy}) opens touching nothing already open"
+            );
+            assert!(!open.contains(&(dx, dy)), "design {design}: ({dx}, {dy}) listed twice");
+            open.push((dx, dy));
+        }
+        let top = shape.iter().map(|&(_, dy)| -dy).max().unwrap();
+        assert_eq!(top, MUSHROOM_HEADROOM[design], "design {design}: headroom is its height");
+    }
+}
+
+#[test]
+fn a_feeding_fungus_mat_pushes_up_mushrooms_and_a_starved_one_does_not() {
+    for seed in [3, 7, 11] {
+        let mut fed = fungus_mat(seed, true);
+        let mut starved = fungus_mat(seed, false);
+        // Under 450 ticks, so the starved mat never reaches the age it collapses at (600) and
+        // makes soil it could feed on.
+        for _ in 0..440 {
+            fed.tick();
+            starved.tick();
+        }
+        assert!(!mushroom_bases(&fed).is_empty(), "seed {seed}: a feeding mat pushed up no mushroom");
+        assert!(
+            starved.cells.iter().all(|c| c.flags & FLAG_FRUIT == 0 || c.kind != Material::Fungus as u8),
+            "seed {seed}: a mat with nothing to eat fruited"
+        );
+    }
+}
+
+#[test]
+fn a_mushroom_opens_its_whole_design_and_none_stands_near_another() {
+    for seed in [3, 7, 11, 19] {
+        let mut u = fungus_mat(seed, true);
+        let mut whole = false;
+        for _ in 0..2000 {
+            u.tick();
+            let bases = mushroom_bases(&u);
+            for (i, &(x, y, v)) in bases.iter().enumerate() {
+                let full = MUSHROOM_SHAPES[usize::from(v) % MUSHROOM_SHAPES.len()].len() + 1;
+                if mushroom_size(&u, x, y, v) == full {
+                    whole = true;
+                }
+                for &(ox, oy, _) in &bases[i + 1..] {
+                    assert!(
+                        (ox - x).abs() > MUSHROOM_REACH_X || (oy - y).abs() > MUSHROOM_REACH_Y,
+                        "seed {seed}: mushrooms at ({x}, {y}) and ({ox}, {oy}) stand within reach"
+                    );
+                }
+            }
+        }
+        assert!(whole, "seed {seed}: no mushroom ever opened whole");
+    }
+}
+
+/// Grows a feeding mat until one mushroom stands whole, and returns where its base is.
+fn grown_mushroom(seed: u32) -> (Universe, i32, i32, u8) {
+    let mut u = fungus_mat(seed, true);
+    for _ in 0..3000 {
+        u.tick();
+        for (x, y, v) in mushroom_bases(&u) {
+            if mushroom_size(&u, x, y, v) == MUSHROOM_SHAPES[usize::from(v) % MUSHROOM_SHAPES.len()].len() + 1 {
+                return (u, x, y, v);
+            }
+        }
+    }
+    panic!("seed {seed}: no mushroom grew whole");
+}
+
+#[test]
+fn a_mushroom_crumbles_to_soil_once_its_base_is_gone_and_stands_while_it_is_there() {
+    let (mut kept, x, y, v) = grown_mushroom(5);
+    // The same board with the base taken away, and the mat turned to wall so nothing can fruit
+    // again in its place and be counted as the old mushroom.
+    let mut cut = Universe {
+        width: kept.width,
+        height: kept.height,
+        cells: kept.cells.clone(),
+        tick_count: kept.tick_count,
+        rng: kept.rng,
+    };
+    for c in cut.cells.iter_mut() {
+        if c.kind == Material::Fungus as u8 && c.flags & FLAG_FRUIT == 0 {
+            *c = Cell::new(Material::Wall as u8, 0, 0);
+        }
+    }
+    let base = cut.idx(x as u32, y as u32);
+    cut.cells[base] = Cell::new(Material::Empty as u8, 0, 0);
+    for _ in 0..300 {
+        kept.tick();
+        cut.tick();
+    }
+    let full = MUSHROOM_SHAPES[usize::from(v) % MUSHROOM_SHAPES.len()].len() + 1;
+    assert_eq!(mushroom_size(&cut, x, y, v), 1, "cells of a mushroom with no base still stand");
+    assert!(cut.cells.iter().any(|c| c.kind == Material::Soil as u8), "a crumbled mushroom should leave soil");
+    assert_eq!(mushroom_size(&kept, x, y, v), full, "a young mushroom on its base should still stand whole");
+}
+
+#[test]
+fn a_mushroom_rots_back_to_soil_after_its_life() {
+    let (mut u, x, y, v) = grown_mushroom(9);
+    let base = u.idx(x as u32, y as u32);
+    u.cells[base].age = MUSHROOM_LIFE;
+    let mut gone = false;
+    for _ in 0..4000 {
+        u.tick();
+        if kind_at(&u, x as u32, y as u32) != Material::Fungus as u8 || flags_at(&u, x as u32, y as u32) & FLAG_FRUIT == 0 {
+            gone = mushroom_size(&u, x, y, v) <= 1;
+            if gone {
+                break;
+            }
+        }
+    }
+    assert!(gone, "an old mushroom should rot away");
+}

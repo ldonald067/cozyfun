@@ -19,7 +19,13 @@ const repoRoot = resolve(import.meta.dirname, "..");
 // is shown. `root` compiles a different checkout's renderer, for comparing two builds.
 export function loadRenderer(name, root = repoRoot) {
   const app = compileApp(name, ["rendering/materialColor.ts", "materials.ts"], { root });
-  return { colorForCell: app.load("rendering/materialColor").colorForCell, materials: app.load("materials") };
+  return {
+    colorForCell: app.load("rendering/materialColor").colorForCell,
+    materials: app.load("materials"),
+    // The mushroom designs as the player is shown them; renderer:probe holds them to the sim's
+    // MUSHROOM_SHAPES. Absent from a checkout older than mushrooms.
+    mushrooms: app.load("rendering/shapeLanguage").MUSHROOM_CELLS ?? [],
+  };
 }
 
 const current = loadRenderer("audit-renderer");
@@ -66,6 +72,31 @@ export const F = current.materials.CELL_FLAG;
 // On a wellspring, a lesson learned under ice and held until the ice is gone.
 const TAUGHT = current.materials.WELLSPRING_TAUGHT;
 export const STRIDE = 8;
+
+// Mushrooms (2026-12-15) are fungus cells that stand in the air above a feeding mat. A check
+// about the mat itself growing must not credit them: before mushrooms, every new fungus cell was
+// mat, and several checks were written as "fungus appeared".
+const FRUIT = current.materials.MUSHROOM_FRUIT, FRUIT_BASE = current.materials.MUSHROOM_BASE;
+const matGrew = (g, before) => g.appeared(M.Fungus, before).filter((i) => !g.hasFlag(i, FRUIT));
+// The design a cosmic mat fruits, the blue cone. Read from the engine, like MIST_ENERGY above.
+const cosmicDesign = engineSource.match(/^const FRUIT_COSMIC_DESIGN = (\d+);$/m);
+if (!cosmicDesign) throw new Error("interaction-scenes: FRUIT_COSMIC_DESIGN not found in app/src/engine.ts; the blue cone check needs it");
+const COSMIC_DESIGN = Number(cosmicDesign[1]);
+// Every cell of each mushroom standing whole, as drawn: a base and all of its design's cells.
+function wholeMushrooms(g) {
+  const out = [];
+  for (let i = 0; i < g.size; i++) {
+    if (g.kindOf(i) !== M.Fungus || !g.hasFlag(i, FRUIT) || !g.hasFlag(i, FRUIT_BASE)) continue;
+    const v = g.cells[i * STRIDE + 1], [x, y] = g.xyOf(i);
+    const design = current.mushrooms[v % current.mushrooms.length];
+    const cells = design.map(({ dx, dy }) => [x + dx, y + dy])
+      .filter(([cx, cy]) => cx >= 0 && cy >= 0 && cx < g.w && cy < g.h).map(([cx, cy]) => cy * g.w + cx);
+    if (cells.length === design.length && cells.every((j) => g.kindOf(j) === M.Fungus && g.hasFlag(j, FRUIT) && g.cells[j * STRIDE + 1] === v)) {
+      out.push(...cells);
+    }
+  }
+  return out;
+}
 
 // Perceptual-ish colour distance, matching scripts/material-contrast.mjs so "how different
 // do these look" means the same thing in both gates.
@@ -916,7 +947,7 @@ export const CHECKS = [
     outcome: (g) => g.all(M.Water).filter((i) => g.xyOf(i)[1] >= 16) },
   { m: "Fungus", covers: "fungus.rots", role: "rots a wet seed", w: 30, h: 26, seed: 28, ticks: 1500,
     paint: (p) => { p(15, 20, 3, M.Soil); p(15, 17, 2, M.Seed); p(19, 17, 1, M.Fungus); p(15, 13, 3, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Fungus", covers: "fungus.collapses", role: "collapses back into soil once starved", w: 24, h: 24, seed: 29, ticks: 6000,
     paint: (p) => { p(12, 18, 2, M.Wall); p(12, 16, 2, M.Fungus); },
     outcome: (g, before) => g.appeared(M.Soil, before) },
@@ -1346,7 +1377,7 @@ export const CHECKS = [
     outcome: (g, before) => g.gained(M.Seed, F.Rooted, before) },
   { m: "Soil", covers: "soil.feeds", role: "feeds fungus decomposition", w: 30, h: 26, seed: 74, ticks: 2500,
     paint: (p) => { p(15, 20, 4, M.Soil); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Soil", covers: "soil.reborn", role: "is reborn where a starved fungus collapses", w: 24, h: 24, seed: 75, ticks: 6000,
     paint: (p) => { p(12, 18, 2, M.Wall); p(12, 16, 2, M.Fungus); },
     outcome: (g, before) => g.appeared(M.Soil, before) },
@@ -1367,7 +1398,7 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Moss, before) },
   { m: "Wood", covers: "wood.feeds", role: "feeds fungus digestion", w: 30, h: 26, seed: 79, ticks: 2500,
     paint: (p) => { p(15, 20, 4, M.Wood); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
 
   { m: "Fire", covers: "fire.ignites", role: "ignites fuel with per-material burn odds", w: 30, h: 26, seed: 80, ticks: 600,
     paint: (p) => { p(15, 20, 3, M.Oil); p(15, 16, 1, M.Fire); },
@@ -1589,7 +1620,7 @@ export const CHECKS = [
     } },
   { m: "Moss", covers: "moss.overtaken", role: "is overtaken by fungus when old or wet", w: 30, h: 26, seed: 91, ticks: 3000,
     paint: (p) => { p(15, 20, 4, M.Moss); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Moss", covers: "moss.dries", role: "dries and scorches before burning", w: 60, h: 30, seed: 92, ticks: 900,
     // The moss has to be WET first: measured on a dry mat, fire skips straight to burning
     // and the scorch step the docs describe never happens at all.
@@ -1650,7 +1681,7 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Moss, before) },
   { m: "Seed", covers: "seed.rots", role: "rots into fungus under decay pressure", w: 30, h: 26, seed: 96, ticks: 2000,
     paint: (p) => { p(15, 20, 3, M.Soil); p(15, 17, 2, M.Seed); p(19, 17, 1, M.Fungus); p(15, 13, 3, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Seed", covers: "seed.dormant", role: "waits dormant when frozen", w: 30, h: 26, seed: 97, ticks: 2500,
     absent: true,
     // The `ice.pauses` scene on other dice.
@@ -2018,10 +2049,10 @@ export const CHECKS = [
 
   { m: "Fungus", covers: "fungus.overtakes", role: "overtakes old or wet moss", w: 30, h: 26, seed: 111, ticks: 3000,
     paint: (p) => { p(15, 20, 4, M.Moss); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Fungus", covers: "fungus.digests", role: "digests wood and soil", w: 30, h: 26, seed: 112, ticks: 3000,
     paint: (p) => { p(15, 20, 4, M.Wood); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
-    outcome: (g, before) => g.appeared(M.Fungus, before) },
+    outcome: matGrew },
   { m: "Fungus", covers: "fungus.digests", role: "digests soil", w: 30, h: 26, seed: 153, ticks: 3000,
     // A dab of fungus on a dry soil mound: dry, so no moss grows for the fungus to take instead.
     // The witness is fungus where soil was the tick before. 32 of 32, 35 cells at the least; 0 of
@@ -2032,10 +2063,31 @@ export const CHECKS = [
       for (const i of g.all(M.Fungus)) if (prev.kindOf(i) === M.Soil) memo.ate.add(i);
       return [...memo.ate].filter((i) => g.kindOf(i) === M.Fungus);
     } },
+  { m: "Fungus", covers: "fungus.digests", role: "pushes up mushrooms while it feeds", w: 40, h: 34, seed: 154, ticks: 2400,
+    // Fungus brushed at the app's density onto a wood log. The witness is a mushroom standing
+    // whole, every cell of its design, as the renderer draws it. 16 of 16 seeds (2026-12-16),
+    // the first whole by 2,020 ticks and most by 900; 10 of 16 while the sim checked room only
+    // in the stalk's column, and a dab's leftover bump could leave a stalk foot unopened for
+    // the mushroom's whole life; 0 of 4 with fruiting switched off.
+    paint: (p) => {
+      for (let x = 6; x <= 34; x++) for (let y = 24; y <= 27; y++) p(x, y, 0, M.Wood);
+      p(20, 21, 3, M.Fungus, 55);
+    },
+    outcome: wholeMushrooms },
   { m: "Fungus", covers: "fungus.cosmic", role: "charges cosmic near stardust and moonwater", w: 30, h: 26, seed: 113, ticks: 2000,
     paint: (p) => { p(15, 20, 3, M.Fungus); p(15, 16, 2, M.Moonwater); },
     outcome: (g, before) => g.gained(M.Fungus, F.Cosmic, before) },
   { m: "Fungus", covers: "fungus.cosmic", role: "charges cosmic near stardust", seed: 152, ...STARDUST_ON_FUNGUS },
+  { m: "Fungus", covers: "fungus.cosmic", role: "fruits the blue cone when moonwater feeds it", w: 48, h: 34, seed: 155, ticks: 3600,
+    // Fungus brushed onto a soil bed and watered with moonwater a few drops at a time, as a
+    // player pouring would. The witness is a blue cone, the cosmic design, standing whole.
+    // 13 of 16 seeds in three minutes (2026-12-16): only the few surface cells the moonwater
+    // touches carry the charge, and a dab has room for about one mushroom, so now and then a
+    // plain cell wins the race. Fruiting the cone when a touching cell was charged changed no
+    // outcome on eight seeds, so the race is the rule, not a missed neighbour.
+    paint: (p) => { for (let x = 8; x <= 40; x++) p(x, 27, 2, M.Soil); p(24, 21, 3, M.Fungus, 55); },
+    act: (p, t) => { if (t < 1600 && t % 40 === 0) p(24, 14, 1, M.Moonwater); },
+    outcome: (g) => wholeMushrooms(g).filter((i) => g.cells[i * STRIDE + 1] === COSMIC_DESIGN) },
   { m: "Fungus", covers: "fungus.fairyring", role: "sows a stardust grain as a charged fairy ring", w: 30, h: 26, seed: 114, ticks: 6000,
     // 31 of 32: one seed sows 3 grains in five minutes against a median of 45. The ring is
     // slow by design; at 9000 ticks that seed reaches 4. Lengthening the window would change
