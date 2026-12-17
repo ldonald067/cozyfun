@@ -1651,6 +1651,11 @@ class JsSandboxEngine implements SandboxEngine {
       const side = old[this.index(nx, y)];
       if (side !== MATERIAL.Stem && side !== MATERIAL.Flower) continue;
       if (old[this.index(nx, y + 1)] !== MATERIAL.Empty) return true;
+      // A two-cell leaf's tip holds to the leaf cell beside the stalk. See lib.rs.
+      const fx = nx + dx;
+      if (side === MATERIAL.Stem && this.inBounds(fx, y)) {
+        if (old[this.index(fx, y)] === MATERIAL.Stem && old[this.index(fx, y + 1)] !== MATERIAL.Empty) return true;
+      }
     }
     return false;
   }
@@ -1675,12 +1680,20 @@ class JsSandboxEngine implements SandboxEngine {
   // two engines. Leaf energy stays under the growth threshold, so a leaf never climbs a
   // stalk of its own.
   private unfurlLeaf(x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
-    // One on every segment, alternating sides. See lib.rs.
-    const lx = y % 2 === 0 ? x - 1 : x + 1;
-    if (!this.inBounds(lx, y)) return;
-    const leaf = this.index(lx, y);
-    if (!isGrowable(old[leaf]) || !isGrowable(next[leaf])) return;
-    writeCellBytes(next, leaf, MATERIAL.Stem, cell[1], 12, 0, readU16(cell, 6) & CELL_FLAG.Cosmic);
+    // A leaf at every third segment from the base, alternating sides, the lower ones two
+    // cells long. See lib.rs.
+    let segment = 0;
+    while (segment < LEAF_SCAN && y + 1 + segment < this.h && old[this.index(x, y + 1 + segment)] === MATERIAL.Stem) segment++;
+    if (segment % LEAF_EVERY !== 1) return;
+    const side = (Math.floor(segment / LEAF_EVERY) + x) % 2 === 0 ? -1 : 1;
+    const reaches = segment <= LEAF_LONG_UP_TO ? 2 : 1;
+    for (let reach = 1; reach <= reaches; reach++) {
+      const lx = x + side * reach;
+      if (!this.inBounds(lx, y)) return;
+      const leaf = this.index(lx, y);
+      if (!isGrowable(old[leaf]) || !isGrowable(next[leaf])) return;
+      writeCellBytes(next, leaf, MATERIAL.Stem, cell[1], 12, 0, readU16(cell, 6) & CELL_FLAG.Cosmic);
+    }
   }
 
   // First empty cell around idx, scanning the canonical faces from `start`. Rotating the
@@ -2227,6 +2240,10 @@ const PETAL_SHED_AGE = 3600;
 // A sprouting stalk's height budget, 55 a segment. See lib.rs.
 const STEM_BUDGET = 365;
 const STEM_BUDGET_MAX = STEM_BUDGET + 4 * 55;
+// Leaves: every third segment from the base, two cells long up to segment 4 (lib.rs).
+const LEAF_EVERY = 3;
+const LEAF_LONG_UP_TO = 4;
+const LEAF_SCAN = 16;
 // Heat: water holds and shares it, and ice has a temperature. See lib.rs.
 const HEAT_SHARE = 8;
 const WATER_CHILL = 16;

@@ -180,8 +180,8 @@ export function materialShowcaseScript() {
     for (const [x, y] of [[34, 68], [34, 69]]) setCell(x, y, material.Fire, 230, 10);
 
     // Grown plants: all eight bloom silhouettes, in the exact cell layout the sim produces —
-    // a head is a crown with its shape's petals opened above it, on a stalk leafed on every
-    // segment. One specimen cannot show that shape AND hue are both chosen per plant, so the
+    // a head is a crown with its shape's petals opened above it, on a stalk leafed at every
+    // third segment. One specimen cannot show that shape AND hue are both chosen per plant, so the
     // row is the only place a reviewer can check that a lavender is not a daisy.
     // These offsets mirror BLOOM_SHAPES in sim/src/lib.rs. This is the THIRD copy of that
     // table -- sim, engine, and here -- and a comment asking for it to be kept in step is
@@ -238,27 +238,36 @@ export function materialShowcaseScript() {
     //
     // A spent seed head, drawn under the sim's own test: rooted, past PETAL_SHED_AGE,
     // budget below POLLEN_RESERVE. Those three terms are also what makes it sow at wake.
-    plant(2, 134, 2, 4, [[1, 2]]);
+    // Leaves as the sim unfurls them (unfurl_leaf in sim/src/lib.rs): at every third segment
+    // counted from the base (segment 0, ly 1), the side alternating with the plant's column,
+    // two cells long up to segment 4. The top segment grows the crown instead.
+    const simLeaves = (bx, stalk) => {
+      const out = [];
+      for (let seg = 1; seg < stalk - 1; seg += 3) {
+        const side = (Math.floor(seg / 3) + bx) % 2 === 0 ? -1 : 1;
+        for (let reach = 1; reach <= (seg <= 4 ? 2 : 1); reach++) out.push([side * reach, seg + 1]);
+      }
+      return out;
+    };
+    plant(2, 134, 2, 4, simLeaves(2, 4));
     setCell(2, 129, material.Flower, 0, 3800, flag.Rooted, 2);
     // An unopened bud is a lone crown with too little budget left to open.
-    plant(6, 134, 2, 4, [[-1, 2]]);
+    plant(6, 134, 2, 4, simLeaves(6, 4));
     setCell(6, 129, material.Flower, 90, 20, flag.Rooted, 2);
     // Heads are up to 13 cells wide (dx -6..6), so plants stand 14 apart: one column of gap.
-    // A stalk is seven cells, the shortest a plant grows, with a leaf on every segment but the
-    // top one, alternating sides, as the sim unfurls them.
-    const LEAVES = [[-1, 1], [1, 2], [-1, 3], [1, 4], [-1, 5], [1, 6]];
-    bloom(17, 134, 0, 7, LEAVES, 95, 200);        // cornflower
-    bloom(31, 134, 1, 7, LEAVES, 95, 200);        // poppy
-    bloom(45, 134, 2, 7, LEAVES, 95, 200);        // daisy
-    bloom(59, 134, 3, 7, LEAVES, 95, 200);        // sunflower
-    bloom(121, 134, 4, 7, LEAVES, 95, 200);       // tulip
-    bloom(135, 134, 5, 7, LEAVES, 95, 200);       // lavender
-    bloom(192, 134, 6, 7, LEAVES, 95, 200);       // bluebell
+    // A stalk is seven cells, the shortest a plant grows, so it carries two long leaves.
+    bloom(17, 134, 0, 7, simLeaves(17, 7), 95, 200);        // cornflower
+    bloom(31, 134, 1, 7, simLeaves(31, 7), 95, 200);        // poppy
+    bloom(45, 134, 2, 7, simLeaves(45, 7), 95, 200);        // daisy
+    bloom(59, 134, 3, 7, simLeaves(59, 7), 95, 200);        // sunflower
+    bloom(121, 134, 4, 7, simLeaves(121, 7), 95, 200);       // tulip
+    bloom(135, 134, 5, 7, simLeaves(135, 7), 95, 200);       // lavender
+    bloom(192, 134, 6, 7, simLeaves(192, 7), 95, 200);       // bluebell
     // Cosmos: the COMMON spent case, and the one a bare-crown test gets wrong. Its crown
     // is under POLLEN_RESERVE so it renders as husk, while its petals sit at the shed
     // floor of 45 and hold — measured on a real garden, a head runs its budget to zero
     // by ~1200 ticks but almost always keeps a stubborn petal or two hanging on.
-    bloom(206, 134, 7, 7, LEAVES, 20, 3700, 2);   // cosmos, spent and shedding
+    bloom(206, 134, 7, 7, simLeaves(206, 7), 20, 3700, 2);   // cosmos, spent and shedding
     // A seed the sunflower set from pollen, sailing east off it on the breeze: it reads as a
     // plain seed, and the flags are what make it glide.
     setCell(67, 122, material.Seed, 40, 0, flag.Windborne | flag.DriftEast, 3);

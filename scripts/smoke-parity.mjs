@@ -448,6 +448,47 @@ const scenarios = [
       p(22, 37, 1, M.Seed); p(22, 34, 2, M.Moonwater); p(24, 34, 2, M.Stardust);
     },
   },
+  (() => {
+    // Two-cell leaves (2026-12-16): a leaf grows at every third segment and the lower ones
+    // reach two cells out, the tip holding to the leaf cell beside the stalk. A watered bed
+    // grows them; at tick 300 every stalk is cut across row 26 and the long leaves above the
+    // cut must fall with their stalks. The witness counts tip-ticks: a tip two cells out from
+    // a stalk with open air under it, since a tip resting on the bed or a neighbour stands
+    // with or without the hold. Measured on this seed: 816 tip-ticks and 5 tips above the cut,
+    // all gone three ticks later; with the tip's hold taken out of the JS engine, 114 and 1.
+    const CUT = 300, ROW = 26;
+    let atCut = [];
+    const tips = (c, w, h) => {
+      const kind = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : c[(y * w + x) * STRIDE]);
+      const out = [];
+      for (let y = 1; y < h - 1; y++) for (let x = 0; x < w; x++) {
+        if (kind(x, y) !== M.Stem || kind(x, y - 1) !== M.Stem || kind(x, y + 1) !== M.Stem) continue;
+        for (const s of [-1, 1]) if (kind(x + s, y) === M.Stem && kind(x + 2 * s, y) === M.Stem && kind(x + 2 * s, y + 1) === M.Empty) out.push([x + 2 * s, y]);
+      }
+      return out;
+    };
+    return {
+      name: "two-cell leaves stand on their stalks and fall when the stalks are cut",
+      w: 48, h: 40, seed: 33, ticks: CUT + 3,
+      paint(p) {
+        for (let x = 0; x < 48; x += 2) p(x, 38, 1, M.Wall);
+        for (let x = 6; x <= 42; x++) p(x, 34, 3, M.Soil, 55);
+        for (let x = 6; x <= 42; x++) p(x, 30, 3, M.Seed, 55);
+        for (let x = 6; x <= 42; x += 2) p(x, 24, 3, M.Water, 55);
+      },
+      act(p, t) { if (t === CUT) for (let x = 0; x < 48; x++) p(x, ROW, 0, M.Empty); },
+      observe(seen, cells, w, h, tick) {
+        const found = tips(cells, w, h);
+        seen.tipTicks = (seen.tipTicks ?? 0) + found.length;
+        if (tick === CUT - 1) { atCut = found.filter(([, y]) => y < ROW); seen.tipsAtCut = atCut.length; }
+        if (tick === CUT + 3) seen.tipsLeft = atCut.filter(([x, y]) => cells[(y * w + x) * STRIDE] === M.Stem).length;
+      },
+      expect: (seen) =>
+        seen.tipTicks < 400 ? `two-cell leaves stood for only ${seen.tipTicks} tip-ticks` :
+        !(seen.tipsAtCut >= 3) ? `only ${seen.tipsAtCut} long leaves above the cut` :
+        seen.tipsLeft !== 0 ? `${seen.tipsLeft} long leaves stayed on cut stalks` : null,
+    };
+  })(),
   {
     name: "fungus overtaking moss",
     w: 32, h: 24, seed: 55, ticks: 200,

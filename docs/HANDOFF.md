@@ -33,8 +33,8 @@ The owner hits usage limits early.
 one batch at a time.** They chose it on seeing the tuned water, and they decide from pictures that
 move. Water, heat, moonwater, oil, the solids, walls in weather, moss and fungus are live. Start here:
 
-1. **First: the rest of the living things** (flowers, stems, seeds, pollen; already detailed, so
-   small changes). The film template is now `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
+1. **First: the rest of the living things** (flower heads, seeds, pollen; stems and leaves were
+   done 2026-12-16 and are in Decisions under the fuller garden). The film template is now `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
    plank, a fungus log, wall moss and a seed shelf, and it runs each side on its own engine as well
    as its own renderer, so it films sim changes too (the two sides then drift apart, as their dice
    differ). `.tmp/solids/` still has `sab.py`, `perf.mjs`, `states.mjs` and `board.mjs`. Walls taught
@@ -107,8 +107,9 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
   changing it would shift many measured interactions.
 - **Real plumes.** Smoke from a fire and steam off water are dotted columns because the sim emits them
   a cell at a time; steam's puffs show the kind of sim change it would take.
-- **Flowers.** Left from the reference sheet `.tmp/flowers-ref/3.png`: leaves in two greens with a lit
-  edge on cooler stems. Leaves are cells on every segment now, so that is drawing only. The images in
+- **Flowers.** Stems and leaves were done on 2026-12-16 (a leaf every third segment, the lower ones
+  two cells long; cooler stalks, leaves told by age). Heads, seeds and pollen are still open; heads
+  are the owner's 2026-10-29 pick, so offer options rather than redraw them. The images in
   `.tmp/flowers-ref/` are stock art to look at, never to ship or commit.
 
 Painting water as a smooth wash (A2) is closed: the owner picked pixel currents over it from a moving
@@ -218,8 +219,11 @@ All by the owner, after seeing pictures or measurements:
   `rearc.mjs`, film from `refilm.mjs`. A re-watering has to be poured above the plants: the
   brush writes over whatever it covers.
 - **The fuller garden** (2026-10-29): A + B from `.tmp/garden/garden-sheet.png`. A stalk is 7
-  to 10 cells (budget 365 + 55 per variant step, cosmic one more) with a leaf on every segment,
-  alternating sides; a head holds its petals for `PETAL_SHED_AGE` 3600, so a bed watered once
+  to 10 cells (budget 365 + 55 per variant step, cosmic one more), leafed since 2026-12-16 at
+  every third segment, alternating sides, the lower two leaves two cells long (the owner's pick
+  from a mock: a leaf on every segment read as a zipper; with leaves no longer flanking the
+  base, a meadow grows a plant or two more, 22 to 23-24 per 220-wide bed, so each head has a
+  little less room); a head holds its petals for `PETAL_SHED_AGE` 3600, so a bed watered once
   is in full bloom for about three minutes, where it was one, and bare by four, where it was
   two. The same age is when a crown is a spent seed head, so the night sows only from heads
   that had gone to seed when the player left: about four minutes after blooming, where it was

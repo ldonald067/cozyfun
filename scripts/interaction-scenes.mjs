@@ -354,7 +354,8 @@ function wholeHeads(g, variant) {
 const TWO_WAVES = 7200;
 
 // Every plant standing under a rooted crown: its stalk (the run of Stem straight under the
-// crown), its leaves (Stem beside that run, not itself standing on Stem) and its head (Flower
+// crown), its leaves (Stem beside that run, not itself standing on Stem, and a long leaf's tip
+// one cell further out) with how many rows carry one and how many reach two cells, and its head (Flower
 // of its species within the widest head's reach of the crown: six either side, ten up).
 function grownPlants(g) {
   const plants = [];
@@ -362,14 +363,22 @@ function grownPlants(g) {
     if (!g.hasFlag(crown, F.Rooted)) continue;
     const [x, cy] = g.xyOf(crown), variant = g.cells[crown * STRIDE + 1];
     const stalk = [], leaves = [], head = [];
+    let leafRows = 0, longLeaves = 0;
     for (let y = cy + 1; y < g.h && g.kindAt(x, y) === M.Stem; y++) {
       stalk.push(y * g.w + x);
-      for (const lx of [x - 1, x + 1]) if (g.kindAt(lx, y) === M.Stem && g.kindAt(lx, y + 1) !== M.Stem) leaves.push(y * g.w + lx);
+      for (const s of [-1, 1]) {
+        if (g.kindAt(x + s, y) !== M.Stem || g.kindAt(x + s, y + 1) === M.Stem) continue;
+        leaves.push(y * g.w + x + s);
+        leafRows++;
+        if (g.kindAt(x + 2 * s, y) !== M.Stem || g.kindAt(x + 2 * s, y + 1) === M.Stem) continue;
+        leaves.push(y * g.w + x + 2 * s);
+        longLeaves++;
+      }
     }
     for (let y = cy - 10; y <= cy; y++) for (let hx = x - 6; hx <= x + 6; hx++) {
       if (g.kindAt(hx, y) === M.Flower && g.cells[(y * g.w + hx) * STRIDE + 1] === variant) head.push(y * g.w + hx);
     }
-    plants.push({ crown, stalk, leaves, head, age: g.cells[crown * STRIDE + 2] | (g.cells[crown * STRIDE + 3] << 8) });
+    plants.push({ crown, stalk, leaves, leafRows, longLeaves, head, age: g.cells[crown * STRIDE + 2] | (g.cells[crown * STRIDE + 3] << 8) });
   }
   return plants;
 }
@@ -915,15 +924,16 @@ export const CHECKS = [
       const [x, y] = g.xyOf(i);
       return g.kindAt(x - 1, y) === M.Stem || g.kindAt(x + 1, y) === M.Stem;
     }) },
-  { m: "Stem", covers: "stem.climbs", role: "grows a tall stalk with a leaf on most rows", w: 220, h: 48, seed: 28, ticks: 1500,
-    // The owner's pick from the same filmstrip: a stalk of 7 to 10 cells with a leaf on every
-    // segment, where it was 4 to 7 with a leaf on every other. The witness is fourteen plants
-    // at least seven cells tall and leafed on all but three of their rows: the top row grows
-    // the crown instead, and the base row sits in the bed. Over 32 seeds 19 to 24 plants do;
-    // at the old height 9 at the most, and with a leaf on every other segment none.
+  { m: "Stem", covers: "stem.climbs", role: "grows a tall stalk with long lower leaves", w: 220, h: 48, seed: 28, ticks: 1500,
+    // The owner's pick from the same filmstrip: a stalk of 7 to 10 cells, where it was 4 to
+    // 7. Its leaves are the owner's pick from a mock (2026-12-16): one at every third segment,
+    // the lower ones two cells long, where it was one on every segment and read as a zipper.
+    // The witness is fourteen plants at least seven cells tall carrying two leaves or more,
+    // one of them two cells long. Over 32 seeds 16 to 23 plants do (median 20); with
+    // one-cell leaves on every segment none, as no leaf reaches two cells.
     paint: wideMeadow,
     outcome: (g) => {
-      const leafy = grownPlants(g).filter((pl) => pl.stalk.length >= 7 && pl.leaves.length >= pl.stalk.length - 3);
+      const leafy = grownPlants(g).filter((pl) => pl.stalk.length >= 7 && pl.leafRows >= 2 && pl.longLeaves >= 1);
       return leafy.length >= 14 ? leafy.flatMap((pl) => [...pl.stalk, ...pl.leaves]) : [];
     } },
   { m: "Moss", covers: "moss.spreads", role: "bursts across a narrow gap when well watered", w: 40, h: 30, seed: 162, ticks: 1500,

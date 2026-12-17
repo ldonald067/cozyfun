@@ -1312,10 +1312,12 @@ fn a_climbing_stalk_unfurls_side_leaves() {
 }
 
 #[test]
-fn a_watered_seed_grows_a_seven_to_ten_cell_stalk_leafed_on_every_segment() {
+fn a_watered_seed_grows_a_seven_to_ten_cell_stalk_leafed_every_third_segment() {
     // The owner's pick (2026-10-29): each of the four budgets, a seed on soil with open sides,
-    // grows a stalk of seven cells plus one per budget step, with a leaf on every row but the
-    // top, alternating sides. The top row grows the crown instead of another segment.
+    // grows a stalk of seven cells plus one per budget step. The top row grows the crown
+    // instead of another segment. Leaves (the owner's pick from a mock, 2026-12-16): one at
+    // every third segment counted from the base (segment 0), alternating sides, two cells long
+    // up to segment 4, and nothing beside any other segment.
     for variant in 0..4u8 {
         let mut u = Universe::new(16, 40, 7);
         set_cell_state(&mut u, 8, 30, Material::Seed, 40, 180, FLAG_WET);
@@ -1336,10 +1338,22 @@ fn a_watered_seed_grows_a_seven_to_ten_cell_stalk_leafed_on_every_segment() {
         let crown = crown.unwrap_or_else(|| panic!("variant {variant} never bloomed"));
         let rows: Vec<u32> = (crown + 1..=30).take_while(|&y| kind_at(&u, 8, y) == Material::Stem as u8).collect();
         assert_eq!(rows.len(), 7 + usize::from(variant), "variant {variant}'s stalk height");
+        let mut leaves = 0;
         for &y in &rows[1..] {
-            let side = if y % 2 == 0 { 7 } else { 9 };
-            assert_eq!(kind_at(&u, side, y), Material::Stem as u8, "variant {variant} has no leaf at row {y}");
+            let segment = 30 - y as i32;
+            let side = if (segment / 3 + 8) % 2 == 0 { -1 } else { 1 };
+            let at = |reach: i32| kind_at(&u, (8 + side * reach) as u32, y) == Material::Stem as u8;
+            let off = |reach: i32| kind_at(&u, (8 - side * reach) as u32, y) == Material::Stem as u8;
+            assert!(!off(1), "variant {variant} has a leaf on the wrong side at segment {segment}");
+            if segment % 3 != 1 {
+                assert!(!at(1), "variant {variant} has a leaf at segment {segment}");
+                continue;
+            }
+            leaves += 1;
+            assert!(at(1), "variant {variant} has no leaf at segment {segment}");
+            assert_eq!(at(2), segment <= 4, "variant {variant}'s leaf at segment {segment} is the wrong length");
         }
+        assert_eq!(leaves, if variant < 2 { 2 } else { 3 }, "variant {variant}'s leaf count");
     }
 }
 
@@ -1421,6 +1435,43 @@ fn a_leaf_rides_on_the_stalk_it_clings_to() {
         Material::Empty as u8,
         "a leaf on a severed stalk should fall with it"
     );
+}
+
+#[test]
+fn a_two_cell_leaf_rides_its_stalk_and_falls_with_it() {
+    // Held: the tip holds to the leaf cell beside the stalk, which holds to the stalk.
+    let mut u = Universe::new(16, 16, 7);
+    set_cell_state(&mut u, 8, 5, Material::Stem, 30, 20, 0);
+    set_cell_state(&mut u, 7, 5, Material::Stem, 30, 12, 0);
+    set_cell_state(&mut u, 6, 5, Material::Stem, 30, 12, 0);
+    set_cell(&mut u, 8, 6, Material::Wall);
+    for _ in 0..4 {
+        u.tick();
+    }
+    assert_eq!(kind_at(&u, 6, 5), Material::Stem as u8, "a two-cell leaf's tip should hang on its stalk");
+
+    // Cut: both cells lose their hold with the stalk.
+    let mut cut = Universe::new(16, 16, 7);
+    set_cell_state(&mut cut, 8, 5, Material::Stem, 30, 20, 0);
+    set_cell_state(&mut cut, 7, 5, Material::Stem, 30, 12, 0);
+    set_cell_state(&mut cut, 6, 5, Material::Stem, 30, 12, 0);
+    cut.tick();
+    cut.tick();
+    for x in [6, 7] {
+        assert_eq!(kind_at(&cut, x, 5), Material::Empty as u8, "a leaf cell at x {x} stayed on a severed stalk");
+    }
+
+    // One cell further and no more: a third cell out from a standing stalk falls.
+    let mut far = Universe::new(16, 16, 7);
+    set_cell_state(&mut far, 8, 5, Material::Stem, 30, 20, 0);
+    for x in [5, 6, 7] {
+        set_cell_state(&mut far, x, 5, Material::Stem, 30, 12, 0);
+    }
+    set_cell(&mut far, 8, 6, Material::Wall);
+    far.tick();
+    far.tick();
+    assert_eq!(kind_at(&far, 5, 5), Material::Empty as u8, "a third leaf cell held on");
+    assert_eq!(kind_at(&far, 6, 5), Material::Stem as u8, "the two-cell leaf lost its tip");
 }
 
 #[test]

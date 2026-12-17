@@ -1898,6 +1898,50 @@ function assertFloor(label, floor, worst, detail) {
   for (const [name, cap, why] of CAPS) if (!(caps[name] <= cap)) failures.push(`solids: ${name} ${caps[name].toFixed(2)}, cap ${cap}. ${why}`);
 }
 
+// LEAVES READ APART FROM THEIR STALK, AND BY AGE. Realism pass, 2026-12-16: a real stalk is a
+// cooler green than its leaves, and a leaf near the head is a fresher green than one low on
+// the plant. Before it, a leaf could come out 4 redmean from the stalk beside it and the
+// youngest and oldest leaves were the same colour (0), so a plant read as one green zipper.
+// Every plant the sim grows is swept, laid out as `unfurl_leaf` in sim/src/lib.rs lays it: a
+// stalk of 7 to 11 cells (the variant's budget, one more when cosmic), a leaf at every third
+// segment from the base on the side its column picks, two cells long up to segment 4. The
+// first version of this check built only nine-cell stalks, whose youngest and oldest leaves
+// face the same way, and reported 171 while a seven-cell plant's two leaves, facing opposite
+// ways, sat 12 to 25 apart (review, 2026-12-16).
+{
+  const LW = 26, LH = 18, SOIL = 16;
+  const { board: leafBoard, colourAt: leafAt } = grid(LW, LH);
+  let worstStalk = Infinity, stalkAt = null, worstAge = Infinity, ageAt = null;
+  for (let tall = 7; tall <= 11; tall++) for (let v = 0; v < 8; v++) for (const cx of [12, 13]) {
+    const leaves = [];
+    for (let seg = 1; seg < tall - 1; seg += 3) {
+      const side = (Math.floor(seg / 3) + cx) % 2 === 0 ? -1 : 1;
+      for (let reach = 1; reach <= (seg <= 4 ? 2 : 1); reach++) leaves.push([side * reach, seg]);
+    }
+    const cells = leafBoard((put) => {
+      for (let x = 0; x < LW; x++) put(x, SOIL + 1, MATERIAL.Wall);
+      put(cx, SOIL, MATERIAL.Soil, 120, 40, CELL_FLAG.Wet);
+      for (let seg = 0; seg < tall; seg++) put(cx, SOIL - 1 - seg, MATERIAL.Stem, 20, 50, seg === 0 ? CELL_FLAG.Rooted : 0, v);
+      put(cx, SOIL - 1 - tall, MATERIAL.Flower, 95, 200, CELL_FLAG.Rooted, v);
+      for (const [dx, seg] of leaves) put(cx + dx, SOIL - 1 - seg, MATERIAL.Stem, 12, 40, 0, v);
+    });
+    const inner = leaves.filter(([dx]) => Math.abs(dx) === 1);
+    const [oldest, youngest] = [inner[0], inner[inner.length - 1]];
+    for (const t of TIMES) {
+      for (const [dx, seg] of leaves) {
+        const d = redmean(leafAt(cells, cx + dx, SOIL - 1 - seg, t), leafAt(cells, cx, SOIL - 1 - seg, t));
+        if (d < worstStalk) { worstStalk = d; stalkAt = `${tall}-cell stalk, species ${v}, column ${cx}, leaf (${dx}, segment ${seg}), time ${t}`; }
+      }
+      const d = redmean(leafAt(cells, cx + oldest[0], SOIL - 1 - oldest[1], t), leafAt(cells, cx + youngest[0], SOIL - 1 - youngest[1], t));
+      if (d < worstAge) { worstAge = d; ageAt = `${tall}-cell stalk, species ${v}, column ${cx}, time ${t}`; }
+    }
+  }
+  assertFloor("a leaf vs the stalk cell beside it", 24, worstStalk,
+    `worst at ${stalkAt}. A leaf the stalk's colour turns the plant back into one green pole.`);
+  assertFloor("a plant's youngest leaf vs its oldest", 80, worstAge,
+    `worst at ${ageAt}. Leaves age down a plant; one green top to bottom reads as a zipper.`);
+}
+
 if (!quiet) {
   console.log("\nRendered state pairs, worst case over a full energy/age/species/time sweep:");
   for (const c of checks) {

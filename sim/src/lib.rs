@@ -114,6 +114,12 @@ const HEAD_REACH_Y: i32 = 10;
 /// seed's variant adds up to three more and a cosmic one one more (`STEM_BUDGET_MAX`).
 const STEM_BUDGET: u16 = 365;
 const STEM_BUDGET_MAX: u16 = STEM_BUDGET + 4 * 55;
+/// Leaves grow at every third segment of a stalk, counted from its base (segment 0)...
+const LEAF_EVERY: i32 = 3;
+/// ...and up to this segment they are two cells long, so segments 1 and 4 carry long leaves.
+const LEAF_LONG_UP_TO: i32 = 4;
+/// How far down a stalk `unfurl_leaf` counts; the tallest stalk is 11.
+const LEAF_SCAN: i32 = 16;
 
 /// Per-plant bloom silhouettes, chosen by `variant & 7` exactly as the renderer picks the
 /// plant's hue and tones: `HEAD_ART` in `app/src/rendering/shapeLanguage.ts` draws each head as a
@@ -2375,6 +2381,15 @@ impl Universe {
             if !old[self.idx(nx as u32, (y + 1) as u32)].is_empty() {
                 return true;
             }
+            // A leaf two cells long: its tip holds to the leaf cell beside the stalk, which holds
+            // to the stalk. One cell further and no more, so a cut stalk still takes its leaves.
+            let fx = nx + dx;
+            if side.kind == Material::Stem as u8 && self.in_bounds(fx, y) {
+                let far = old[self.idx(fx as u32, y as u32)];
+                if far.kind == Material::Stem as u8 && !old[self.idx(fx as u32, (y + 1) as u32)].is_empty() {
+                    return true;
+                }
+            }
         }
         false
     }
@@ -2407,18 +2422,34 @@ impl Universe {
     /// cannot desynchronise the two engines. Leaf energy stays under the growth
     /// threshold, so a leaf never climbs a stalk of its own.
     fn unfurl_leaf(&self, x: i32, y: i32, cell: Cell, old: &[Cell], next: &mut [Cell]) {
-        // One on every segment, alternating sides. Every other segment gave a grown
-        // plant one or two leaves, and a sixth of a bed none.
-        let lx = if y % 2 == 0 { x - 1 } else { x + 1 };
-        if !self.in_bounds(lx, y) {
+        // A leaf at every third segment counted from the plant's base, alternating sides, the
+        // lower ones two cells long (the owner's pick from a mock, 2026-12-16). A leaf on every
+        // segment, the pick of 2026-10-29, read as a zipper rather than a plant; a leaf on every
+        // other segment, before that, left a sixth of a bed leafless, which the longer lower
+        // leaves are there to make up for. The segment is the run of stalk under this cell.
+        let mut segment = 0;
+        while segment < LEAF_SCAN
+            && y + 1 + segment < self.height as i32
+            && old[self.idx(x as u32, (y + 1 + segment) as u32)].kind == Material::Stem as u8
+        {
+            segment += 1;
+        }
+        if segment % LEAF_EVERY != 1 {
             return;
         }
-        let leaf = self.idx(lx as u32, y as u32);
-        if !is_growable(old[leaf].kind) || !is_growable(next[leaf].kind) {
-            return;
+        let side = if (segment / LEAF_EVERY + x) % 2 == 0 { -1 } else { 1 };
+        for reach in 1..=if segment <= LEAF_LONG_UP_TO { 2 } else { 1 } {
+            let lx = x + side * reach;
+            if !self.in_bounds(lx, y) {
+                return;
+            }
+            let leaf = self.idx(lx as u32, y as u32);
+            if !is_growable(old[leaf].kind) || !is_growable(next[leaf].kind) {
+                return;
+            }
+            next[leaf] = Cell::new(Material::Stem as u8, cell.variant, 12);
+            next[leaf].flags = cell.flags & FLAG_COSMIC;
         }
-        next[leaf] = Cell::new(Material::Stem as u8, cell.variant, 12);
-        next[leaf].flags = cell.flags & FLAG_COSMIC;
     }
 
     /// Whether another head is open within reach of a crown at (x, y): a rooted crown with a

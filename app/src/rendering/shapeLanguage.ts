@@ -994,19 +994,45 @@ function stemColor({ color, variant, energy, flags, cells, width, height, x, y }
   const isLeaf =
     (leftStem || rightStem) && !(above === MATERIAL.Stem && below === MATERIAL.Stem);
 
-  let out = mixRgb(color, [76, 143, 56], 0.25);
+  // A real stalk is a cooler, bluer green than the leaves on it, which are thin and catch the
+  // light (realism pass, 2026-12-16; it used to be the other way round, a lit lime stalk with
+  // flat deeper leaves). It is woody and olive where it leaves the ground and darkens into a
+  // collar under the head.
+  let out = mixRgb(color, [46, 110, 84], 0.7);
   if (isLeaf) {
-    // A leaf is a single cell, so sub-cell veining would be invisible. What has to read
-    // at play zoom is leaf against stalk, and that is a flatter, deeper green beside the
-    // stalk's lit one.
-    out = mixRgb(out, [68, 132, 54], 0.68);
-    if ((hash & 3) === 0) out = mixRgb(out, [92, 158, 66], 0.22);
+    // A leaf is told by age, not veining (a cell is too small for veins): how far its stalk
+    // runs on above it. A young leaf near the head is a fresh yellow-green, an older one lower
+    // down a deeper green. Its stalk is the nearest cell beside it with stalk above and below,
+    // one or two cells away, so a leaf two cells long has a tip, and the tip catches the light.
+    const stalkAt = (dx: number) =>
+      kindAt(cells, width, height, x + dx, y - 1) === MATERIAL.Stem && kindAt(cells, width, height, x + dx, y + 1) === MATERIAL.Stem;
+    const reach = stalkAt(-1) ? -1 : stalkAt(1) ? 1 : stalkAt(-2) ? -2 : stalkAt(2) ? 2 : leftStem ? -1 : 1;
+    const stalkX = x + reach;
+    let up = 0;
+    while (up < 10 && kindAt(cells, width, height, stalkX, y - 1 - up) === MATERIAL.Stem) up++;
+    // The ramp spans where leaves actually sit: a grown plant's top leaf has two stalk cells
+    // or fewer above it and its bottom leaf five or more, so every plant, seven cells tall or
+    // eleven, runs from fresh to deep. (Ramped over 0-6 instead, a seven-cell plant's two
+    // leaves were a third and five sixths of the way, too close for the light to leave alone.)
+    out = mixRgb([172, 224, 98], [58, 122, 46], Math.min(1, Math.max(0, (up - 2) / 4)));
+    // Light falls from above and a little to the left: a leaf left of its stalk faces it. It is
+    // the lesser cue on purpose. A short plant's two leaves face opposite ways, the old one
+    // often lit and the young one shaded, and at 0.24 and 0.2 the light cancelled the age
+    // between them: 12 to 25 redmean on seven- and eight-cell plants (review, 2026-12-16).
+    out = stalkX > x ? mixRgb(out, [214, 240, 150], 0.12) : mixRgb(out, [32, 78, 46], 0.1);
+    if (Math.abs(reach) === 2) out = mixRgb(out, [226, 246, 168], 0.3);
+    if ((hash & 3) === 0) out = mixRgb(out, [120, 186, 80], 0.12);
   } else {
-    if (localX === 1 || localX === 2) out = mixRgb(out, [151, 219, 108], 0.4);
+    let down = 0;
+    while (down < 3 && kindAt(cells, width, height, x, y + 1 + down) === MATERIAL.Stem) down++;
+    if (down < 3 && below !== MATERIAL.Stem) out = mixRgb(out, [92, 96, 54], 0.42);
+    else if (down < 2) out = mixRgb(out, [92, 96, 54], 0.34);
+    if (localX === 1 || localX === 2) out = mixRgb(out, [98, 168, 128], 0.26);
     // A darker node every third cell, so a stalk reads as something growing rather than as
     // a green line.
-    if (y % 3 === 0) out = mixRgb(out, [44, 92, 44], 0.28);
-    if (growingTip) out = mixRgb(out, [214, 244, 160], 0.45);
+    if (y % 3 === 0) out = mixRgb(out, [26, 66, 50], 0.32);
+    if (above === MATERIAL.Flower) out = mixRgb(out, [28, 76, 48], 0.4);
+    else if (growingTip) out = mixRgb(out, [196, 236, 168], 0.45);
   }
   if (flags & CELL_FLAG.Cosmic) out = mixRgb(out, [165, 220, 255], 0.2);
   if (flags & CELL_FLAG.Scorched) out = mixRgb(out, [52, 40, 26], 0.6);
