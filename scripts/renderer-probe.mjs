@@ -1942,6 +1942,147 @@ function assertFloor(label, floor, worst, detail) {
     `worst at ${ageAt}. Leaves age down a plant; one green top to bottom reads as a zipper.`);
 }
 
+// SCULPTED HEADS, SPECIES-TRUE SEEDS, POLLEN THE COLOUR OF ITS FLOWER'S. Realism pass,
+// 2026-12-17, the owner's picks from three mocked looks of each (.tmp/heads/).
+{
+  const NAMES = ["cornflower", "poppy", "daisy", "sunflower", "tulip", "lavender", "bluebell", "cosmos"];
+  const mean = (cols) => cols.reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map((v) => v / cols.length);
+  // 1. A head is lit as a dome from the top left. Its petal cells (P and L in HEAD_ART) on the
+  //    upper left, against those on the lower right, by the mean of each. Flat, the designed
+  //    light petals alone put the two halves this far apart: see the floor's note.
+  {
+    const { board: headBoard, colourAt: headAt, width: HW, height: HH } = grid(30, 26);
+    let worst = Infinity, at = null;
+    for (let v = 0; v < 8; v++) {
+      const rows = shape.HEAD_ART[v], cy = rows.length - 1, cx = rows[cy].indexOf("X");
+      const petals = [];
+      rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "P" || ch === "L") petals.push([x - cx, y - cy]); }));
+      const xs = petals.map(([dx]) => dx), ys = petals.map(([, dy]) => dy);
+      const midX = (Math.min(...xs) + Math.max(...xs)) / 2, midY = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const lit = petals.filter(([dx, dy]) => dx < midX && dy < midY), shaded = petals.filter(([dx, dy]) => dx > midX && dy > midY);
+      for (const [px, py] of [[15, 16], [11, 16], [18, 17]]) {
+        const cells = headBoard((put) => {
+          for (let x = 0; x < HW; x++) put(x, HH - 2, MATERIAL.Wall, 0, 40, 0, x);
+          put(px, HH - 3, MATERIAL.Soil, 120, 40, CELL_FLAG.Wet);
+          for (let y = py + 1; y <= HH - 4; y++) put(px, y, MATERIAL.Stem, 20, 50, y === HH - 4 ? CELL_FLAG.Rooted : 0, v);
+          put(px, py, MATERIAL.Flower, 95, 200, CELL_FLAG.Rooted, v);
+          for (const [dx, dy] of ENGINE_BLOOM_SHAPES[v]) put(px + dx, py + dy, MATERIAL.Flower, 90, 180, 0, v);
+        });
+        for (const t of TIMES) {
+          const d = redmean(mean(lit.map(([dx, dy]) => headAt(cells, px + dx, py + dy, t))), mean(shaded.map(([dx, dy]) => headAt(cells, px + dx, py + dy, t))));
+          if (d < worst) { worst = d; at = `${NAMES[v]}, crown at ${px},${py}, time ${t}`; }
+        }
+      }
+    }
+    // Measured 2026-12-17: sculpted, worst 162; the flat tones before it, 0.
+    assertFloor("a sculpted head's lit side vs its shaded side", 120, Math.round(worst),
+      `worst at ${at}. Flat, a head reads as a sticker; lit from the top left it has a front and a back.`);
+  }
+  // 2. Seeds. A painted patch is a mix of species (variant_for), and each species' seed has its
+  //    own look, so two species' dry seeds must read apart; and a painted, settled mound of the
+  //    mix must not pass for another loose material by its mean, which is what the eye sums at
+  //    play zoom. The old green-flecked seed sat 48 from moss.
+  {
+    const { board: seedBoard, colourAt: seedAt } = grid(12, 8);
+    const looks = [];
+    for (let v = 0; v < 8; v++) {
+      const cells = seedBoard((put) => { for (let y = 2; y < 6; y++) for (let x = 2; x < 10; x++) put(x, y, MATERIAL.Seed, 50, 30, 0, v); });
+      const cols = [];
+      for (let y = 3; y < 5; y++) for (let x = 3; x < 9; x++) cols.push(seedAt(cells, x, y, 0));
+      looks.push(mean(cols));
+    }
+    let pair = Infinity, pairAt = null;
+    for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+      const d = redmean(looks[a], looks[b]);
+      if (d < pair) { pair = d; pairAt = `${NAMES[a]} vs ${NAMES[b]}`; }
+    }
+    // Measured 2026-12-17: worst pair 76, sunflower vs cosmos (the one seed every species
+    // used to be: 13).
+    assertFloor("a patch of dry seed of one species vs another's", 60, Math.round(pair),
+      `worst at ${pairAt}. A seed is drawn as what it will grow into; two that match tell a player nothing.`);
+    // A patch's mean hid single grains (review): a grain is lit on one side and shaded where it
+    // sits on another, and those swings let one species' lit grain land on another's plain one
+    // (a lone poppy and bluebell grain, 14 apart). So grain against grain at the same cell, the
+    // way a mixed patch puts them side by side: alone on a wall, alone on dry soil, in a pile.
+    const { board: grainBoard, colourAt: grainAt, width: GW, height: GH } = grid(24, 14);
+    let grain = Infinity, grainWhere = null, dryGreen = Infinity, dryGreenAt = null;
+    for (const setting of ["wall", "soil", "pile"]) for (let x = 6; x < 18; x++) for (const y of setting === "pile" ? [8, 9, 10, 11] : [GH - 2]) {
+      const place = (v, energy, flags) => grainBoard((put) => {
+        for (let px = 0; px < GW; px++) put(px, GH - 1, setting === "soil" ? MATERIAL.Soil : MATERIAL.Wall, setting === "soil" ? 20 : 0, 0, 0, px);
+        if (setting === "pile") for (let py = y - 2; py <= GH - 2; py++) for (let px = x - 3; px <= x + 3; px++) put(px, py, MATERIAL.Seed, energy, 30, flags, v);
+        else put(x, y, MATERIAL.Seed, energy, 30, flags, v);
+      });
+      const cols = NAMES.map((_, v) => grainAt(place(v, 50, 0), x, y, 0));
+      for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+        const d = redmean(cols[a], cols[b]);
+        if (d < grain) { grain = d; grainWhere = `${NAMES[a]} vs ${NAMES[b]}, ${setting}, cell ${x},${y}`; }
+      }
+      // A dry seed lying on dry soil is not rooted (the sim roots a seed only once it is wet), so
+      // it keeps its colour: against the same seed watered there, which roots and greens.
+      if (setting === "soil") NAMES.forEach((_, v) => {
+        const d = redmean(cols[v], grainAt(place(v, 120, CELL_FLAG.Wet), x, y, 0));
+        if (d < dryGreen) { dryGreen = d; dryGreenAt = `${NAMES[v]}, cell ${x},${y}`; }
+      });
+    }
+    // Measured 2026-12-17: 27, after the bluebell, cornflower and poppy seeds were moved apart
+    // and a lone grain lost its seam; 11 to 22 on the way.
+    assertFloor("a single dry seed grain of one species vs another's, same cell", 24, Math.round(grain),
+      `worst at ${grainWhere}. One grain of a mixed patch has to say what it will grow into.`);
+    // Measured 2026-12-17: 85 (before the fix, 15: both green).
+    assertFloor("a dry seed on dry soil vs the same seed watered there", 60, Math.round(dryGreen),
+      `worst at ${dryGreenAt}. Touching soil used to draw a dry seed rooted and green, so seeds sown on a bed hid their species.`);
+    const { createFallbackEngine } = compileApp("probe-engine", ["engine.ts", "materials.ts"]).load("engine");
+    const mound = (kind) => {
+      const MW = 40, MH = 30, e = createFallbackEngine(MW, MH, 5);
+      for (let x = 0; x < MW; x++) e.paint(x, 28, 1, MATERIAL.Wall, 100);
+      for (let t = 0; t < 260; t++) { if (t < 30 && t % 3 === 0) e.paint(20, 6, 3, kind, 80); e.tick(); }
+      const cells = e.getCellBytes(), cols = [];
+      const { colourAt: moundAt } = grid(MW, MH);
+      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (cells[(y * MW + x) * STRIDE] === kind) cols.push(moundAt(cells, x, y, 0));
+      return mean(cols);
+    };
+    const seeds = mound(MATERIAL.Seed);
+    let loose = Infinity, looseAt = null;
+    for (const [name, kind] of [["sand", MATERIAL.Sand], ["soil", MATERIAL.Soil], ["stone", MATERIAL.Stone], ["moss", MATERIAL.Moss], ["fungus", MATERIAL.Fungus], ["ember", MATERIAL.Ember]]) {
+      const d = redmean(seeds, mound(kind));
+      if (d < loose) { loose = d; looseAt = name; }
+    }
+    // Measured 2026-12-17: 50, against stone (the old green-flecked seed: 48, against moss).
+    assertFloor("a painted seed mound vs the nearest other loose material, by mean", 45, Math.round(loose),
+      `nearest is ${looseAt}. A seed pile that sums to the colour of another material is that material at a glance.`);
+  }
+  // 3. Pollen takes its flower's colour, and every tint stays bright against the night through
+  //    a puff's life (it fades over 150 ticks).
+  {
+    const { board: airBoard, colourAt: airAt } = grid(5, 5);
+    const tints = [];
+    let night = Infinity, nightAt = null;
+    for (let v = 0; v < 8; v++) {
+      const at0 = [];
+      for (const age of [0, 70, 140]) {
+        const cells = airBoard((put) => put(2, 2, MATERIAL.Pollen, 0, age, 0, v));
+        for (const t of TIMES) {
+          const c = airAt(cells, 2, 2, t);
+          if (age === 0) at0.push(c);
+          for (const behind of NIGHTS) {
+            const d = redmean(c, behind);
+            if (d < night) { night = d; nightAt = `${NAMES[v]}, age ${age}, time ${t}, night ${behind}`; }
+          }
+        }
+      }
+      tints.push(mean(at0));
+    }
+    let apart = 0;
+    for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) if (redmean(tints[a], tints[b]) >= 45) apart++;
+    // Measured 2026-12-17: 23 of 28 pairs; the one gold every flower used to puff, 9.
+    assertFloor("pollen tinted by its flower: species pairs whose puffs read apart (of 28)", 18, apart,
+      "Pollen tells a player which flower it came from only if the tints differ.");
+    // Measured 2026-12-17: worst 232 (the old gold, 274).
+    assertFloor("pollen vs the night, every flower's, young to old", 190, Math.round(night),
+      `worst at ${nightAt}. A puff the night swallows is pollen nobody sees.`);
+  }
+}
+
 if (!quiet) {
   console.log("\nRendered state pairs, worst case over a full energy/age/species/time sweep:");
   for (const c of checks) {

@@ -537,13 +537,24 @@ function shedPetalColor({ variant, age, time, cells, width, height, x, y }: Shap
   return mixRgb([9, 14, 20], out, 0.55 + fade * 0.45);
 }
 
+// By species: cornflower cream, poppy lilac, daisy gold, sunflower orange, tulip dusky pink,
+// lavender pale yellow, bluebell cream, cosmos gold. All of them light, as pollen is against the night.
+const POLLEN_TINTS: readonly Rgb[] = [
+  [238, 230, 196], [168, 160, 214], [255, 212, 92], [255, 172, 60],
+  [214, 150, 196], [244, 232, 168], [244, 238, 206], [255, 196, 84],
+];
+
 function pollenColor(context: ShapeContext) {
   if (context.flags & POLLEN_PETAL) return shedPetalColor(context);
-  const { color, variant, age, flags, time, x, y } = context;
+  const { variant, age, flags, time, x, y } = context;
   const hash = hashCell(x, y, variant);
   const bob = (Math.sin(time * 0.01 + hash * 1.3 + x) + 1) * 0.5;
-  let out = mixRgb(color, [255, 246, 214], 0.3 + bob * 0.25);
-  if ((hash & 7) === 2) out = mixRgb(out, [232, 194, 106], 0.4);
+  // Pollen is the colour of its own flower's (realism pass, 2026-12-17): the sim gives a puff
+  // its flower's variant, so a poppy's drifts lilac and a sunflower's orange. Now and then a
+  // grain catches the light as it turns.
+  let out = mixRgb(POLLEN_TINTS[variant & 7], [255, 250, 230], 0.08 + bob * 0.18);
+  const glint = Math.sin(time * 0.02 + hash * 2.3);
+  if (glint > 0.9) out = mixRgb(out, WHITE, (glint - 0.9) * 6);
   // Cosmic pollen carries a moonlit sheen so the cosmic lineage reads mid-flight.
   if (flags & CELL_FLAG.Cosmic) out = mixRgb(out, [178, 190, 255], 0.35 + bob * 0.15);
   const fade = Math.max(0, 1 - age / 150);
@@ -938,7 +949,27 @@ function vaporColor({ kind, color, variant, age, time, cells, width, height, x, 
   return mixRgb(washAt(x, y), out, steam ? 0.58 + fade * 0.38 : 0.5 + fade * 0.42);
 }
 
-function seedColor({ color, variant, age, energy, flags, cells, width, height, x, y }: ShapeContext) {
+// A seed is drawn as the seed of the flower it will grow into (realism pass, 2026-12-17, the
+// owner's pick from `.tmp/heads/seeds-pollen.png`). That reads state, it does not invent it:
+// a painted cell takes its variant at paint time and germinates into a stalk of that variant,
+// so a painted patch is a mix, like a packet of wildflower seed. [body, the lit side of a grain].
+// Measured as rendered mounds painted and settled by the engine: the mix sits 50 redmean from
+// stone by mean, the nearest loose material, with 22% of its cells within 30 of a stone cell; the
+// old green-flecked seed sat 48 from moss, with 53% of its cells within 30 of a moss cell. The
+// palettes were moved apart until a single grain of each species reads from every other at the
+// same cell (renderer:probe, worst 27); the black seeds are lifted off the night they lie on.
+const SEED_LOOKS: readonly (readonly [Rgb, Rgb])[] = [
+  [[140, 146, 152], [208, 214, 220]], // 0 cornflower: blue-grey silver, a pale tuft
+  [[92, 104, 144], [140, 152, 196]],  // 1 poppy: tiny slate-blue
+  [[192, 176, 134], [226, 214, 176]], // 2 daisy: pale ribbed buff
+  [[70, 66, 64], [222, 216, 200]],    // 3 sunflower: black with white stripes
+  [[150, 106, 64], [196, 152, 98]],   // 4 tulip: flat papery brown
+  [[94, 52, 40], [128, 80, 62]],      // 5 lavender: dark glossy chestnut
+  [[54, 52, 76], [140, 146, 192]],    // 6 bluebell: glossy blue-black
+  [[100, 96, 50], [162, 154, 88]],    // 7 cosmos: dark olive needle
+];
+
+function seedColor({ variant, age, energy, flags, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
   const neighbors = cardinalNeighborCount(cells, width, height, x, y, MATERIAL.Seed);
   const localX = (x + (hash & 1)) & 3;
@@ -949,16 +980,29 @@ function seedColor({ color, variant, age, energy, flags, cells, width, height, x
   const moonContact = contactInfo(cells, width, height, x, y, MOONWATER_KINDS);
   const oilContact = contactInfo(cells, width, height, x, y, OIL_KINDS);
   const wet = energy > 70 || Boolean(flags & CELL_FLAG.Wet);
-  const rooted = Boolean(flags & CELL_FLAG.Rooted) || below === MATERIAL.Soil || soilContact.count > 0;
   const cosmic = Boolean(flags & CELL_FLAG.Cosmic) || moonContact.count > 0;
+  // A seed on soil reads as rooted once it is wet, as the sim roots it; before that it is a dry
+  // seed lying on the ground and keeps its own colour (review: touching soil alone used to turn
+  // a dry seed green, the commonest case in play, since seeds are sown onto beds).
+  const rooted = Boolean(flags & CELL_FLAG.Rooted) || ((below === MATERIAL.Soil || soilContact.count > 0) && (wet || cosmic));
   const frozen = Boolean(flags & CELL_FLAG.Frozen);
   const scorched = Boolean(flags & CELL_FLAG.Scorched);
   const fed = wet || rooted || cosmic;
-  let out = edge ? mixRgb(color, [47, 25, 17], 0.64) : mixRgb(color, [119, 68, 34], 0.46);
-  if (localX === 1 && localY <= 2) out = mixRgb(out, [222, 154, 82], 0.26);
-  if (localY === 3 || hash % 7 === 0) out = mixRgb(out, [51, 27, 16], 0.3);
+  // One grain a cell: lit on its top left, and a seam where it sits on another seed. A lone
+  // grain has no seam: shaded like one, every species darkened toward the same brown (review:
+  // a lone poppy and bluebell seed came out 14 apart). A sunflower seed's light is a stripe.
+  const [body, mark] = SEED_LOOKS[variant & 7];
+  let out = body;
+  if ((variant & 7) === 3) out = localX === 1 || localX === 3 ? mixRgb(body, mark, 0.6) : body;
+  else if (localX === 1 && localY <= 1) out = mixRgb(body, mark, 0.45);
+  else if (localY === 0) out = mixRgb(body, mark, 0.15);
+  if (localY === 3 && below === MATERIAL.Seed) out = mixRgb(out, [24, 16, 12], 0.18);
+  if (edge) out = mixRgb(out, [24, 16, 12], 0.12);
+  if ((hash & 7) === 5) out = mixRgb(out, WHITE, 0.12);
   if (wet) out = mixRgb(out, [168, 117, 58], 0.34);
-  if (fed || hash % 3 === 0 || (age > 24 && hash % 4 === 0)) out = mixRgb(out, [95, 181, 82], rooted ? 0.82 : 0.56);
+  // Green only once the seed is fed. A third of dry seeds used to carry a green fleck, which
+  // drew a dry pile as a grassy mound (48 redmean from moss by mean).
+  if (fed) out = mixRgb(out, [95, 181, 82], rooted ? 0.82 : 0.56);
   if (below === MATERIAL.Soil && localY === 3) out = mixRgb(out, [39, 27, 18], 0.24);
   if (rooted && (localY === 3 || soilContact.bottom)) out = mixRgb(out, [35, 73, 32], 0.46);
   if (rooted && localY === 0 && hash % 4 === 0) out = mixRgb(out, [174, 227, 115], 0.32);
@@ -1233,6 +1277,48 @@ function headColour(species: Species, tone: HeadTone): Rgb {
   }
 }
 
+// Sculpted heads (realism pass, 2026-12-17, the owner's pick from `.tmp/heads/heads.png`): a
+// head is lit as a dome from the top left, in four tones of its own colour, and its rim gives
+// way to mid petal on the lit side, the way a pixel artist outlines a lit form. HEAD_ART still
+// says which cells are light petal, petal, heart and rim; this decides only how lit each one
+// is, from where it sits on the head. On a meadow grown to t=3660 at play zoom it moved the
+// changed head cells a median 45 redmean from the flat tones, where light from straight above
+// moved them 28, barely past the 24 this repo counts as visible.
+const HEAD_LIGHT: readonly ReadonlyMap<string, number>[] = HEAD_TONES.map((tones, v) => {
+  const [minDx, maxDx, minDy, maxDy] = FLOWER_REACH[v];
+  const light = new Map<string, number>();
+  for (const key of tones.keys()) {
+    const [dx, dy] = key.split(",").map(Number);
+    const nx = (dx - (minDx + maxDx) / 2) / Math.max(1, (maxDx - minDx) / 2);
+    const ny = (dy - (minDy + maxDy) / 2) / Math.max(1, (maxDy - minDy) / 2);
+    const r = Math.min(1, Math.hypot(nx, ny));
+    light.set(key, -0.55 * nx - 0.65 * ny + 0.52 * Math.sqrt(1 - r * r));
+  }
+  return light;
+});
+// Per species: shade, mid, lit and highlight petal, then the rim in shade and the rim in half light.
+// The shade and highlight stop short of black and white, which pull every species toward the
+// same two colours: at 0.35 and 0.5 the worst species pair fell from 74 to 60, two moonlit pinks
+// to 28, and a poppy's dark heart sank into its own shaded petals (131 to 96).
+const HEAD_RAMPS: readonly Rgb[][] = SPECIES.map((s) => [
+  mixRgb(s.dark, BLACK, 0.18), mixRgb(s.light, s.dark, 0.62), mixRgb(s.light, s.dark, 0.15), mixRgb(s.light, WHITE, 0.32),
+  mixRgb(s.dark, HEAD_RIM_SHADE, 0.55), mixRgb(s.dark, HEAD_RIM_SHADE, 0.28),
+]);
+
+function sculptedHead(species: Species, variant: number, tone: HeadTone, key: string, x: number, y: number): Rgb {
+  const flat = headColour(species, tone);
+  const lit = HEAD_LIGHT[variant & 7].get(key) ?? 0.3;
+  const ramp = HEAD_RAMPS[variant & 7];
+  switch (tone) {
+    case "O": return lit > 0.45 ? ramp[1] : lit < 0 ? ramp[4] : ramp[5];
+    case "P":
+    case "L": return ramp[Math.max(0, Math.min(3, (tone === "L" ? 2 : 1) + Math.round((lit - 0.3) * 3)))];
+    // A heart of florets rather than a flat disc.
+    case "C": return species.eye ? ((x + y) & 1 ? mixRgb(flat, BLACK, 0.26) : mixRgb(flat, WHITE, 0.12)) : flat;
+    default: return flat;
+  }
+}
+
 // The crown a petal belongs to: the nearest rooted Flower cell of the same species that the
 // petal could have grown from, i.e. with the petal on that species' head. Nearest alone was
 // not enough (review): two plants of one species standing at different heights — a cosmic
@@ -1331,6 +1417,8 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   // heart is still hidden under them.
   const budding = rooted && !spent && (neighbours === 0 || isOpening(species, neighbours));
   let out: Rgb;
+  // How much paler sculpting made a head cell than its flat tone (moonlight, below).
+  let sculptLift = 0;
   if (spent) {
     // A dry seed head. A bud and a spent crown are both a lone Flower cell on a stalk, and
     // they used to render 5-8 redmean apart — against a floor of 24 for "visible" anywhere
@@ -1355,12 +1443,17 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
     out = mixRgb(mixRgb(petalDark, petalLight, 0.34), [58, 104, 58], 0.26 - bloom * 0.1);
     if ((hash & 3) === 0) out = mixRgb(out, [104, 160, 82], 0.18);
   } else if (rooted) {
+    // The crown stays flat: it sits at the foot of the dome, where sculpting shades it, and it is
+    // the cell that turns into the seed head. Shaded, an open crown came within 45 of the husk
+    // it becomes (101 flat; renderer:probe).
     out = headColour(species, HEAD_TONES[variant & 7].get("0,0") ?? "P");
   } else {
     const crown = crownOf(cells, width, height, x, y, variant);
     const tone = crown && HEAD_TONES[variant & 7].get(`${crown.dx},${crown.dy}`);
     if (crown && tone) {
-      out = headColour(species, tone);
+      const flat = headColour(species, tone);
+      out = sculptedHead(species, variant, tone, `${crown.dx},${crown.dy}`, x, y);
+      sculptLift = (out[0] + out[1] + out[2] - flat[0] - flat[1] - flat[2]) / 765;
       // Gold dusts a centre cell while that cell is puffing pollen. Every Flower cell puffs
       // on its own budget — the sim's test is the cell's own energy over POLLEN_RESERVE and
       // age past 24 — so this reads the petal's state, not the crown's (review: keyed to the
@@ -1400,8 +1493,10 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
     // Moonlit: the plant's own colours cool toward starlight, brightest at the rim.
     const pulse = (Math.sin(time * 0.012 + hash * 0.001) + 1) * 0.5;
     // Paler petals take more of it, so a white daisy is plainly moonlit while the deep pinks
-    // keep enough of their own hue to stay apart (tulip and cosmos, renderer:probe).
-    const pale = (out[0] + out[1] + out[2]) / 765;
+    // keep enough of their own hue to stay apart (tulip and cosmos, renderer:probe). Paleness
+    // is the flower's, not the light's: a sculpted highlight taking more starlight pulled the
+    // two pinks to 33 (36 flat).
+    const pale = Math.max(0, (out[0] + out[1] + out[2]) / 765 - sculptLift);
     out = mixRgb(out, STARLIGHT, 0.06 + 0.62 * pale);
     if (rimCell) out = mixRgb(out, WHITE, 0.18 + pulse * 0.1);
   }

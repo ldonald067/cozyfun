@@ -263,6 +263,15 @@ export function materialShowcaseScript() {
     bloom(121, 134, 4, 7, simLeaves(121, 7), 95, 200);       // tulip
     bloom(135, 134, 5, 7, simLeaves(135, 7), 95, 200);       // lavender
     bloom(192, 134, 6, 7, simLeaves(192, 7), 95, 200);       // bluebell
+    // A tray of dry painted seed, mixed as a painted patch is: each seed is drawn as the seed of
+    // the flower it will grow into (sunflower striped, poppy slate, bluebell blue-black). A Wall
+    // tray, under the soil block's shelf and left of the drip's columns, so nothing wets it.
+    line(145, 157, 130, material.Wall);
+    setCell(145, 129, material.Wall, 0, 0, 0, 0);
+    setCell(157, 129, material.Wall, 0, 0, 0, 0);
+    for (const [y, x1, x2] of [[129, 146, 156], [128, 147, 155], [127, 149, 153]]) {
+      for (let x = x1; x <= x2; x++) setCell(x, y, material.Seed, 50, 30, 0, x * 5 + y * 3);
+    }
     // Cosmos: the COMMON spent case, and the one a bare-crown test gets wrong. Its crown
     // is under POLLEN_RESERVE so it renders as husk, while its petals sit at the shed
     // floor of 45 and hold — measured on a real garden, a head runs its budget to zero

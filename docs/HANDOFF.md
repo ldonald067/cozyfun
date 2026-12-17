@@ -33,17 +33,17 @@ The owner hits usage limits early.
 one batch at a time.** They chose it on seeing the tuned water, and they decide from pictures that
 move. Water, heat, moonwater, oil, the solids, walls in weather, moss and fungus are live. Start here:
 
-1. **First: the rest of the living things** (flower heads, seeds, pollen; stems and leaves were
-   done 2026-12-16 and are in Decisions under the fuller garden). The film template is now `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
-   plank, a fungus log, wall moss and a seed shelf, and it runs each side on its own engine as well
+1. **First: stardust, meteor, rocket and spark** (the last three onto the heat scale, `heatColor`).
+   The living things are done: stems and leaves 2026-12-16, heads, seeds and pollen 2026-12-17 (both
+   in Decisions). The film template for anything living is `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
+   plank, a fungus log, wall moss, a wet seed shelf and a dry seed tray, and it runs each side on its own engine as well
    as its own renderer, so it films sim changes too (the two sides then drift apart, as their dice
    differ). `.tmp/solids/` still has `sab.py`, `perf.mjs`, `states.mjs` and `board.mjs`. Walls taught
    one thing to carry over: `states.mjs` paints a flag over a whole block, and play does not, so
    measure on the cells play reaches before promising a look. Mushrooms taught another: a shape needs
    empty cells around it, and a renderer cannot make those. The owner could not see caps drawn inside
    a solid mat; only sim-grown mushrooms read.
-2. **After that:** stardust, meteor, rocket and spark (the last three onto the heat scale, `heatColor`).
-   One shared idea is left for interactions: light that fades with distance, so fire lights nearby
+2. **After that:** one shared idea is left for interactions: light that fades with distance, so fire lights nearby
    water and stone.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
@@ -107,9 +107,8 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
   changing it would shift many measured interactions.
 - **Real plumes.** Smoke from a fire and steam off water are dotted columns because the sim emits them
   a cell at a time; steam's puffs show the kind of sim change it would take.
-- **Flowers.** Stems and leaves were done on 2026-12-16 (a leaf every third segment, the lower ones
-  two cells long; cooler stalks, leaves told by age). Heads, seeds and pollen are still open; heads
-  are the owner's 2026-10-29 pick, so offer options rather than redraw them. The images in
+- **Flowers.** Done: stems and leaves 2026-12-16, heads, seeds and pollen 2026-12-17. The head
+  shapes are still the owner's 2026-10-29 pick; offer options rather than redraw them. The images in
   `.tmp/flowers-ref/` are stock art to look at, never to ship or commit.
 
 Painting water as a smooth wash (A2) is closed: the owner picked pixel currents over it from a moving
@@ -218,6 +217,18 @@ All by the owner, after seeing pictures or measurements:
   seed-head stage mostly gone). Prototypes in `.tmp/garden/rebloom.py`, numbers from
   `rearc.mjs`, film from `refilm.mjs`. A re-watering has to be poured above the plants: the
   brush writes over whatever it covers.
+- **Sculpted heads, species-true seeds, pollen tinted by its flower** (2026-12-17), the owner's
+  three picks from `.tmp/heads/heads.png` and `seeds-pollen.png` (today and options of each). Renderer
+  only. A head is lit as a dome from the top left in four tones of its own colour, its rim giving way
+  to petal on the lit side; light from straight above barely showed at play zoom (a median 28 on a
+  grown meadow, 45 sculpted), and a backlit look was dropped because pale rims are how a moonlit
+  head is drawn. The crown stays flat, being the cell that becomes the seed head. A seed is drawn as
+  the seed its variant will grow into, so a painted patch is a speckled mix; green only once fed.
+  Plain brown grains were offered and dropped: 70% of their cells matched sand or soil. Pollen takes
+  its flower's colour. `renderer:probe` holds all three, and the heads' older floors moved less than
+  their slack (species 74 to 68, a poppy's heart 131 to 122, moonlit pinks 36 to 37). Review caught
+  two seed faults, both fixed and probed: a dry seed lying on dry soil drew rooted and green, and a
+  patch's mean hid single grains of two species landing 14 apart. The showcase has a dry seed tray.
 - **The fuller garden** (2026-10-29): A + B from `.tmp/garden/garden-sheet.png`. A stalk is 7
   to 10 cells (budget 365 + 55 per variant step, cosmic one more), leafed since 2026-12-16 at
   every third segment, alternating sides, the lower two leaves two cells long (the owner's pick
@@ -440,6 +451,9 @@ purpose and arguments; read the header, not this list.
 
 - **Living things:** `.tmp/living/` — `film.mjs` + `sheet.py` (today against the build, each side
   its own engine; `base` is a `git archive` copy of `app/src`), `probe.mjs`, `dab.mjs`.
+  `.tmp/heads/` — `patch.mjs` (turns a copy of `app/src` into a switchable options mock),
+  `sheet.mjs`, `sheet2.mjs`, `label.py`, `confuse.mjs` (a painted seed mound against every loose
+  material), `seedpairs.mjs` (dry seed species, pair by pair).
   `.tmp/mushrooms/` — `gen.py` (the designs' art to the BFS shape tables for both engines; edit the
   art in `shapeLanguage.ts` and here together), `try.mjs` (both engines on a dab, agreeing),
   `sweep.mjs` (the audit scene over seeds), `scenario.mjs`, `timing.mjs`, `peek.mjs`.
