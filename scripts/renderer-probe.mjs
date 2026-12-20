@@ -27,6 +27,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rm, readFile } from "node:fs/promises";
 import { compileApp } from "./compile-app.mjs";
+import { redmeanDistance } from "./redmean.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const quiet = process.argv.includes("--quiet");
@@ -123,10 +124,8 @@ const NIGHTS = (() => {
   const picked = [pick((c) => -luma(c)), pick(luma), pick(([r, g]) => r - g), pick(([r, , b]) => b - r)];
   return picked.filter((c, i) => picked.findIndex((d) => d.join() === c.join()) === i);
 })();
-const redmean = ([r1, g1, b1], [r2, g2, b2]) => {
-  const rm = (r1 + r2) / 2, dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
-  return Math.round(Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db));
-};
+// This probe reports whole numbers, so its distances are rounded.
+const redmean = (a, b) => Math.round(redmeanDistance(a, b));
 
 const W = 26, H = 14, STRIDE = 8;
 // ONE board factory, because three separate checks have now needed their own size and each

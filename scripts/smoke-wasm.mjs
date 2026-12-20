@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compileApp } from "./compile-app.mjs";
+import { kindAt, readU16, setCell } from "./cell-bytes.mjs";
 
 const materials = compileApp("wasm-smoke-cjs", ["materials.ts"]).load("materials");
 
@@ -29,28 +30,6 @@ function countKind(cells, kind) {
     if (cells[offset] === kind) count++;
   }
   return count;
-}
-
-function kindAt(cells, width, x, y) {
-  return cells[(y * width + x) * 8];
-}
-
-function writeU16(cells, offset, value) {
-  cells[offset] = value & 255;
-  cells[offset + 1] = (value >> 8) & 255;
-}
-
-function readU16(cells, offset) {
-  return cells[offset] | (cells[offset + 1] << 8);
-}
-
-function setCell(cells, width, x, y, kind, { age = 0, energy = 0, flags = 0 } = {}) {
-  const offset = (y * width + x) * 8;
-  cells[offset] = kind;
-  cells[offset + 1] = 0;
-  writeU16(cells, offset + 2, age);
-  writeU16(cells, offset + 4, energy);
-  writeU16(cells, offset + 6, flags);
 }
 
 function assert(condition, message) {

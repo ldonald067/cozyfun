@@ -5,6 +5,7 @@
 // With --check, fails when any pair falls below the distance floor.
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { redmeanDistance } from "./redmean.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -54,12 +55,4 @@ function averageRgb(palette) {
     sum[2] += parseInt(value.slice(4, 6), 16);
   }
   return sum.map((channel) => channel / palette.length);
-}
-
-function redmeanDistance([r1, g1, b1], [r2, g2, b2]) {
-  const rMean = (r1 + r2) / 2;
-  const dr = r1 - r2;
-  const dg = g1 - g2;
-  const db = b1 - b2;
-  return Math.sqrt((2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db);
 }

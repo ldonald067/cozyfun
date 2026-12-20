@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { compileApp } from "./compile-app.mjs";
+import { redmeanDistance } from "./redmean.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 
@@ -96,14 +97,6 @@ function wholeMushrooms(g) {
     }
   }
   return out;
-}
-
-// Perceptual-ish colour distance, matching scripts/material-contrast.mjs so "how different
-// do these look" means the same thing in both gates.
-export function redmeanDistance([r1, g1, b1], [r2, g2, b2]) {
-  const rMean = (r1 + r2) / 2;
-  const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
-  return Math.sqrt((2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db);
 }
 
 // How many sim ticks a player sees per second. A tick is NOT a frame: `App.tsx` ticks at most

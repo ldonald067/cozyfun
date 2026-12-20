@@ -25,6 +25,7 @@
 
 import { resolve } from "node:path";
 import { compileApp } from "./compile-app.mjs";
+import { redmeanDistance } from "./redmean.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const app = compileApp("slow-world-cjs", ["engine.ts", "materials.ts", "slowWorld.ts", "rendering/materialColor.ts"]);
@@ -48,14 +49,6 @@ for (const [name, id] of Object.entries(M)) KIND_NAME[id] = name.toLowerCase();
 // is spent only past PETAL_SHED_AGE (3600 since 2026-10-29), and the slow steps run on
 // the board as it was left, so a shorter play-in leaves nothing for the night to sow.
 const PLAY_IN_TICKS = 4400;
-
-// Perceptual-ish colour distance, matching material-contrast.mjs and interaction-audit.mjs
-// so "how different do these look" means one thing across every gate.
-function redmeanDistance([r1, g1, b1], [r2, g2, b2]) {
-  const rMean = (r1 + r2) / 2;
-  const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
-  return Math.sqrt((2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db);
-}
 
 const MIN_CONTRAST = 24; // below this a changed cell is the same colour as before
 const MIN_CHANGED_CELLS_AFTER_A_DAY = 20;

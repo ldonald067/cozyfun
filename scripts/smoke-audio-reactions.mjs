@@ -1,4 +1,5 @@
 import { compileApp } from "./compile-app.mjs";
+import { CELL_STRIDE, setCell as setCellAt } from "./cell-bytes.mjs";
 
 const app = compileApp("audio-reactions-cjs", ["audio/reactions.ts", "materials.ts", "engine.ts"]);
 
@@ -7,7 +8,6 @@ const { detectReactionCues } = app.load("audio/reactions");
 // Material ids and flags from the compiled source, never a hand-typed copy.
 const { MATERIAL, CELL_FLAG } = app.load("materials");
 
-const CELL_STRIDE = 8;
 const WIDTH = 4;
 const HEIGHT = 4;
 
@@ -15,16 +15,8 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function writeU16(cells, offset, value) {
-  cells[offset] = value & 255;
-  cells[offset + 1] = (value >> 8) & 255;
-}
-
-function setCell(cells, x, y, kind, { flags = 0 } = {}) {
-  const idx = (y * WIDTH + x) * CELL_STRIDE;
-  cells[idx] = kind;
-  writeU16(cells, idx + 6, flags);
-}
+// Every board here is WIDTH wide.
+const setCell = (cells, x, y, kind, options) => setCellAt(cells, WIDTH, x, y, kind, options);
 
 function expectCues(label, setup, expected) {
   const before = new Uint8Array(WIDTH * HEIGHT * CELL_STRIDE);

@@ -1,4 +1,5 @@
 import { compileApp } from "./compile-app.mjs";
+import { CELL_STRIDE, kindAt, readU16, setCell } from "./cell-bytes.mjs";
 
 const app = compileApp("js-fallback-cjs", ["engine.ts", "materials.ts"]);
 
@@ -12,8 +13,6 @@ const materials = app.load("materials");
 const { MATERIAL, CELL_FLAG: APP_FLAGS } = materials;
 const CELL_FLAG = { ...APP_FLAGS, Unknown: 1 << 12 };
 
-const CELL_STRIDE = 8;
-
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -25,28 +24,6 @@ function withEngine(seed, callback) {
   } finally {
     engine.dispose();
   }
-}
-
-function writeU16(cells, offset, value) {
-  cells[offset] = value & 255;
-  cells[offset + 1] = (value >> 8) & 255;
-}
-
-function readU16(cells, offset) {
-  return cells[offset] | (cells[offset + 1] << 8);
-}
-
-function setCell(cells, width, x, y, kind, { age = 0, energy = 0, flags = 0 } = {}) {
-  const offset = (y * width + x) * CELL_STRIDE;
-  cells[offset] = kind;
-  cells[offset + 1] = 0;
-  writeU16(cells, offset + 2, age);
-  writeU16(cells, offset + 4, energy);
-  writeU16(cells, offset + 6, flags);
-}
-
-function kindAt(cells, width, x, y) {
-  return cells[(y * width + x) * CELL_STRIDE];
 }
 
 function loadCells(engine, cells, label) {
