@@ -366,7 +366,7 @@ export function materialShowcaseScript() {
       // Listening: the ice has to TOUCH the block, and the sim's chill is a per-cell
       // neighbour test, so only the rim reads chilled however much ice is piled on. That
       // is the honest picture rather than a flattering one -- see the shell-and-core note
-      // in docs/VISUAL_PIPELINE.md. Its ring is ice rather than wall for that reason, so
+      // in docs/decisions/0003-wellspring-states.md. Its ring is ice rather than wall for that reason, so
       // this one exhibit does not share the others' surround.
       ring(190, 8, material.Ice);
       disc(190, 8, 4, material.Wellspring, 0);

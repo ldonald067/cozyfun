@@ -22,298 +22,94 @@ Each frame, `renderer.ts` asks `materialColor.ts` for a color per cell. That col
 
 ## Shape Language
 
-Shape language is intentionally procedural:
+Shape language is intentionally procedural. One entry per material: how it looks, the function in
+`rendering/shapeLanguage.ts` that draws it, and the gate that holds it. Why each look is what it is,
+and what was measured, tried and dropped on the way, is in the numbered records in
+`docs/decisions/` that each entry links. Read the record before changing a look it covers.
 
-- Sand: grain speckles, warmer exposed surfaces, a sunny and a shaded slope, quartz glints on the dry surface, and damp/heat contact tint.
-- Soil: horizontal **beds**, plus roots, organic pockets, damp contact, and occasional
-  moss/moonwater-adjacent green. The bedding is a measured correction, and the bug it fixes
-  was never in this file at all.
+### Sand
 
-  Soil used to lie on the DIAGONAL, and nobody chose that. `variant_for` in the sim reads
-  like a hash and is a **linear form** — `(x*73856093 + y*19349663 + kind*83492791 + rng) % 8`
-  — and a linear form taken mod 8 is constant along a diagonal. `materialColor` picks
-  `palette[variant % length]`, so **every material with a multi-entry palette gets diagonal
-  stripes for free**, wanted or not. Measured through the renderer, the step across soil's
-  stripes was 98 redmean and along them 32: a **3.06x** anisotropy, stronger structure than
-  Wall's actual brickwork at 1.63x. Substituting the variant source proves the cause — with a
-  genuinely random variant the same field measures 1.03, flat.
+Grain speckles, warmer exposed surfaces, a sunny and a shaded slope, quartz glints on the dry surface, and damp/heat contact tint. `sandColor`. Why: [0029](decisions/0029-solids-break.md).
 
-  That mattered because WOOD got the identical treatment, **2.69x on the same axis**, out of
-  four browns overlapping soil's four browns. The two softest substrates were one fabric in
-  two shades, and they are the pair the game puts together most often: a wooden trough
-  holding a soil bed read as a single brown mass at play zoom, its bottom rail invisible
-  against the bed. They are also the closest pair in the group by colour — **p10 29 redmean,
-  under the 45 floor** — so nothing separated them at all.
+### Soil
 
-  **The fix is deliberately not to make `variant_for` a real hash.** That is a simulation
-  change parity would have to carry, it moves every material at once, and it would leave soil
-  and wood BOTH as flat per-cell noise — separating them by deleting the only texture either
-  one has. Soil beds horizontally instead, which is what sediment does. Wood kept its diagonal
-  until the solids batch (2026-10-31), which gave it upright grain, so the two fabrics are further
-  apart than a diagonal left them. Soil measures **1.14x along the horizontal**
-  at the 220x140 play grid, and `npm run renderer:probe` gates the pair.
+Horizontal **beds** in soil's own palette (read from `materials.ts`, never copied), with roots, organic pockets, damp contact and moss/moonwater-adjacent green; pebbles come from a tile in `solidFields.ts`. Soaked soil goes dark, with a glisten on its surface row. `soilColor`. `renderer:probe` gate 9 keeps soil and wood on different axes of texture, since by colour they are the closest pair in the group, and gate 12 keeps an oil slick visible on it. Why: [0005](decisions/0005-soil-beds.md), [0029](decisions/0029-solids-break.md).
 
-  **That 1.14 was first written down as 1.21, and the gate first asserted a floor the real
-  grid could not clear** — both because the measurement was taken on boards smaller than
-  anything a player paints. Soil's bedding repeats every eight rows, so a short fixture sees
-  under two cycles and overstates the anisotropy: 26x14 reports 1.34, 40x24 1.18, 56x32 1.16,
-  and it converges to 1.14 by 72x40, which is what 220x140 also reports. The gate had been
-  scoring 134 on the shared 26x14 probe board against a floor of 115 — apparent headroom of
-  17% covering a play-grid value of **114, below its own floor**. It now measures on 72x40,
-  the smallest board where the number has converged, with the floor set to 105 from that.
-  The design was never wrong; only the confidence was. A floor measured on a convenient
-  board is a floor on the board.
+### Seed
 
-  The four bed colours are **derived from the material's own palette, never copied**. They
-  were hand-copied once, which quietly made soil two sources of truth: `soilColor` no longer
-  reads the variant-picked `color` at all, so editing `materials.ts` would have moved what
-  `material:contrast` measures without moving a single pixel on screen — verified, the
-  sampled cell stayed put under a cyan palette. Reading the palette keeps the contrast gate
-  honest about the thing actually drawn.
+Drawn as the seed of the flower it will grow into (`SEED_LOOKS`: a sunflower's striped black, a poppy's slate, a daisy's buff, a bluebell's glossy blue-black), one grain a cell, lit on its top left, with a seam only where it sits on another seed. A painted patch is a mix, because each cell takes its species when painted. Green only once fed (wet, rooted or moonlit), then the sprout climbs; a dry seed on dry soil keeps its colour. `seedColor`. `renderer:probe` holds the species apart as patches and as single grains, a dry seed apart from the same seed watered, and a mound apart from the nearest other loose material. Why: [0031](decisions/0031-sculpted-heads-seeds-pollen.md).
 
-  The trade is real and mixed rather than free: `soil.breathes` rises 282 -> **342** and
-  `soil.reborn` 151 -> **183**, while `soil.falls` drops 142 -> **122** and `soil.feeds`
-  207 -> 192. Everything stays 4-14x clear of the audit's 24 floor (`soil.roots` is the lowest at 93).
+### Ice
 
-  **Stone is the one substrate with no structure at all** and that is a known, unfixed gap
-  rather than an oversight: it measures 1.08x, isotropic per-cell noise, while this file
-  claims "chunky block shading, facet shifts, dark crack marks". It causes no confusion —
-  stone is far from everything in colour and Wall's horizontal courses separate that pair —
-  so it is an identity problem, not a legibility one. If it is ever taken on, start at the
-  palette lookup rather than the mark layer, for the reason recorded under Moss/Fungus/Wood.
+Pale at a thin rim and bluer through a thick block, long white fracture planes, and trapped bubbles. `iceColor`. Why: [0029](decisions/0029-solids-break.md).
 
-  That gap now has half an answer with a reason behind it. Stone has two ORIGINS — cooled
-  from lava, or compacted from a flooded sand bed between sessions — and the second carries
-  `CELL_FLAG.Bedded` and is drawn in strata at 5.65x. So a granular rock and a layered rock
-  now tell you how each one was made. Lava rock itself is unchanged, and still 1.08x.
-- Seed: since 2026-12-17 drawn as the seed of the flower it will grow into (`SEED_LOOKS`: a sunflower's striped black, a poppy's slate, a daisy's buff, a bluebell's glossy blue-black), one grain a cell, lit on its top left; a painted patch is a mix, because each cell takes its species when painted. Green only once fed (wet, rooted or moonlit), then the sprout climbs as before; a dry seed lying on dry soil is not rooted and keeps its colour (review: touching soil alone used to green it, so seeds sown on a bed hid their species). A seam shades a grain only where it sits on another seed. `renderer:probe` holds a patch of one species' dry seed 60 from another's (76; one look for all, 13), a single grain 24 from another species' at the same cell, alone, on soil or in a pile (27; 0), a dry seed on dry soil 60 from the same seed watered there (85; 15), and a painted mound 45 from the nearest other loose material by mean (50, stone; the old green-flecked seed sat 48 from moss).
-- Ice: pale at a thin rim and bluer through a thick block, long white fracture planes, and trapped bubbles.
-- Wall: brick-like structure with one tone to a block, mortar lines, lit exposed edges, chips, and heat/wet/plant staining.
-- Stone: broken faces, each a plane tilted to the light, cracks that run and show through weather, damp edge staining, lichen flecks, and warm heat contact. **Sandstone** — stone carrying `CELL_FLAG.Bedded`, laid down as sediment rather than cooled from lava — is drawn in two-row strata with a dark bedding plane between layers, a pale grey-buff, and none of the igneous block and crack structure. See the slow world below for where it comes from and `SANDSTONE_BEDS` in `shapeLanguage.ts` for why every colour in it is where it is.
-- Smoke/Steam: edge-softened puff clusters with age fade, plus distinct dry soot cues for smoke and wet condensation/frost cues for steam. A solid body of steam draws as a soft white cloud; a lone cell draws as a speck. **Until 2026-10-23 steam did not form bodies, and no renderer change could fix that — this was tried and reverted.** Steam is emitted ONE CELL AT A TIME (a vent here, a vent there) and rises immediately, so it never gathers into a body the way smoke off a burning log does: measured on the same `update_gas` code, **26% of steam cells touch another steam cell against smoke's 75%**, and the neighbour histogram is blunter still — **74% of steam cells have ZERO cardinal neighbours**, 9% have two or more. Pouring water on lava therefore reads as a one-cell-wide vertical dotted thread rather than as vapour. The attempted fix was to thin a cell by how gathered it is, so a stray speck became a wisp while a real plume stayed solid. It worked as designed and still did not earn its place: an isolated cell went from 285 redmean off the night to 198, the airborne cells in a real pour dropped 38%, and at native resolution the before and after are all but indistinguishable — while six documented interactions lost 25-30% of their contrast (`water.boils` 395 → 275, `soil.breathes` 282 → 158). **A one-cell-wide dotted line stays a dotted line however it is shaded**; you cannot paint a plume out of cells that are not there. So the sim makes the cells now. **Hot steam billows** (`billow` in the sim, the owner's pick from a filmstrip of two, 2026-10-23): the first time a hot wisp meets open air it puffs into the empty cells of a diamond around it (`PUFF_SHAPE`, up to 12), marked as puffs, which fade in about 3 s (`PUFF_ENERGY`), never turn back into water or ice, and wet nothing: review made water from a puff by heating a wall it had wetted, which vents as ordinary steam. A puff goes only where air joins it to the wisp or an earlier puff, so none appears through a wall. A puff that meets ice is gone at once: puffs crowding an ice face kept wisps from reaching it, and steam frosting the audit's small ice dab fell from 32 seeds of 32 to 29. It is 31 now, with a median of 8 frost cells either way; the one miss frosts 3 against a floor of 4. Mist never billows, and a wisp billows once. In a flame-held kettle, steam with no steam beside it went from 82% to 24% and steam in bodies of four or more from 0% to 65%; over a doused burning log the biggest cloud is about 120 cells, where it was 9, helped by a hot ember now hissing on 1 roll in 2 instead of 1 in 6. It is a choice about vapour volume and it was measured as one, on the 220x140 board at the default brush: water poured on a lava pool peaks at 0.51-0.67% of the board (0.20-0.23% before), a doused bonfire at 0.68-0.99% (0.13-0.18%), past the 0.8% the lava pour once set on 2 seeds of 4, and a flame held to a pond at 0.17-0.25% (0.06-0.10%). Water on lava still looks much as it did, because the lava crusts under the first water and little steam reaches the air.
+### Wall
 
-  Five other shapes were measured and dropped, and are worth not redoing. A plus of four is invisible at play size. Slowing hot steam, a swaying breeze, and a core shedding a dimmer halo all drew stripes or dashes, because gas here rises in lockstep. Puffs born at a faded age read as dim stripes beside bright wisps, which is why a puff is born as bright as its wisp and expires on energy instead. And a first version puffed from the cell a bubble had just swapped a wisp out of, without marking the wisp: steam riding a hot pond's surface puffed every tick and sprayed lines of puffs to the walls, which looked like billowing clouds and was a bug.
-- Water/Moonwater: connected surface highlights, lower shadow, heat-contact brightness, ordinary water earth/oil/life contact ripples, and moonwater hard-surface/oil/life shimmer.
-- **Water moves as a body** (`waterCurrent` in `shapeLanguage.ts`, the owner's pick "currents", 2026-10-30, over a painted wash and today's look, from a moving mock). The per-cell speckle is calmed toward a tone set by depth, because over the palette's speckle the first bands were not visible at all: neighbouring body cells step 77 redmean on the old look and 34 now, and bands read only below about 55. Slanted bands then drift sideways through the body, wavering so they read as a current and not as stripes on glass, glints travel along the surface, and foam marks where water lands. **Depth and falling water are modelled on real water, the owner's word after seeing the first build (2026-10-30).** Depth is absorption: each channel decays exponentially toward deep blue over 20 cells, red fastest (0.22), then green (0.13), then blue (0.07), so a pond is pale and a little teal at the top, falls fast, and flattens toward navy, with the calm stronger with depth (0.6 to 0.9) or the bright palette holds the deep end up, and the current dimming with depth without leaving it. Luminance runs 113 near the surface, 81 at 11 cells and 60 at 23, and the deepest water stays 167 from the night, 165 from oil and 134 from stone. Falling water has a strand pattern running through the square root of the distance fallen, so strands leave the lip short and slow, then stretch and quicken (1.59 times as many a row high on a thread as low on it), and the stream takes on air, going whiter over its first 20 cells of fall. The distance is followed up the thread because a thread wanders a column either way as it falls, and bridges up to three empty rows because about four rows in ten of a thread are empty at any moment; a walk straight up, stopping at a gap, left a stream only 1 luminance whiter in its lower half, where the close-ups had looked fine. It has no upper limit: at a limit every cell below shares one strand position and a tall stream flashes. Depth is distance to air, up or down: counted only upward, a fifth of the water falling from a held big brush drew as dark as the floor of a pond, measured on real pours after review found it on a hand-built clump. Now a falling mass is pale at both ends and only its core darkens, as a thick body of water does; 1.5% of a held radius-12 brush's airborne water is that dark, on a mass that is thick enough to earn it. The count also stops at open air within two cells of the column, sampled every fourth row, because otherwise the middle of a clump in a stream counted up to the pool the stream left and drew navy, and a stream standing on a pond drew a dark stripe through it. The tone table is rounded to integers: fractional colours slowed every `mixRgb` in the renderer, not only water's, by about 2 ms a frame. It is all drawn from neighbours and the clock, so a still pond keeps drifting; the sim is untouched. The layer sits under the heat, earth, plant and oil tints so every cue stays on top, and hot water (energy over 120) and sooty water skip it, because the calm would wash out their bubbles and murk. Three rules exist because of what still water would otherwise do: a one-wide thread needs water above it, foam needs a thread two cells tall or a drop in the air, since a one-cell bump is common on a settled surface and foamed for ever without that (18 cells on the probe's pond; the rule makes it 0), and a thread needs open air beside it, or the neck of a sealed bottle showed dashes and foam for ever (9 cells, found in review). So a one-wide stream walled on both sides draws as still water. **A broad pour is not traced.** On the default brush (radius 4, density 55) about 27% of airborne cells take the streak; the rest are clumps that take bands or glints. It was looked at and left: it falls broken up and reads as tumbling water, and tracing it would need a search along every row of every water cell. The mock the owner picked from tested for a material that does not exist, so its streaks never drew; `renderer:probe` now plays a painted pour on the real engine and judges by pixels. Cost: 9.3 to 12.5 ms a frame in Node on a board two-thirds deep water, the worst realistic case. Not timed on a phone.
-- **Moonwater has water's depth in its own hue** (`moonwaterCurrent`, the same pick). The same absorption runs toward indigo, keeping red longer than water and losing green first, so a deep pool goes violet where a pond goes navy (108 redmean from deep water, 244 from the night). Depth counts water above it as one body, as `sameLiquid` does; plain water still counts only water, so water is untouched. Its bands run slower than water's (380 ms a step against 220) and the other way, so the two read apart in one pool. In the air and on the surface it keeps its crescents, and the pulse, sparkles and life and oil tints all stay on top. Cost: 7.7 to 11.3 ms in Node on a board two-thirds moonwater, the same range as water.
-- **Heat is one scale** (`heatColor` in `shapeLanguage.ts`, the owner's "a mix of realism but still pixel art", 2026-10-30). Colour is temperature, as in life: black-red, deep red, orange, yellow, white. Fire, lava and embers all read off the same ramp, which makes them one family, and each keeps what makes it itself. **Fire** is hottest inside and coolest at its tips, read from the fire above a cell, and its licks run up the flame where the old tongues slid sideways; the white-hot fleck, the wet tint and the firework sheen are as they were. **Lava** was a per-cell speckle that read as confetti and never moved. It is now a calm body that churns over seconds, with hot veins that shift, a crust two rows deep of dark plates of uneven width, and cracks showing the heat underneath. All of it dims as it cools, crust included: lava starts near energy 230 and reaches stone in about 100 s, so this is seen in play. Veins and cracks cross-fade as they move, because a hard threshold and one shared plate clock made them flash on in a single frame (272 redmean between frames 16 ms apart; 33 now). The first version was bright all over and read as an electric heater and as fire; the rule is mostly dark skin with heat breaking through. Plates of even width read as a comb. **Embers** breathe, a slow wave of heat crossing the bed, and the char stays in the mix so a burning log keeps the glowing cracks along its grain at full heat. **Smoke** starts dense and sooty and pales as it ages, **steam** starts white and only thins, a soft billow rolls through both in place of a fixed speckle, and thin vapour fades into the wash behind it, not into a flat dark. Smoke rising from a fire is still a dotted column: the sim emits it a cell at a time, and shading cannot make a plume of cells that are not there. Fire's palette in `materials.ts` no longer colours fire on the board; it still sets the tray swatch and the contrast gate. Cost on a board of lava, smoke and fire: 8.5 to 7.2 ms a frame in Node, cheaper than what it replaced.
-- Oil: a dark slick with a faint green-violet band on its top face. A **sheened** slick (stardust's cosmic flag) is drawn in two-cell rainbow bands over every cell, drifting slowly, with glints. It was strengthened after the owner saw a filmstrip (2026-10-15). On an open pond it measured 155 redmean from plain oil at the least (289 median), and **that number did not survive review**: the heat, life and frost contact tints were applied after the sheen and washed it out, to 134 against moss and **30** with frost and a flame beside it. The sheen is now the LAST thing oil gets, and `renderer:probe` sweeps every neighbour a slick can have (air, oil, water, moss, seed, wall, fire, on three sides), frost, variant, energy and time: worst **95**, floor 85. A sheened slick's flame is mixed 0.7 toward the firework hues after the white-hot fleck (before it, one flame cell in 17 never showed a colour); a quarter of the time a cell sits on the gold hue, fire's own colour, so the gate scores each cell's best phase: worst **188**, floor 170. The showcase's oil basin carries a sheened half beside a plain one, walled apart because the sheen spreads.
-- **Solids break the way solids break** (the owner's "realism but still pixel art", from a moving side-by-side, 2026-10-31). All of it is drawn in the cells the sim already makes, with no sim change. Stone, ice, wood and soil's pebbles come from 256x256 tiles in `rendering/solidFields.ts`, built once at load and looked up per cell, because those shapes run across many cells and a variant changes cell by cell. Building them takes about 24 ms on the Mac, once; a frame only reads them, and stone and wood got cheaper (8.2 to 6.5 ms, 7.4 to 5.1 ms on a board two-thirds full). Four things shaped this and should not be undone by accident. The tile is wider than the 220x140 board because a 64-cell tile showed four copies of every knot side by side. Shapes are dense enough that a 16x12 dab shows some, because a board-sized look left a small mound blank. Only half of a face's edges crack, because cracking all of them reads as crazy paving rather than one rock. Wood's grain is upright because sideways shares soil's axis, which `renderer:probe` scores as zero. Stone's body sits 8 levels under its old mean: sandstone meets it with no lit edge between them, both being Stone, so tone alone keeps them apart. A stone's pattern is keyed on position, so a falling stone slides through it for a moment; it was looked at in the film and accepted. Sand's glints swell and fade rather than switch, and the probe holds that. Ice had glints too, on its top edge, and they were deleted: the rim is already near white, so one moved a cell from 244 to 252 and nobody could see it. **Weather lies on a solid and does not fill it** (walls, 2026-12-10, from a before/after sheet). Beads, frost and stars are drawn cell by cell, so over masonry they turn it to static: stone redraws its cracks after the weather, and a wall its joints, whenever it is damp, frozen or cosmic. Of every face and joint pair on a wall, the joint was the visibly darker one in 0.82 wet, 0.68 frozen and 0.85 cosmic, and is in 0.97, 1.00 and 1.00; `renderer:probe` holds each, and frost had been whitening the bed joints outright. Scorch never hid them. A wet wall's dark drips sit along the bottom row of each block, where water gathers: scattered over the face they read as broken joints. The probe asks for drips on the bottom row and the beads too, and caps drips in mid-face: review found the joints and the cap alone passed a wall that had lost its whole wet look. In play the weather is a skin one to three cells deep, where joints went from 0.40 to 0.71, so the change shows most on a thin wall standing in water or ice.
-- **Oil's colour follows its thickness** (the owner's "realism but still pixel art", from a moving side-by-side, 2026-10-30). A slick of one or two cells shows the interference order, gold through rose, violet and blue to green, at 0.62 (`OIL_FILM`, `oilFilm`): long lazy swirls from two sine waves drifting against each other, so the colours slide and fold rather than scroll, about 1.4% of frames changing a cell. A pool is too thick to split the light, so its top keeps the same film at 0.3, and under the skin it runs amber, then near-black (`OIL_BODY`), where light stops getting in. Thickness is oil cells down the column from a surface cell, so a hump on a pool reads as the pool under it. Dark ground takes none of this: gold and rose sit too close to soil's browns (the probe's slick-on-soil floors fell to 24 and 53), so the teal petrol film stays there alone. Heat takes none either. The cosmic sheen is still the last thing oil gets. Cost: 6.8 to 7.0 ms in Node on a board two-thirds oil.
+Brick-like structure with one tone to a block, mortar lines, lit exposed edges, chips, and heat/wet/plant staining. `wallColor`. Its joints are redrawn over damp, frost and cosmic weather (`renderer:probe`, solids). Why: [0029](decisions/0029-solids-break.md).
 
-  **A slick lying one cell deep on soil shows a petrol film** (the owner's pick from three
-  candidates, 2026-10-22). Poured oil rests as a sheet one cell deep since 2026-10-21, so
-  every cell of a sheet is both the slick's top and its bottom edge: it took the bottom shadow,
-  and over soil the smother darkening too. In real pours **491 of 696 sheet cells sat within 45
-  redmean of the soil under them** (median 43). The slick that smothers a garden was the one
-  slick nobody could find, and smothering is an absence — seeds that never come up — so an
-  unseen cause reads as a broken garden. A cell that is both the surface and lying on soil or
-  char now takes a blue-green film (after the life tint, before frost and the sheen): 0 of 696,
-  median 171. A deeper pool on soil looks as it did, since its surface does not touch the ground.
-  The film was picked at a 0.45 mix and is 0.55 after review, the same teal a little brighter at
-  play size, because at 0.45 a slick on cosmic soil sat at 35. The showcase carries the state: a
-  one-deep slick on a dry soil bed, right of the two rocks, with bare soil at both ends.
+### Stone
 
-  Three cheaper versions were measured and dropped, and are worth not redoing. Lifting the
-  sheet's brightness on any solid floor walked it into moss and stone (moss 2 → 41 of 116
-  cells under 45). Dropping only the smother darkening on bare soil moved the median to 63 and
-  changed nothing visible at play zoom: a one-deep sheet the colour of the ground cannot be
-  tinted into view. And applying a film or silver glints to EVERY slick put the glints on a pale
-  wall's mortar (0 → 48 of 696 under 45) and the film on stone's grey (51 → 159), which is why
-  the film stays on the two grounds it separates. Nothing else lying on soil comes near it
-  (p10 over every pair: moss 80, seed 85, water 98), and a sheened slick on soil still reads
-  apart from a plain one at worst 108 — the sheen gate never puts soil under a slick, so that
-  was checked separately. `renderer:probe` gate 12 judges every sheet cell against the nearest
-  colour anywhere in the bed, swept over ground energy and flags, variant, energy, frost and
-  time, in three tiers: **ordinary soil, dry to wet, 87** (8 before, floor 75); **char's ash 65**
-  (22 before, floor 55); and **soil in every state the sim gives it, 29** (6 before, floor 25).
-  That last tier is the honest limit. Frozen and cosmic soil carry their own tints toward ice and
-  starlight, and a FROZEN slick on frozen wet soil is the worst case: oil's frost tint comes after
-  the film and washes it toward the same rime the soil wears. Both cells are drawn as frost, which
-  is what they are, so the film does not override frost to win the pair. Review caught that the
-  first version of the gate swept neither frozen nor cosmic ground.
-- Stardust: bright twinkles, nearby star glints, and a brighter violet treatment near moonwater.
-- Fire/Lava: heat cores, exposed flame tips, cooling crust, glowing seams, and ember-dark edges.
-- Meteor: a **dark, cold rock inside a warm halo** — and every word of that is a measured
-  correction. It used to render cream-gold in flight, which put it a median of **53 redmean
-  from FIRE** across its whole state range (p10 48, p90 61 — never far apart, rather than
-  occasionally close), against a 45 floor. That is the worst kind of collision this roster
-  can have, because `meteor.impacts` rings the landing with fire and `meteor.trail` sheds
-  sparks as it falls: the one event that puts a meteor on screen also puts the two things it
-  looked like right beside it, and all three are among the ten shortest-lived interactions in
-  the game. A meteor shower read as a half-second orange smudge.
+Broken faces, each a plane tilted to the light, cracks that run and show through weather, damp edge staining, lichen flecks, and warm heat contact. **Sandstone** — stone carrying `CELL_FLAG.Bedded`, laid down as sediment rather than cooled from lava — is drawn in two-row strata with a dark bedding plane between layers, a pale grey-buff, and none of the igneous block and crack structure. See the slow world below for where it comes from and `SANDSTONE_BEDS` in `shapeLanguage.ts` for why every colour in it is where it is. `stoneColor`. `renderer:probe` gate 10 holds sandstone apart from sand, lava rock and wall. Why: [0005](decisions/0005-soil-beds.md), [0029](decisions/0029-solids-break.md).
 
-  **The fix is a LUMINANCE, not a hue, and two brighter attempts failed first.** A
-  violet-white core landed the rock at `#debfdd` and **41 from Stardust**; an ice-white one
-  landed it **22 from Spark**, worse than the collision it was fixing, because a spark is
-  white-hot at birth. Fixing a pair by walking into its neighbour is not a fix. Sweeping
-  candidate cores through the renderer against the whole neighbourhood found the free space:
-  every other hot or cosmic material here is a light SOURCE and therefore bright, and nothing
-  in the roster is dark and cold. `#3c4377` measures **404 from fire, 184 from stardust and
-  196 from the night sky** where the warm rock cleared the 45 floor by 8. Treat the spark
-  figure with care: an isolated cell against bright sparks reported 160, and the honest
-  swept number — every position, variant, flight medium and mass geometry, against spark
-  energies down to 40 — is **78**. The first of those two is the kind of number that hid a
-  regression here; the gate uses the second. The heat stays on the GLOW layer (`#ff7a30`, untouched), so the
-  pair reads cool-body/hot-light, which nothing else does: fire is a warm body under a warm
-  glow, stardust a violet body under a violet one. It is also the honest reading — a meteor
-  is a rock, and the fire belongs to the air around it.
+### Smoke and steam
 
-  **There is no burn on the leading face, and the attempt at one is the cautionary tale.**
-  A 50% orange mix on any cell with meteor above it, as a hot nose on a falling mass, looked
-  right and REGRESSED the pair this whole treatment exists to protect. Measured by driving
-  the real engine — 220x140, seed 1107, `paint(110,10,4,Meteor,55)`, four ticks — the worst
-  meteor/spark pair in an ordinary painted shower went from **79 redmean before the cold core
-  to 29 with the nose**, under the 45 floor: the warm brown it produced landed on the
-  meteor's own decayed trail sparks. With the nose gone that pair measures **91**, better
-  than the warm rock it replaced. The rock is uniformly cold and the heat is the glow
-  layer's job, which was the design anyway.
+Edge-softened puff clusters with age fade. Smoke starts dense and sooty and pales as it ages, steam starts white and only thins, a soft billow rolls through both, and thin vapour fades into the wash behind it. Smoke carries dry soot cues, steam wet condensation and frost cues. A solid body of steam draws as a soft white cloud and a lone cell as a speck; steam forms bodies because the sim billows hot steam into puffs (`billow`, `FLAG_PUFF`), which no shading could do. `vaporColor`. Why: [0017](decisions/0017-steam-billows.md), [0027](decisions/0027-heat-one-scale.md).
 
-  **It also carries no glint in flight, and that is a harder rule than it sounds.** The
-  original gold twinkle (`hash % 11`) was left over from the warm rock; recolouring it to a
-  cold blue-white was WORSE, because it walked straight into the sky spark (`#7fb0ff`). A
-  spark can be gold, rose, mint, sky **or white-hot at birth**, so a bright glint of any hue
-  collides with one of them. The one dark, cold thing in a roster of light sources cannot
-  afford a twinkle — and does not need one, since its halo is on the glow layer.
+### Water and moonwater
 
-  **`airborne` mirrors the simulation's own movement test rather than guessing at it.**
-  `update_meteor` moves with `try_move(..., can_sink_through_gas = true)`, which accepts an
-  empty target **or Smoke or Steam** — so a rock descending through its own impact smoke is
-  still falling, while a plain `=== Empty` test called it landed and painted it with the hot
-  crust. A fourth term, meteor-below, is a deliberate addition rather than part of
-  `try_move`: such a cell cannot move, but it is part of a falling mass, and at the default
-  brush **only 18% of a painted meteor has empty space below it**. Without it the cold core
-  covered less than a fifth of what a player actually makes, and a default-brush stamp sat
-  **15 redmean from fire**. It now measures 392 at every radius.
+Connected surface highlights, lower shadow, heat-contact brightness, ordinary water earth/oil/life contact ripples, and moonwater hard-surface/oil/life shimmer. Plain water moves as a body (`waterCurrent`): its speckle is calmed toward a tone set by depth, depth is drawn as absorption toward navy (red goes first, then green, blue last), slanted bands drift through it, glints travel the surface, foam marks where water lands, and a falling thread whitens and stretches as it falls. Moonwater takes the same absorption toward indigo (`moonwaterCurrent`), with slower bands running the other way, and keeps its crescents and pulse. Hot and sooty water skip the current. All of it is drawn from neighbours and the clock; the sim is untouched. `liquidColor`. `renderer:probe` plays a painted pour on the real engine ("water that moves", "moonwater's depth"). Why: [0026](decisions/0026-water-moves.md).
 
-  **Every one of those three was found by adversarial review, not by the gate**, and the
-  gate is the part that had to change most. Its first version pinned the rock at ONE position
-  and ONE variant — so the hash-gated glint never fired — and swept spark energies starting
-  at 120, while `leave_meteor_trail` spawns at **energy 90**. It reported 148 while the swept
-  truth was 34. It now sweeps position, variant, what the rock is falling through, and
-  whether it is the interior or the leading face of a mass, against spark energies down to
-  40. The floor is **70, set from the swept worst case of 78** rather than from the number a
-  pinned fixture reported. A floor measured through a pinned fixture is a floor on the
-  fixture, not on the design.
+### Oil
 
-  One consequence of `airborne` covering gas and mass: the `else` branch of `meteorColor` is
-  now genuinely rare — a rock resting on something solid, which `update_meteor` converts to
-  stone or stardust on that same tick. An earlier version of this file called that branch
-  "very nearly dead code" while a plain `=== Empty` test was sending **82% of every painted
-  meteor** through it. That claim was wrong then and is only approximately right now.
+A dark slick whose colour follows its thickness: a film one or two cells deep shows interference colours in slow swirls (`oilFilm`), and a pool keeps a fainter film on top over amber and then near-black. A one-deep sheet on soil or char takes a teal petrol film instead. A **sheened** slick (stardust's cosmic flag) is drawn last of all, in drifting two-cell rainbow bands with glints, and its flame leans toward the firework hues. `liquidColor`. `renderer:probe` gate 12 (a slick on soil), the sheen sweep, and "moonwater's depth, oil's film". Why: [0009](decisions/0009-oil-sheen.md), [0013](decisions/0013-oil-sheet.md), [0028](decisions/0028-oil-thickness.md).
 
-- Moss and fungus, realism pass (2026-12-16, the owner's pick from a filmed side-by-side). **Moss** is drawn by how deep a cell sits under more mat (`coverAbove`, up to three): the top row is a lit crown shaped into cushions along the column (`MOSS_CUSHION`, 3-6 cells wide, with a dark dip between), the row under it a shaded flank, and anything deeper the brown-green of dead moss underneath. **The fungus mat is mycelium**: a lit skin on its top row, in the colour of what it eats, over dark matter threaded with pale hyphae (`MYCELIUM`, 640 walkers in a 256-cell tile, about a fifth of the cells, as long sideways threads); spores fleck only the skin. The in-mat caps that came before it were replaced because a cap drawn inside a solid mat has no silhouette and the owner could not see one. **Mushrooms are sim cells**: a feeding mat pushes them up (`update_mushroom`, under `fungus.digests`), and `mushroomColor` draws each cell by its offset from the base out of `MUSHROOM_ART`, six original designs after real species (fly agaric, penny bun, inky cap, lilac parasol, chanterelle, blue cone for a cosmic mat). A cell whose base is gone is drawn rotting; a mushroom past `MUSHROOM_LIFE` browns, ramping up from nothing (the largest one-tick step is 3; it began at 20% on one tick until review, an 85-107 jump); a wet one darkens (107 from dry at the faintest design, where it once drew identical); scorched and frozen tint it. `renderer:probe` holds the art to the sim's `MUSHROOM_SHAPES` in both engines and measures 288 of 288 cells drawn in their design's colour, the faintest design 50 from its mat (floor 45, the lilac parasol) and 318 from the night.
-- Moss/Fungus/Wood, before the realism pass (the history below still explains the wood marks): leafy clusters, fungus cap/gill/spore role colors clustered on a half-resolution hash so the mat reads lumpier than a grain — moss and fungus were measurably the same fabric (luminance 176 +/- 31 against 169 +/- 31, cell-to-cell step 33 apiece) and with colour removed had no boundary between them at all. **The clustering is a nudge, not a solution, and the honest numbers are small**: on the current showcase the two mats sit at 17% against 14% of adjacent cell pairs repeating their neighbour, and mean steps of 27 against 32. Colour still carries this distinction (155 redmean apart) and the texture is a faint second channel. Pushing it further has been tried and made things worse — moving the cap/gill LATTICE to half resolution as well, so a 2x2 patch shares its role outright, dropped fungus to 13% against moss's 15%, because hard 2-cell bands step harder at their boundaries than speckle does and the per-cell palette pick underneath is the real grain. If this is ever worth another attempt, it starts at the palette lookup, not at the role marks. Also: oil/heat/cosmic contact cues, damp moonwater tint, char/damp contact cues, end-grain, and woodgrain lines.
-- Ember: pulsing heat cores that dim into cold char, with spark flecks above hot beds. **A bed that goes out wears ash.** Cold char measured **52 redmean from the EMPTY TRAY** — under the 45 palette floor's neighbourhood, while every other element in the roster sits 185-578 from the night — so a burnt-out hearth read as erased rather than as spent, and `ember.cools` promised relightable fuel a player could not find. Ash builds continuously as the bed cools, reaching full at the sim's own `COLD_CHAR_ENERGY`, and forms only where the bed meets air, so a deep pile keeps a dark mass under a powdered crust instead of turning into a grey slab. Measured through the renderer itself on the one-cell-deep bed a burnt log leaves, worst case over the whole cooling range and a full time sweep, char went from **52 to 213** from the night, and wet char from **30 to 127** from dry char. Ash is suppressed entirely on a soaked bed — wet ash is a slurry, not a powder — which is what keeps `ember.quenched` visible; laying the ash under the wet wash instead pulled the pair to 23, under the interaction audit's own 24 floor. The trade is deliberate and shows in the gate: `ember.cools` drops from 183 to 132 contrast, because ash is a smaller step down from a hot ember than black was. Being findable in the scene is worth more than being maximally different from the state before it. **Two earlier numbers here were wrong and are worth knowing why**: a capture-based measurement reported 54 → 150 and 6 → 30, because the showcase's wet-char row is not reliably wet by the time the shutter opens. `npm run renderer:probe` asks the renderer instead of a photograph. Ash is matte and lands on the base layer only — an ember at zero energy still emits no glow, so a dead hearth never reads as lit. **The first ash colour fixed one pair and broke another, and only a re-review caught it**: a mid warm grey put a spent bed 213 from the night and **29 from STONE**, under the palette floor — and a hearth is char against a stone firebox, which is the commoner adjacency of the two. Nobody burns a log in mid-air. Pale grey ash, which is what wood ash actually is, clears the whole neighbourhood: night 296, stone 93, wall 231, wood 71, soil 159, sand 225, smoke 166, steam 70, ice 185, wet char 204. `renderer:probe` now gates char against its hearth surround as well as against the tray, because nothing checked the pair that broke.
-- Glass: a mostly see-through pane — the interior starts from the night sky and takes only a whisper of mint (0.085 of the palette colour, which puts it ~42 redmean from the night behind it; at 0.18 it sat at ~90, twice the distance the contrast gate demands between two different materials, and a sealed dome went murky), so the rims and a drifting diagonal sheen band carry the identity rather than the fill. Fresh panes flash warm as they vitrify. Condensation (steam nearby, or the wet flag) is a thin haze plus scattered beads streaked by vertical clear runs, which read *darker* than the fog because the drop has wiped the pane behind it — not a flat grey wash.
-- Pollen/Stem/Flower: bobbing motes the colour of their own flower's pollen (since 2026-12-17: lilac off a poppy, orange off a sunflower, gold off a daisy; 23 of 28 species pairs read apart, against 9 when every puff was gold), a grain now and then catching the light; climbing stalks whose leaves are real cells; since the realism pass of 2026-12-16 the stalk is the cooler, bluer green, woody olive at its foot and darkening into a collar under the head, and a leaf is told by age, a fresh yellow-green near the head and a deeper green low on the plant, lit on the side facing the light, with a long leaf's tip lit brightest (`renderer:probe` holds a leaf 24 from its stalk and the youngest leaf 100 from the oldest; before it they measured 4 and 0); and blooms built from a cluster of Flower cells. Since 2026-12-17 an open head is sculpted: lit as a dome from the top left in four tones of its own colour (`HEAD_RAMPS`, stopping short of black and white, which pulled the species together), its rim giving way to petal on the lit side, its heart stippled into florets, and its crown left flat because the crown is the cell that becomes the seed head (shaded, it came within 45 of the husk; flat, 101). Moonlight weighs a cell's paleness without the sculpt's lift, or the highlights drew two pinks to 33. `renderer:probe` holds a head's lit half 120 from its shaded half (162; flat, 0). A bloom cell's role is read off state the sim already keeps, not off new cell data: a rooted crown past `PETAL_SHED_AGE` with its budget under `POLLEN_RESERVE` is a dry seed head, a rooted crown with no Flower neighbours is an unopened bud, the rooted crown with petals around it is the golden disc, and everything else is a petal. **Spent is the sim's own three-term test, not "has no petals left"** — the same three terms `slow_step` reads before it sows, so what looks like a seed head is exactly what sows while you are away. A bare-crown test would draw one essentially never: measured on a real garden, a crown runs its budget to zero by ~1200 ticks but the head almost always keeps a stubborn petal, which is the identical trap that left the sow rule dead on arrival. The seed head stays **dry and speciesless** — it reads as an ending, never as a ninth flower colour, and `renderer:probe` holds every one at least 60 from its own bloom (168 at the worst species) — but the two whose seed heads everyone knows keep their own dry form: a poppy's green capsule dries to a pale tan one, and a sunflower's olive middle ripens into a dark disc of grey seeds. The other six are husk. The crown is the cell that changes stage, so `renderer:probe` also holds each living centre at least 45 from the seed head it becomes, with its last petals still on (52 at the worst species); review caught a first pass at 25 for the poppy and 12 for the sunflower, which the check against the petal colour could not see. Before it had a branch of its own, a bud and a spent crown of the same species rendered **52-66 redmean apart** at the cell, barely over the distance the contrast gate demands between two different *materials*, so the two ends of a plant's life were one picture; they now sit **70 apart at the worst species, phase and age** the sim can produce (`npm run renderer:probe` sweeps it; 118-216 was a sample presented as a range), and a spent crown renders identically whether or not petals are still hanging on it, because the test is the sim's, not a petal count. Petal hue comes from the cell's `variant` alone — one flat garden hue per plant — because deriving it from a per-cell hash turned a multi-cell head into confetti. Counting neighbours cannot find the disc on its own: the stem takes one of the crown's four cardinal sides, so no cell in a real head ever has four Flower neighbours.
+### Stardust
 
-  **A petal is drawn by where it sits in its head** (the owner's flower batch, chosen from a
-  design canvas, 2026-10-19). Each petal finds its own crown — the nearest rooted Flower cell
-  of the same species that it could have grown from, i.e. with the petal inside that species'
-  reach (`FLOWER_REACH`, the bounding box of its row of `BLOOM_SHAPES`, which `renderer:probe`
-  checks against the engine; nearest alone let a taller neighbour claim a lavender's top
-  petal) — and is coloured by its offset: the ring round the crown is the HEART, a petal with nothing beyond it is a
-  tip, one with nothing under it is shaded, and neighbouring petals alternate a little so a
-  head reads as petals rather than one block. Each species then has the mark it is known by:
-  a poppy's black blotch round a grey-green capsule, a sunflower's speckled seed disc, a
-  daisy's gold eye three cells wide, a cornflower's violet heart and frilled rim, a cosmos's
-  deep magenta heart, a tulip's lit streak, a lavender's alternating buds, a bluebell's lit
-  bell mouths over a dark scape. A tulip, lavender and bluebell hold their petals above the
-  crown, so theirs is the green calyx the head sits in. Swept over species, four placements
-  and the petal energies a head drains through before it sheds, a head's heart against the
-  rest of its petals went from **5 to 132**. In the five species with a heart, a crown with
-  only its first petal or two out keeps the bud's colour and its first petals are outer
-  colour, so a heart never shows before the head has opened; the rule is theirs alone,
-  because a full lavender's crown touches one petal and a full bluebell's two (review). A
-  heart cell is dusted gold while it is itself puffing pollen — every Flower cell puffs on its
-  own budget, so the cue reads the cell's own energy over `POLLEN_RESERVE` and age past 24,
-  not the crown's — and never while the head is opening. Stalks take a darker node every
-  third cell.
+Bright twinkles, nearby star glints, and a brighter violet treatment near moonwater. `stardustColor`.
 
-  **Weather is drawn as what it is, not as one tint over the head.** Wet petals deepen and a
-  few rim cells hold a bead of dew; frost grows in from the rims and glints while the heart
-  keeps its colour, dimmed; char eats in from the rim with a live ember line where it meets
-  the petal; and moonlight silvers the plant's OWN colours, brightest at the rim, under a
-  starlight glow. Moonlight used to swap every species for one shared lilac palette, so all
-  eight moonlit heads were the same flower — worst pair **0**, now **40**. Against the same
-  head without the state, worst over species, placement and petal energy: frozen 31 -> 62,
-  scorched 157 -> 102, moonlit 73 -> 57. Scorched and moonlit fell on purpose: each used to
-  turn the whole head one colour, which a whole-head mean rewards. Dew sits on a regular
-  lattice of rim cells rather than a hash, so every head gets its share wherever it stands,
-  and it is gated as what it is — the brightest bead against the same cell dry, **16 -> 92**
-  — because a whole-head mean cannot see points (it read 14 before and 15 after). All of
-  these are gated in `renderer:probe`, swept the same way.
+### Fire, lava and embers
 
-  **A head is outlined in a deep shade of its own colour** (the owner's pick from four
-  candidates on the design canvas, 2026-10-22). The reference sheets the owner brought get
-  their depth from heads 12-16 pixels across, where each petal ramps through three or four
-  tones and a dark outline in the flower's own hue makes up a quarter to a half of the head.
-  Ours are seven cells across, about 23 px on a laptop and 12 on a phone, and a petal is ONE
-  cell, so a ramp inside a petal cannot exist. Measured on the 15 heads of a meadow grown from
-  painted soil, seeds and one watering, a head's darkest-to-lightest luminance spread was **85**
-  against about 210 on the sheet. The outline is the part of that depth that survives at our
-  size: open air touching a petal is drawn in the plant's dark colour pushed toward a deep
-  violet (a hue-shifted shadow, not grey) and a third of the way to the night, which takes the
-  spread to **133** and draws a head nine cells wide instead of seven. It lives in
-  `airColor`, read in the same neighbour pass as stardust's twinkle: 0.15 ms a frame on the
-  full board, against 0.42 ms for a loop of its own. Only petals are ringed, never a rooted
-  crown, so a bud and a seed head stay one cell on a stalk, and the ring follows the petal's
-  weather (frosted, silvered by moonlight, gone into the dark when charred). Every petal colour,
-  and so every flower gate above, is untouched. `renderer:probe` gate 13 holds the ring at least
-  110 from the night (120 swept), 40 darker than its head's mean petal (46), and absent round a
-  bud and a seed head. On the painted night (2026-10-29) that floor is held against the wash's
-  brightest and most violet cells as well as its darkest: there the violet push sank the
-  bluebell's, poppy's and cosmos's rings into the sky (75 from the violet wash). So a ring gives
-  back only as much of its push as keeps it 120 from the sky behind it (`RING_FROM_SKY`); on the
-  deep night every ring is the one picked, and a pale or golden head never gives any back, since
-  the push is what holds its ring darker than its petals (unpushed, a wet sunflower's ring came
-  within 3 of its head). The owner picked this over rings the sky shows through, from
-  `.tmp/nightsky/outline-options.png`. Swept over every tone the wash takes: 120 from the
-  night, 42 darker than the head.
-  The comparison is with the head's mean, not the petal it touches: a
-  poppy's blotch and a sunflower's disc reach the rim and are darker than the ring, as a mark
-  should be. Three other candidates were drawn and not picked: lighting each head from above
-  (spread 118, hard to see at play size, and the daisy's white undersides go grey), a deep rim
-  INSIDE the head round a lighter body, the sheet's own layering (75: against the night the rim
-  reads as missing petals), and petals split three by three inside the cell (127 and fourteen
-  tones up close, but a third of a cell is half a pixel on a phone, and lavender and bluebell
-  turn to dots). The outline alone shipped.
+Heat cores, exposed flame tips, cooling crust, glowing seams, and ember-dark edges. Colour is temperature on one scale shared by fire, lava and embers, black-red through orange and yellow to white, and each keeps what makes it itself. Fire is hottest inside and coolest at its tips, its licks running up the flame. Lava is a calm, mostly dark body that churns over seconds, with shifting hot veins, a crust of dark plates and cracks showing the heat, all dimming as it cools. `fireColor`, `lavaColor`, `emberColor`. `renderer:probe` "heat, as heat behaves". Why: [0012](decisions/0012-water-is-temperature.md), [0014](decisions/0014-lava-is-never-overwritten.md), [0018](decisions/0018-lava-is-thick.md), [0027](decisions/0027-heat-one-scale.md).
 
-  **Fallen petals** (2026-10-28). A petal that wilts off used to become a Pollen cell
-  identical to a puff, so every fallen petal was drawn as gold pollen. The sim now marks it
-  (`FLAG_PETAL`, the rooted bit on pollen; `POLLEN_PETAL` here) and its variant carries the
-  species, so `shedPetalColor` draws it in its flower's colour at the head's full fade (0.4
-  toward the spent grey), tumbling between its light and dark face while it falls, browning
-  as it lies, and with no glow: pollen's gold glow would draw it as pollen again after dark.
-  Swept through the real renderer over every age a mote reaches (0-140), cell position,
-  tumble phase, falling and lying, a petal is 146 or more redmean from the night and 64 or
-  more from a puff of the same variant: the daisy's white against a moonlit cream puff, with
-  every other species 101 or more (`.tmp/petals/sweep.mjs`). A moonlit petal takes no
-  starlight tint, because the tint pulled that daisy pair to 48 (review); a petal is rarely
-  still moonlit when it lets go anyway, since its energy and the flag run out first. A puff
-  is drawn exactly as before, and the showcase hangs three tulip petals beside its pollen.
-- Rocket: crimson grains with paper flecks when inert, a bright white-gold firework head when lit.
-- Spark: white-hot birth, a firework hue (gold, rose, mint, sky) that reads apart from cool Stardust, glitter blinks, and an ember-red fade. **The hue belongs to the spark, not to the cell it is standing in.** It used to be keyed on position, so a spark re-rolled its colour every time it moved and a shell had no colour identity at all — proved on a board of spark cells with identical kind, variant, age and energy laid out in a row, which came out a rainbow. It now rides on `variant`, the birth direction and the one thing constant for a spark's whole flight. `SPARK_DIRS` is a compass in order, so indexing the four hues by `variant & 3` gives opposite arms of a shell the same colour and neighbouring arms different ones: the burst reads as a four-fold starburst instead of confetti. One hue for the WHOLE shell would be truer still and is deliberately not done — `variant` is a 3-bit field by contract (`load_cells` masks imported bytes to `& 7`) and it is already spent on direction, so a per-shell identity would need new cell state for an effect that lasts under two seconds (a burst's sparks are gone 21-36 ticks after they are thrown). Four hues rather than five is load-bearing for the symmetry; the magenta that went was also the closest of the set to Stardust, which a burst throws into its own shell. Dropping it pulled Spark's averaged palette to 42 from Steam, under the 45 floor — `material:contrast` catching a change made for reasons it cannot see — so the sky deepened from `#a4c6ff` to `#7fb0ff`, which puts that pair at 50 and leaves the roster's closest pair unmoved. **A star shell has a colour of its own** (the owner's call, 2026-10-18): a rocket a meteor lit throws sparks with the cosmic flag, drawn in `STAR_HUES` (violet starlight in four tints, keyed on direction for the same symmetry), twinkling and fading toward the violet of the stardust each burns out into, with a violet glow. In the firework hues a meteor-lit volley looked like a flame-lit one until it landed. Violet because no plain spark ever passes through it: the first palette was silver, which read apart at its best moment (190) and came within 17 of a plain spark blinking toward white at its worst. `renderer:probe` gate 11 judges the worst moment, swept every 10 ms past the birth flash (81, floor 70), and the meteor's rivals include star sparks. About half of a meteor-lit volley is star: the meteor's own fire ring still lights part of the pile plainly.
-- Wellspring: the chiselled rim's lit and shadowed faces are **exclusive** — a cell exposed on opposite sides takes the highlight, not both. Taking both averaged them back to a flat mid grey, and every arm of the five-cell plus the brush stamps is exposed on opposite sides: measured, all four arms of a dormant spring came out at 124-125, identical, with the rune lattice erased. Stone's own mottle spans luminance **45 to 136**, so a dormant spring set into a stone wall had no cell anywhere outside the band stone already occupies — you could not find the block you had just painted, which is a bad way to start with the one material you aim other materials at. The arms now read 147-148 around a 74 core: a bright ring with a dark eye, which is a structure mottle does not produce. Comparing against a neighbour's MEAN is what hid this; the honest test is whether a cell falls outside the neighbour's own p10-p90 band. **A first version of this note said the fix works in stone and not in wall, and that was measured on the wrong thing.** At the SMALLEST stamp a player can make — radius 1, five cells — a spring in stone clears the surrounding band on four of five cells and a spring in wall clears none, which is where that claim came from. But the app's brush slider runs 1 to 12 and **defaults to 4**, a 49-cell disc, and at that size the spring is plainly visible in both — in wall arguably more so, because the brick grid is REGULAR and a blob breaks the pattern, while stone's mottle is irregular and a blob joins it. The p10-p90 band test cannot see that difference: it scores noise, not pattern, and it ranked wall the worse of the two while a crop shows the opposite. So this is a minimum-brush-size edge case, not a property of Wall, and no change is warranted. The test is OPPOSITE faces, not "exposed on both a lit and a shadowed side": a bank's bottom-left corner is exposed left and bottom, which are ADJACENT faces, so it is a real corner and keeps both treatments. Conflating the two was a first attempt that silently re-lit every such corner while claiming large banks were untouched. Beyond the rim it is a dark **basalt** rune-carved block with THREE rune states, separated by brightness rather than hue because attunement already borrows every material's colour. Dormant shimmers pewter, attuned runes GLOW with the remembered material rather than being painted in it, and a spring held under ice goes dark under a rime of frost pips — it is listening, and will re-drink the next source to touch it. That last one was first drawn as a pale blue glow and measured 22 from a water-attuned spring, i.e. a chilled dormant block read as already attuned; dark and frosted measures 219 from attuned and 195 from dormant. Both halves of that are measured corrections. The block's palette used to be blue (`#41598c`), so an attuned water spring sat in the same hue family as its own fountain; and mixing the raw material colour into the runes at any strength simply made the block that material — a water spring measured 25-77 redmean from the water it poured, i.e. the source was invisible in the output. Lifting the tint 55% toward white before mixing gives a lit-from-within stone that stays ≥104 from the water and ≥99 from a dormant block. `npm run renderer:probe` gates all three states against each other now — sleeping, remembering and listening have to be three different blocks, and no palette gate can see them because attunement borrows every material's colour. Sampled on the arms of the smallest stamp a player can make, the three pairs measure **dormant/attuned 66, dormant/chilled 186, attuned/chilled 243**; the ≥99 above was measured on the rune pixels rather than the arm mean, so it is a tighter sample of the same thing rather than a contradiction. **Every number in this paragraph is a radius-1 number, and that is the problem with all of them.** The identity here is an EDGE treatment, and edge cells are 80% of a five-cell stamp but 41% of the default 49-cell disc, 22% at radius 8 and 13% at radius 12 — so the design gets harder to read the more of it a player paints, and every fix recorded above was measured at the one size where it works. Measured on the WHOLE block with ice ringed right around it, the worst of the three pairs was **68 at radius 1, 10 at the default brush, 8 at radius 8 and 4 at radius 12** — a 45 bar it met only at the smallest stamp. The cause was not the rim at all: **every state treatment was applied only to RUNE cells**, and the two lattices select about one cell in five once a block is bigger than a couple of stamps, so attunement and chill were landing on 20% of the block and being averaged away. The state now also washes the block's BODY at a deliberately weak strength — 0.3 toward the lifted tint when attuned, 0.6 toward cold blue on the cells the sim actually stills — and the same three pairs measure **129 / 52 / 69 / 56**, above the bar at every size a player can paint. The wash is capped low for the reason recorded above: at full strength the block becomes the material it pours. Measured after the change it stays **75-157 redmean from its own fountain** across all eleven sources and all three radii, so that failure has not come back.
+### Ember and char
 
-**Chill is legitimately rim-only and the metric had to say so.** `chilled` is a per-cell ice-neighbour test in the sim, so a big block's interior is not stilled and the renderer must not draw it as though it were. A whole-block mean averaged a frosted rim into a dormant middle and reported 13 / 10 / 4 — a number describing neither. The probe now samples chill pairs on the cells the sim actually stills.
+Pulsing heat cores that dim into cold char, with spark flecks above hot beds and glowing cracks along a log's grain. A bed that has gone out wears pale, matte, glowless ash where it meets air, full by the moment the sim calls the ember out; a soaked bed grows none. `emberColor`. `renderer:probe` gates 1, 2 and 2b hold char against the tray, wet against dry, and against its hearth. Why: [0002](decisions/0002-ember-ash.md), [0019](decisions/0019-burning-log.md).
 
-**A caveat that no floor can see: attunement is per-cell and never reaches a block's interior.** Each wellspring cell drinks a source touching IT, and an interior cell is surrounded by its own kind forever. Driving the real sim with a pour landing on the crown, and stable from 200 ticks to 3,000: **5/5 cells attune at radius 1, 12/13 at radius 2, 28/49 at the default brush, 60/197 at radius 8.** A painted block is an attuned shell around a permanently dormant heart, so the uniformly-attuned block the probe gates is an upper bound, exactly reachable only at radius 1-2.
+### Meteor
 
-**That shell-and-core look is now a decision, not an accident: it stays.** The stone is lit where it drank and dark where nothing ever touched it, which is a truthful reading of a per-cell rule rather than a compromise. Two consequences follow for anyone tempted to "fix" it later. The probe's uniform block is deliberately an upper bound — do not chase a floor that assumes every cell attunes, because the sim cannot produce that above radius 2. And a future pass on source-vs-source separation should aim at making the SHELL read, not at making the whole block one colour.
+A dark, cold rock inside a warm halo: the heat lives on the glow layer (`#ff7a30`), never in the rock, which has no hot nose and no glint in flight. `airborne` mirrors the sim's own movement test, so a rock falling through smoke or steam, or inside a falling mass, is drawn in flight. `meteorColor`. `renderer:probe` gate 8 holds it apart from fire, sparks and stardust. Why: [0006](decisions/0006-meteor-cold-core.md).
 
-**A fourth state: learned.** A chilled spring that has learned a new material holds it until the
-ice is gone, and a water spring's own pool usually freezes solid around it, so it can stay chilled
-long after the lesson. Drawn as listening, a player who did everything right saw nothing change.
-A learned cell is drawn lit with what it learned, under a light rime and the listening state's
-frost pips. It starts from the attuned look on purpose. Frost with a little tint passed through
-the dormant pewter on the way, and for some materials it landed within 2-11 redmean of a dormant
-spring, which reads as a spring that forgot. Over every attunable material, rim cells, four
-brush sizes and a time sweep, learned sits **142-242 from listening and 76-91 from dormant**.
-`renderer:probe` gates both. It is deliberately close to attuned (4-25): the same memory, held.
-- Nearby light: hot and cosmic materials (including flying sparks) can tint adjacent cells without changing simulation state.
-- Interaction cues: water near heat brightens toward steam, ordinary water picks up earth/plant/oil contact, oil warms at hot edges, lava near cool liquids darkens into crust, moonwater near life or hard surfaces becomes pearly blue-violet, and newly cooled stone picks up a faint wet edge.
+### Moss, fungus, mushrooms and wood
+
+**Moss** is drawn by depth under more mat (`coverAbove`): a lit crown shaped into cushions (`MOSS_CUSHION`), a shaded flank, and dead moss beneath. **The fungus mat is mycelium**: a lit skin in the colour of what it eats, over dark matter threaded with pale hyphae (`MYCELIUM`); spores fleck only the skin. **Mushrooms are sim cells** (`update_mushroom`), drawn by offset from the base out of `MUSHROOM_ART`: six original designs, rotting when their base is gone, browning past `MUSHROOM_LIFE`, darker when wet. **Wood** has upright grain round knots from a tile, end-grain, and char, damp, oil, heat and cosmic contact cues. `growthColor`, `mushroomColor`, `woodColor`. `renderer:probe` holds the art to `MUSHROOM_SHAPES` in both engines, and wood's grain off soil's axis (gate 9). Why: [0029](decisions/0029-solids-break.md), [0030](decisions/0030-moss-fungus-mushrooms.md).
+
+### Glass
+
+A mostly see-through pane: the interior starts from the night sky under a whisper of mint, so the rims and a drifting diagonal sheen band carry the identity. Fresh panes flash warm as they vitrify. Condensation is a thin haze of beads streaked by clear vertical runs, which read darker than the fog because a drop has wiped the pane. `glassColor`. Why: [0001](decisions/0001-glass.md).
+
+### Pollen, stem and flower
+
+Pollen bobs in the colour of its own flower's pollen. A stalk is a cooler, bluer green than its leaves, woody olive at its foot and darkening into a collar under the head; a leaf is told by age, fresh near the head and deeper low on the plant, lit on the side facing the light. A bloom is a cluster of Flower cells whose roles are read off state the sim already keeps: a dry seed head (the sim's own spent test), an unopened bud, the disc, or a petal drawn by where it sits in its head. An open head is sculpted as a lit dome in four tones of its own colour (`HEAD_RAMPS`) on its `HEAD_ART` grid and outlined on open air in a deep shade of its own colour (`headRing`). Weather is drawn as what it is: dew beads, frost in from the rims, char with an ember line, moonlight silvering the plant's own colours. Seed heads are dry and speciesless except the poppy's capsule and the sunflower's disc. A shed petal is drawn as its flower's petal, tumbling, then browning. `pollenColor`, `stemColor`, `flowerColor`, `headColour`, `seedHeadColour`, `shedPetalColor`. `renderer:probe` gates 3, 4, 6, 6b and 13, leaves, and sculpted heads, seeds and pollen. Why: [0011](decisions/0011-flowers.md), [0016](decisions/0016-head-outline.md), [0021](decisions/0021-fallen-petals.md), [0024](decisions/0024-big-heads.md), [0025](decisions/0025-garden-pacing.md), [0031](decisions/0031-sculpted-heads-seeds-pollen.md).
+
+### Rocket
+
+Crimson grains with paper flecks when inert, a bright white-gold firework head when lit. `rocketColor`.
+
+### Spark
+
+White-hot birth, a firework hue that reads apart from cool stardust, glitter blinks, and an ember-red fade. The hue rides on `variant`, the spark's birth direction, so a spark keeps its colour as it flies and opposite arms of a shell match: four hues (gold, rose, mint, sky) make a four-fold starburst. A star shell (a rocket a meteor lit, its sparks carrying the cosmic flag) is violet starlight in `STAR_HUES`, fading toward stardust's violet. `sparkColor`, `starSparkColor`. `renderer:probe` gate 11. Why: [0004](decisions/0004-spark-hues.md).
+
+### Wellspring
+
+A dark basalt, rune-carved block with a chiselled rim whose lit and shadowed faces are exclusive on a thin section, so even a small stamp reads as a bright ring with a dark eye. Its states are told by brightness, not hue, because attunement borrows every material's colour: dormant shimmers pewter, attuned runes glow with the remembered material lifted toward light, listening (held under ice) goes dark under frost pips, and learned is lit with what it learned under a light rime. Each state also washes the block's body weakly, so it survives a large brush; chill is drawn only on the cells the sim stills. Attunement is per cell, so a large block is an attuned shell round a dormant heart, and that look stays. `wellspringColor`. `renderer:probe` gate 5, swept over brush radius. Why: [0003](decisions/0003-wellspring-states.md).
+
+### Nearby light
+
+Hot and cosmic materials (including flying sparks) can tint adjacent cells without changing simulation state.
+
+### Interaction cues
+
+Water near heat brightens toward steam, ordinary water picks up earth/plant/oil contact, oil warms at hot edges, lava near cool liquids darkens into crust, moonwater near life or hard surfaces becomes pearly blue-violet, and newly cooled stone picks up a faint wet edge.
 
 Rules can inspect neighboring cells through `cells.ts`, but they should not modify simulation state. Shared edge/contact helpers such as `edgeInfo` and `contactInfo` belong in `cells.ts`; material-specific palette choices stay in `shapeLanguage.ts`.
 

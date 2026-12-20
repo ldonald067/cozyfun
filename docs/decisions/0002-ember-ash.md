@@ -1,0 +1,13 @@
+# 0002. A burnt-out bed wears ash
+
+- **Date:** 2026-08-21
+- **Decided by:** measurement and review
+- **Status:** accepted
+
+## Decision
+
+Char that has gone out wears pale, matte, glowless ash where it meets air, full by the time the sim calls the ember out, and none when soaked.
+
+## Context, measurements and what was dropped
+
+Ember: pulsing heat cores that dim into cold char, with spark flecks above hot beds. **A bed that goes out wears ash.** Cold char measured **52 redmean from the EMPTY TRAY** — under the 45 palette floor's neighbourhood, while every other element in the roster sits 185-578 from the night — so a burnt-out hearth read as erased rather than as spent, and `ember.cools` promised relightable fuel a player could not find. Ash builds continuously as the bed cools, reaching full at the sim's own `COLD_CHAR_ENERGY`, and forms only where the bed meets air, so a deep pile keeps a dark mass under a powdered crust instead of turning into a grey slab. Measured through the renderer itself on the one-cell-deep bed a burnt log leaves, worst case over the whole cooling range and a full time sweep, char went from **52 to 213** from the night, and wet char from **30 to 127** from dry char. Ash is suppressed entirely on a soaked bed — wet ash is a slurry, not a powder — which is what keeps `ember.quenched` visible; laying the ash under the wet wash instead pulled the pair to 23, under the interaction audit's own 24 floor. The trade is deliberate and shows in the gate: `ember.cools` drops from 183 to 132 contrast, because ash is a smaller step down from a hot ember than black was. Being findable in the scene is worth more than being maximally different from the state before it. **Two earlier numbers here were wrong and are worth knowing why**: a capture-based measurement reported 54 → 150 and 6 → 30, because the showcase's wet-char row is not reliably wet by the time the shutter opens. `npm run renderer:probe` asks the renderer instead of a photograph. Ash is matte and lands on the base layer only — an ember at zero energy still emits no glow, so a dead hearth never reads as lit. **The first ash colour fixed one pair and broke another, and only a re-review caught it**: a mid warm grey put a spent bed 213 from the night and **29 from STONE**, under the palette floor — and a hearth is char against a stone firebox, which is the commoner adjacency of the two. Nobody burns a log in mid-air. Pale grey ash, which is what wood ash actually is, clears the whole neighbourhood: night 296, stone 93, wall 231, wood 71, soil 159, sand 225, smoke 166, steam 70, ice 185, wet char 204. `renderer:probe` now gates char against its hearth surround as well as against the tray, because nothing checked the pair that broke.

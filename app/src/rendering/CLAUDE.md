@@ -43,3 +43,5 @@ the sim keeps running on it. Three consequences, each learned from a ruined capt
 Deeper detail — layers, shape language per material, the glow contract: `docs/VISUAL_PIPELINE.md`.
 It is large, so `grep -n` for the section you need and read only that range. A plain path on
 purpose: an `@` link here loaded the whole file into every chat that opened a renderer file.
+
+Why each look is what it is, and what was tried and dropped: the records in `docs/decisions/`.

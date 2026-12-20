@@ -2185,7 +2185,7 @@ impl Universe {
     /// to leave every source one cell at a time and rise at once, so a kettle, a hot pond or a
     /// doused fire drew a dotted thread: 82% of a held kettle's steam had no steam beside it.
     /// The renderer already draws a body of steam as a soft cloud, and no shading can make
-    /// one out of cells that are not there (`VISUAL_PIPELINE.md`, Smoke/Steam).
+    /// one out of cells that are not there (`docs/decisions/0017-steam-billows.md`).
     ///
     /// It is a wisp's FIRST open air, not its first tick, because quench steam is born inside
     /// the water it boiled and reaches the air only after bubbling up. Mist never billows, and

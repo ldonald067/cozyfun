@@ -186,7 +186,7 @@ through them, taking up only a fresh lesson so the latch still clears once the i
 DIFFERENT materials offered at opposite ends at the same moment split the spring between them,
 and that is left as it is: the offering was ambiguous, and nothing in play has shown it.
 While the ice is still there, the spring shows what it learned: the learned
-look is a fourth rune state (see docs/VISUAL_PIPELINE.md). That matters because a water spring's
+look is a fourth rune state (see docs/decisions/0003-wellspring-states.md). That matters because a water spring's
 pool usually freezes solid around it, so it stays chilled until the player clears or melts it.
 
 So the problem was never that the interaction is fiddly. It is that nothing in play suggests
@@ -239,7 +239,7 @@ The wellspring is the only element whose value MULTIPLIES with the rest of the r
 attunable sources, so eleven machines from one block. Nobody had ever checked whether all
 eleven are worth building. Measured at the default brush on an open board, 4,000 ticks, with
 the source verified as drunk (`shell 27/48` in every case, which is the per-cell attunement
-recorded in `docs/VISUAL_PIPELINE.md`):
+recorded in `docs/decisions/0003-wellspring-states.md`):
 
 | attunement | its own material | what else it puts in the world |
 | --- | --- | --- |

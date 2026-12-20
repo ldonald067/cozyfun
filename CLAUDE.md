@@ -107,6 +107,7 @@ pulled in when you read a file there. Read these when the task touches them, not
 - Architecture and module boundaries: `docs/ARCHITECTURE.md`
 - Review bar: `docs/CODE_REVIEW.md`
 - Renderer layers and shape language: `docs/VISUAL_PIPELINE.md`
+- Settled decisions, and what was tried and dropped: `docs/decisions/` (index in its `README.md`)
 - Audio design and constraints: `docs/AUDIO.md`
 - The gates and what each proves: `docs/HARNESS.md`
 - Material roster and interaction matrix: `docs/MATERIAL_AUDIT.md`
