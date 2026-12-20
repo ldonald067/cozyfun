@@ -65,8 +65,8 @@ const HEAD_RING_SHADE: Rgb = [44, 12, 64];
 // A ring lets 0.3 of the night behind it through.
 const HEAD_RING_OPACITY = 0.7;
 const RING_ALPHA = Math.round(HEAD_RING_OPACITY * 255) / 255;
-// How far (redmean) a ring stays from the sky it is drawn on: the worst any ring reached on the
-// old flat night, measured by renderer:probe before the wash.
+// How far (redmean) a ring must stay from the sky it is drawn on: the worst any ring reached on
+// the flat night the wash replaced.
 const RING_FROM_SKY = 120;
 
 // Mirrored from `sim/src/lib.rs` (and `app/src/engine.ts`), where they decide when a crown
@@ -89,19 +89,10 @@ export const SPECIES: readonly Species[] = [
   { light: [96, 108, 214], dark: [52, 60, 156], eye: null },              // 6 bluebell, deep
   { light: [222, 86, 152], dark: [172, 44, 110], eye: [255, 216, 104] }   // 7 cosmos
 ];
-// Slots 0, 6 and 7 used to be three shades of blue. Measured on the rendered showcase
-// rather than on these triples — the contrast gate sees one "Flower" material and cannot
-// look inside it — the heads sat 77, 107 and 126 apart while every other pairing in the
-// row was 168 or more. A third of the garden's variety went to one hue family, and a
-// player who grows three plants could easily get three blues and conclude the species
-// system was not there.
-//
-// Two edits rather than one, because re-hueing a single slot cannot fix a trio. The
-// bluebell went deep — botanically truer anyway — which lifts the worst pair off 77, and
-// the forget-me-not became a COSMOS, the only change here that renames a species. Pale
-// blue had nowhere to go: lighten it and it collides with the daisy at 79, leave it and it
-// stays in the cluster. Orange was tried first and lands 81 from the poppy; magenta is the
-// one direction with real room.
+// The eight species must read apart at a glance, and `material:contrast` cannot check it: it sees
+// one "Flower" material. So no two share a hue family: blue is the bluebell's alone, and deep. A
+// pale blue lands on the daisy and an orange on the poppy, which is why slot 7 is a magenta
+// cosmos. Judge a palette change on the rendered showcase, not on these triples.
 
 // Open air is the night wash behind the board (nightWash.ts), so air draws nothing of its own
 // unless something lights it or edges it: then it is a colour laid OVER the wash at an opacity,
@@ -167,24 +158,20 @@ function redmean([r1, g1, b1]: Rgb, [r2, g2, b2]: Rgb) {
   return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
 }
 
-// A head's outline (the owner's pick from the design canvas, 2026-10-22): open air touching a
-// petal is drawn in a deep shade of the plant's own colour, so a head reads as a drawn shape
-// with an edge, the way the reference sheets outline theirs. Big heads (2026-10-29) carry a
-// dark rim of their own inside the head (HEAD_ART's O cells); the ring sits outside it.
-// Only petals are ringed, never a rooted crown, so a bud and a seed head stay single cells on
-// a stalk. The ring follows the weather on the petal it touches: frosted, silvered under
-// moonlight, and gone into the night when charred, since a burnt head has no lit edge. The
-// states stack in `flowerColor`'s order, so frost on a charred petal frosts its ring too
-// (review: the ring stayed black, 20 from the night, round a petal drawn as pale frost).
+// A head's outline: open air touching a petal is drawn in a deep shade of the plant's own colour,
+// so a head reads as a drawn shape with an edge. Big heads carry a dark rim of their own inside
+// the head (HEAD_ART's O cells); the ring sits outside it. Only petals are ringed, never a rooted
+// crown, so a bud and a seed head stay single cells on a stalk. The ring follows the weather on
+// the petal it touches, in `flowerColor`'s order: frosted, silvered under moonlight, and gone
+// into the night when charred, since a burnt head has no lit edge. Frost on a charred petal
+// frosts its ring too.
 //
-// The shade's violet push is the outline's depth on a dark night and its undoing on a bright
-// one: where the wash lays indigo or violet behind a blue, red or magenta head, a ring pushed
-// toward violet sinks into the sky (the bluebell's measured 75 from the violet wash, against 128
-// from the old night). So a ring gives back just as much of the push as keeps it RING_FROM_SKY
-// from the sky behind it, and no more. Distance is not linear in the mix (interpolating left a
-// bluebell ring at 117.9, review), so the give-back is searched for on the colour as composited. On the deep night, where the old flat night was, every
-// ring is the one the owner picked; a pale or golden head never needs to give any back, and
-// keeps the push that holds its ring darker than its petals.
+// The shade's violet push gives the outline depth on a dark night and sinks it into a bright one:
+// where the wash lays indigo or violet behind a blue, red or magenta head, a violet ring vanishes
+// into the sky. So a ring gives back just as much of the push as keeps it RING_FROM_SKY from the
+// sky behind it, and no more. Distance is not linear in the mix, so the give-back is searched for
+// on the colour as composited. A pale or golden head never needs to give any back, and keeps the
+// push that holds its ring darker than its petals.
 function headRing(variant: number, flags: number, behind: Rgb): Rgb {
   const own = SPECIES[variant & 7].dark;
   const pushed = mixRgb(own, HEAD_RING_SHADE, 0.42);
@@ -302,12 +289,11 @@ function wallColor({ variant, age, energy, flags, cells, width, height, x, y }: 
     if ((brickX === 1 || brickY === 3) && hash % 4 === 0) out = mixRgb(out, [154, 184, 188], 0.18);
   }
   if (flags & CELL_FLAG.Wet) {
-    // Condensation proper — the Wet flag steam leaves — reads as beads, not just a tint.
-    // The flag branch used to share the mild damp wash above, and the whole interaction
-    // measured a colour delta of 37: it fired constantly and showed almost nothing. Beads
-    // echo the glass-dew language so "condensed" looks like the same physics everywhere.
-    // Water runs down a face and gathers at its lower edge, so the dark drips sit along the
-    // bottom of each block: scattered over the face they read as broken joints.
+    // Condensation proper — the Wet flag steam leaves — reads as beads, not just a tint: the mild
+    // damp wash alone fires constantly and shows almost nothing. Beads echo the glass-dew
+    // language so "condensed" looks like the same physics everywhere. Water runs down a face and
+    // gathers at its lower edge, so the dark drips sit along the bottom of each block: scattered
+    // over the face they read as broken joints.
     out = mixRgb(out, [66, 88, 99], 0.3);
     if (hash % 5 === 0) out = mixRgb(out, [196, 226, 234], 0.5);
     else if (brickY === 3 && (hash + x) % 3 === 0) out = mixRgb(out, [44, 58, 68], 0.34);
@@ -423,40 +409,20 @@ function sandColor({ color, variant, energy, flags, time, cells, width, height, 
   return out;
 }
 
-// Soil is SEDIMENT, and sediment lies in BEDS. It used to lie on the DIAGONAL, which was
-// nobody's design decision — it is an artefact of how the simulation picks a variant.
+// Soil lies in horizontal beds instead of keying its colour on `variant`.
 //
-// `variant_for` is `(x*73856093 + y*19349663 + kind*83492791 + rng) % 8`, which reads like a
-// hash and is a LINEAR FORM. Taken mod 8 a linear form is constant along a diagonal, and
-// `materialColor` picks the palette entry with `palette[variant % length]` — so every
-// material with a multi-entry palette gets diagonal stripes for free, whether or not anyone
-// wanted them. Measured through the renderer, the step across soil's stripes was 98 redmean
-// and the step along them 32: a 3.06x anisotropy, stronger structure than Wall's actual
-// brickwork at 1.63x. Proved by substituting the variant source — with a genuinely random
-// variant the same field measures 1.03, i.e. flat.
+// The sim's `variant_for` is `(x*73856093 + y*19349663 + kind*83492791 + rng) % 8`: it reads like
+// a hash but is a linear form, and mod 8 a linear form is constant along diagonals. So any
+// material coloured by `palette[variant % n]` gets diagonal stripes. Soil and wood had them on
+// the same axis, in overlapping browns, and they are the pair the game puts together most, so a
+// wooden trough of soil read as one brown mass. Making `variant_for` a real hash is not the fix:
+// it is a sim change parity must carry, it changes every material at once, and it leaves soil and
+// wood as the same flat noise. Wood got upright grain instead (`solidFields.ts`), and soil beds.
+// Keep the two on different axes; renderer-probe gate 9 enforces it.
 //
-// That is a problem because WOOD gets the identical treatment (2.69x, same axis) out of a
-// palette of four browns that overlaps soil's four browns. The two softest substrates were
-// the same fabric in two shades, and they are the pair the game puts together most often: a
-// wooden trough holding a soil bed reads as one brown mass at play zoom, with the bottom
-// rail invisible against the bed. They are also the closest pair in the group by colour
-// (p10 29 redmean, under the 45 floor), so nothing was separating them at all.
-//
-// The fix is deliberately NOT to make `variant_for` a real hash. That is a simulation change
-// the parity harness would have to carry, it would change every material at once, and it
-// would leave soil and wood BOTH as flat per-cell noise — separating them by removing the
-// only texture either one has. Instead soil stops keying its body colour on the variant and
-// beds horizontally, which is what soil actually does. Wood kept that diagonal until the solids
-// batch gave it upright grain (`solidFields.ts`), and it still may not lie along soil's axis.
-//
-// The bed index is jittered by one bit of the cell hash so the seams wander a little rather
-// than ruling perfect lines across the tray.
-//
-// DERIVED from the material's own palette, never copied. These four browns were hand-copied
-// here once, which quietly made soil two sources of truth: `soilColor` no longer reads the
-// variant-picked `color` at all, so editing `materials.ts` would have moved what
-// `material:contrast` measures without moving a single pixel on screen. Reading the palette
-// keeps the contrast gate honest about the thing that is actually drawn.
+// The bed index is jittered by one bit of the cell hash so the seams wander. The bed colours are
+// read from soil's palette in `materials.ts`, never copied here, so `material:contrast` measures
+// what is drawn.
 const SOIL_BEDS: Rgb[] = (() => {
   const palette = MATERIAL_BY_ID.get(MATERIAL.Soil as MaterialId)?.palette;
   if (!palette?.length) throw new Error("materials.ts has no palette for Soil");
@@ -492,10 +458,9 @@ function soilColor({ variant, energy, flags, cells, width, height, x, y }: Shape
     if (surface || waterContact.top) out = mixRgb(out, [73, 87, 74], 0.22);
   }
   if (flags & CELL_FLAG.Wet) {
-    // Soaked earth goes properly dark, the way real soil does, with a glisten on the
-    // surface row. The shared wet tint above also fires on mere water adjacency, so the
-    // flag alone measured a delta of 81 — hydration is the root of the whole garden loop
-    // and deserves to be seen landing.
+    // Soaked earth goes properly dark, the way real soil does, with a glisten on the surface row.
+    // The shared wet tint above also fires on mere water adjacency, so the flag needs a cue of
+    // its own: hydration is the root of the whole garden loop and deserves to be seen landing.
     out = mixRgb(out, [30, 25, 22], 0.34);
     if (surface) out = mixRgb(out, [104, 122, 108], 0.3);
     else if (hash % 7 === 0) out = mixRgb(out, [118, 136, 124], 0.26);
@@ -520,9 +485,9 @@ function soilColor({ variant, energy, flags, cells, width, height, x, y }: Shape
 }
 
 // A petal a flower shed is a pollen cell the sim marks POLLEN_PETAL, with the species in its
-// variant. It used to be drawn as pollen, so a wilting garden dusted the ground gold. It is
-// drawn as its flower's petal, as dulled as it was on the head when it let go, browning as it
-// lies until it ages out. Falling, it tumbles, showing its pale face and its dark one by turns.
+// variant. It is drawn as its flower's petal, not as pollen (or a wilting garden dusts the ground
+// gold), as dulled as it was on the head when it let go, browning as it lies until it ages out.
+// Falling, it tumbles, showing its pale face and its dark one by turns.
 function shedPetalColor({ variant, age, time, cells, width, height, x, y }: ShapeContext) {
   const species = SPECIES[variant & 7];
   const hash = hashCell(x, y, variant);
@@ -549,9 +514,9 @@ function pollenColor(context: ShapeContext) {
   const { variant, age, flags, time, x, y } = context;
   const hash = hashCell(x, y, variant);
   const bob = (Math.sin(time * 0.01 + hash * 1.3 + x) + 1) * 0.5;
-  // Pollen is the colour of its own flower's (realism pass, 2026-12-17): the sim gives a puff
-  // its flower's variant, so a poppy's drifts lilac and a sunflower's orange. Now and then a
-  // grain catches the light as it turns.
+  // Pollen is the colour of its own flower's: the sim gives a puff its flower's variant, so a
+  // poppy's drifts lilac and a sunflower's orange. Now and then a grain catches the light as it
+  // turns.
   let out = mixRgb(POLLEN_TINTS[variant & 7], [255, 250, 230], 0.08 + bob * 0.18);
   const glint = Math.sin(time * 0.02 + hash * 2.3);
   if (glint > 0.9) out = mixRgb(out, WHITE, (glint - 0.9) * 6);
@@ -627,31 +592,19 @@ function lavaColor({ energy, time, cells, width, height, x, y }: ShapeContext) {
   return out;
 }
 
-// The cosmic core of a meteor in flight. A meteor is a COSMIC body that happens to be
-// hot, and it used to render as neither: a cream-gold cell that measured 53 redmean from
-// FIRE at the median and never rose above 61 across its whole state range, against a
-// floor of 45. That matters more than the number looks, because `meteor.impacts` rings
-// the landing with fire and the fall sheds sparks — so the one event that puts a meteor
-// on screen also puts the two things it looks like right beside it.
+// The cosmic core of a meteor in flight. A meteor lands among fire (`meteor.impacts` rings the
+// landing with it) and sheds sparks as it falls, so the one event that puts a meteor on screen
+// also puts the two things it could be mistaken for right beside it.
 //
-// The heat stays in the GLOW layer (`#ff7a30`, untouched) rather than being painted into
-// the rock, which makes the pair cool-body/hot-light — a combination nothing else in the
-// roster has. Fire is a warm body under a warm glow; Stardust is a violet body under a
-// violet one.
+// The heat stays in the GLOW layer (`#ff7a30`) rather than being painted into the rock, which
+// makes the pair cool-body/hot-light, a combination nothing else in the roster has. Fire is a
+// warm body under a warm glow; stardust a violet body under a violet one.
 //
-// **DARK cold blue, and that is the whole trick.** Two brighter cores were tried first and
-// both failed by walking into a different neighbour: a violet-white landed the rock at
-// `#debfdd` and **41 redmean from STARDUST**, and an ice-white landed it **22 from SPARK**,
-// which is worse than the fire collision it was fixing — a spark is white-hot at birth, so
-// anything pale collides with one. Fixing a pair by breaking its neighbour is not a fix.
-//
-// Sweeping candidate cores through this renderer against the whole neighbourhood found the
-// free space, and it is not a hue — it is a LUMINANCE. Every other hot or cosmic material
-// here is a light SOURCE and therefore bright; nothing in the roster is dark and cold. A
-// meteor is a rock, and the heat belongs to the air around it, so dark is also the honest
-// reading. `#3c4377` sits 404 from fire, 184 from stardust, 160 from spark and 196 from the
-// night sky, worst pair 98 against stone — more than double the floor, where the warm rock
-// cleared it by 8.
+// The core is DARK cold blue because the free space is a luminance, not a hue. Every other hot or
+// cosmic material is a light source and so bright: a pale core lands on spark (white-hot at
+// birth) or on stardust, a warm one on fire. A meteor is a rock and the heat belongs to the air
+// round it, so dark is also the honest reading. Its worst pair is against stone, about double the
+// 45 floor.
 const METEOR_CORE: Rgb = [48, 68, 124];
 
 function meteorColor({ color, variant, time, cells, width, height, x, y }: ShapeContext) {
@@ -670,13 +623,9 @@ function meteorColor({ color, variant, time, cells, width, height, x, y }: Shape
     || below === MATERIAL.Steam || below === MATERIAL.Meteor;
   let out = airborne ? color : mixRgb(color, [255, 214, 120], 0.35);
   if (airborne) {
-    // No hot nose. One was tried — a 50% orange mix on any cell with meteor above it, as a
-    // leading-face burn — and it REGRESSED the pair this whole treatment exists to protect.
-    // Measured by driving the real engine (220x140, seed 1107, paint(110,10,4,Meteor,55),
-    // four ticks), the worst meteor/spark pair in an ordinary painted shower went from 79
-    // redmean BEFORE the cold core to 29 WITH the nose, under the 45 floor: the warm brown
-    // it produced landed on the meteor's own decayed trail sparks. The rock is uniformly
-    // cold now and the heat is the glow layer's job, which is the design anyway.
+    // No hot nose. A warm leading face (orange mixed into any cell with meteor above it) browns
+    // the rock onto the meteor's own decayed trail sparks and drops the meteor/spark pair under
+    // the 45 floor. The rock is uniformly cold, and the heat is the glow layer's job.
     out = mixRgb(out, METEOR_CORE, 0.94);
   } else {
     if (edge.bottom || edge.right || hash % 7 === 0) out = mixRgb(out, [45, 38, 43], 0.58);
@@ -720,54 +669,38 @@ export const WELLSPRING_TINTS: Record<number, Rgb> = {
 function wellspringColor({ color, variant, energy, flags, time, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Wellspring);
-  // Dark basalt, lifted just enough to silhouette against the night (a flat #091018 then). It used to
-  // be slate-BLUE, which was the whole problem: the block's own colour sat in the same
-  // hue family as the water it pours, so an attuned spring measured 77 redmean from its
-  // own fountain and disappeared into it. A near-neutral dark body means the remembered
-  // tint always reads as an inlay of light on stone, whichever material it remembers.
+  // Dark basalt, lifted just enough to silhouette against the night. A blue body would sit in the
+  // hue family of the water it pours and vanish into its own fountain; a near-neutral dark body
+  // makes the remembered tint read as an inlay of light on stone, whatever it remembers.
   let out = mixRgb(color, [112, 106, 126], 0.3 - (hash & 3) * 0.05);
-  // Chiselled rim: bright top/left, deep shadow bottom/right — a carved block reads
-  // from its edges even at a two-cell placement.
+  // Chiselled rim: bright top/left, deep shadow bottom/right — a carved block reads from its
+  // edges even at a two-cell placement.
   //
-  // A cell exposed on OPPOSITE faces of an axis is a thin section, not a corner. It used to
-  // take the highlight and the shadow both and they averaged back to a flat mid grey:
-  // measured, all four arms of a five-cell stamp (the brush at its smallest radius) came
-  // out at 124-125,
-  // identical, with the rune lattice erased. Stone's own mottle spans luminance 45 to 136,
-  // so a dormant spring set into a stone wall had no cell anywhere outside the band stone
-  // already occupies, and a player could not find the block they had just painted.
-  //
-  // The test is OPPOSITE faces, not "exposed on both a lit and a shadowed side" — those are
-  // different cells and conflating them was the first fix's mistake. A bank's bottom-left
-  // corner is exposed left and bottom, which are ADJACENT faces: it is a real corner and
-  // still takes its highlight and its shadow exactly as it always did. Suppressing the
-  // shadow there silently re-lit every such corner while the commit message claimed a large
-  // bank was untouched.
+  // A cell exposed on OPPOSITE faces of an axis is a thin section, not a corner. Given the
+  // highlight and the shadow both, it averages back to a flat mid grey inside the band stone's
+  // own mottle occupies, and a dormant spring set into a stone wall disappears. A cell exposed on
+  // ADJACENT faces, like a bank's bottom-left corner, is a real corner and keeps its highlight
+  // and its shadow.
   const thinSection = (edge.top && edge.bottom) || (edge.left && edge.right);
   if (edge.top || edge.left) out = mixRgb(out, [168, 186, 218], 0.42);
   if ((edge.bottom || edge.right) && !thinSection) out = mixRgb(out, [8, 12, 22], 0.44);
   const chilled = hasNearbyKind(cells, width, height, x, y, ICE_KINDS);
   const tint = WELLSPRING_TINTS[energy & 255];
-  // The state has to live in the BODY, not only in the rune marks, or it does not survive
-  // the brush. Runes are ~19% of a block's cells once it is bigger than a couple of stamps
-  // (the two lattices below, plus every cell of a small placement via `edge.count`), so a
-  // treatment applied only to rune cells is a treatment applied to one cell in five. Measured
-  // whole-block, dormant against attuned fell from 75 at radius 1 to 25 at the default brush
-  // and stayed there: every cell of the block knows it is attuned -- `energy` is the same on
-  // all of them -- and the block barely changed colour.
+  // The state has to live in the BODY, not only in the rune marks, or it does not survive the
+  // brush. Runes are ~19% of a block's cells once it is bigger than a couple of stamps, so a
+  // treatment applied only to rune cells reaches one cell in five, and a whole block barely
+  // changes colour when it is attuned, though every cell of it is (`energy` is the same on all of
+  // them).
   //
   // So the body takes a WEAK wash of the same lifted tint the runes glow with. Weak is
-  // load-bearing in both directions. Too strong and the block becomes the material it pours,
-  // which is the mistake recorded below: an attuned water spring measured 25-77 redmean from
-  // its own fountain and vanished into it. Too weak and it does not survive being averaged
-  // over 197 cells. The runes stay the bright, characterful marks on top.
+  // load-bearing both ways: too strong and the block becomes the material it pours and vanishes
+  // into its own fountain; too weak and it does not survive being averaged over a large block.
+  // The runes stay the bright marks on top.
   //
-  // Chill gets the same treatment for the same reason, on the cells the sim actually stills.
-  // `chilled` is a per-cell ice-neighbour test in both the sim and here, so only the rim of a
-  // large block is listening and only the rim may be drawn that way -- but within that rim it
-  // has to reach every cell, not just the lattice ones. Measured on rim cells alone, dormant
-  // against chilled was 140 at radius 1 and 19-32 above it, because the frost was landing on
-  // one rim cell in five.
+  // Chill gets the same treatment, on the cells the sim actually stills. `chilled` is a per-cell
+  // ice-neighbour test in both the sim and here, so only the rim of a large block is listening
+  // and only the rim may be drawn that way, but within that rim it has to reach every cell, not
+  // just the lattice ones.
   const BODY_WASH = 0.3;
   const CHILL_WASH = 0.6;
   // A chilled spring that has LEARNED something is drawn lit with it, under a light rime. The
@@ -798,13 +731,11 @@ function wellspringColor({ color, variant, energy, flags, time, cells, width, he
   //
   // Presentation only. Reading neighbours is allowed; the stilling itself is the sim's.
   if (chilled && !learned) {
-    // Frosted DARK with bright pips, not lit. A pale blue glow was the obvious first choice
-    // and it measured 22 from a water-attuned spring — under every contrast floor in the
-    // repo, so a chilled dormant block read as "attuned to water". Hue cannot solve this:
-    // attunement borrows the remembered material's colour, so every hue is already spoken
-    // for. Lightness is free. Attuned is lit, dormant is plain pewter, listening is a cold
-    // block gone dark under a rime of frost pips — three states no two of which are the
-    // same brightness.
+    // Frosted DARK with bright pips, not lit: a pale blue glow reads as "attuned to water". Hue
+    // cannot separate the states, since attunement borrows the remembered material's colour and
+    // so every hue is spoken for; lightness is free. Attuned is lit, dormant is plain pewter,
+    // listening is a cold block gone dark under a rime of frost pips — no two at the same
+    // brightness.
     const listen = (Math.sin(time * 0.0022 + hash * 0.6) + 1) * 0.5;
     out = mixRgb(out, [40, 56, 74], 0.52);
     if (hash % 3 === 0) out = mixRgb(out, [214, 238, 250], 0.34 + listen * 0.22);
@@ -812,19 +743,15 @@ function wellspringColor({ color, variant, energy, flags, time, cells, width, he
   }
   if (tint) {
     const pulse = (Math.sin(time * 0.006 + hash * 0.9) + 1) * 0.5;
-    // The tint is an INLAY in carved stone, not a coat of paint. At 0.55-0.85 an
-    // attuned block took on the full colour of the material it pours: a water spring
-    // measured only 77 redmean from its own fountain — a lighter blue standing in a
-    // blue stream — so the source of the water was invisible in the water. Capped
-    // here, the stone body still reads through and the block stays a carved thing
-    // that happens to be lit, which is what "remembers what it drank" should look
-    // like. Legibility moves to the rune cores below, which are hue-independent.
-    // A rune GLOWS with the memory rather than being painted in it. Mixing the raw
-    // material colour in — at any strength — just makes the block that material: an
-    // attuned water spring measured 25-55 redmean from its own fountain even after the
-    // body went basalt, because a cell tinted water-blue is water-blue. Lifting the
-    // hue toward light first gives a pale, lit version that keeps the material's
-    // identity while reading unmistakably as carved stone lit from within.
+    // The tint is an INLAY in carved stone, not a coat of paint. At full strength an attuned
+    // block takes the colour of the material it pours, so a water spring is invisible in its own
+    // water. Capped here, the stone body reads through and the block stays a carved thing that
+    // happens to be lit. Legibility moves to the rune cores below, which are hue-independent.
+    //
+    // A rune GLOWS with the memory rather than being painted in it: mixing the raw material
+    // colour in, at any strength, just makes the block that material. Lifting the hue toward
+    // light first gives a pale, lit version that keeps the material's identity while reading as
+    // carved stone lit from within.
     const emberGlow = mixRgb(tint, [255, 255, 255], 0.55);
     out = mixRgb(out, emberGlow, 0.46 + pulse * 0.2);
     // Lit rune cores: a few near-white pixels make attunement legible when the
@@ -888,14 +815,13 @@ function sparkColor({ variant, age, energy, flags, time, x, y }: ShapeContext) {
 }
 
 // A star shell's sparks: the shell of a rocket a meteor lit. Violet starlight in four tints,
-// keyed on direction like the firework hues so the shell keeps its four-fold symmetry,
-// twinkling as it flies and fading toward the violet of the stardust each one burns out into
-// instead of to ember red. The owner asked for a colour of their own (2026-10-18): in the
-// firework hues a meteor-lit volley looked like a flame-lit one until it had landed.
+// keyed on direction like the firework hues so the shell keeps its four-fold symmetry, twinkling
+// as it flies and fading toward the violet of the stardust each one burns out into instead of to
+// ember red. In the firework hues a meteor-lit volley would look like a flame-lit one until it
+// landed.
 //
-// Violet because no plain spark ever passes through it. The first try was silver, and it read
-// apart at its best moment (190) but not at its worst: a plain spark blinks toward white, and
-// a silver one came within 17 of it. These hold 81 apart at the worst moment (probe gate 11).
+// Violet because no plain spark ever passes through it: a plain spark blinks toward white, so a
+// silver shell comes too close at its worst moment. renderer:probe gate 11 holds them apart.
 export const STAR_HUES: Rgb[] = [
   [160, 108, 255],
   [190, 132, 255],
@@ -949,15 +875,12 @@ function vaporColor({ kind, variant, age, time, cells, width, height, x, y }: Sh
   return mixRgb(washAt(x, y), out, steam ? 0.58 + fade * 0.38 : 0.5 + fade * 0.42);
 }
 
-// A seed is drawn as the seed of the flower it will grow into (realism pass, 2026-12-17, the
-// owner's pick from `.tmp/heads/seeds-pollen.png`). That reads state, it does not invent it:
-// a painted cell takes its variant at paint time and germinates into a stalk of that variant,
-// so a painted patch is a mix, like a packet of wildflower seed. [body, the lit side of a grain].
-// Measured as rendered mounds painted and settled by the engine: the mix sits 50 redmean from
-// stone by mean, the nearest loose material, with 22% of its cells within 30 of a stone cell; the
-// old green-flecked seed sat 48 from moss, with 53% of its cells within 30 of a moss cell. The
-// palettes were moved apart until a single grain of each species reads from every other at the
-// same cell (renderer:probe, worst 27); the black seeds are lifted off the night they lie on.
+// A seed is drawn as the seed of the flower it will grow into. That reads state, it does not
+// invent it: a painted cell takes its variant at paint time and germinates into a stalk of that
+// variant, so a painted patch is a mix, like a packet of wildflower seed. [body, the lit side of
+// a grain]. The palettes keep a single grain of each species apart from every other
+// (renderer:probe), keep the mix off stone, the nearest loose material, and lift the black seeds
+// off the night they lie on.
 const SEED_LOOKS: readonly (readonly [Rgb, Rgb])[] = [
   [[140, 146, 152], [208, 214, 220]], // 0 cornflower: blue-grey silver, a pale tuft
   [[92, 104, 144], [140, 152, 196]],  // 1 poppy: tiny slate-blue
@@ -982,15 +905,15 @@ function seedColor({ variant, age, energy, flags, cells, width, height, x, y }: 
   const wet = energy > 70 || Boolean(flags & CELL_FLAG.Wet);
   const cosmic = Boolean(flags & CELL_FLAG.Cosmic) || moonContact.count > 0;
   // A seed on soil reads as rooted once it is wet, as the sim roots it; before that it is a dry
-  // seed lying on the ground and keeps its own colour (review: touching soil alone used to turn
-  // a dry seed green, the commonest case in play, since seeds are sown onto beds).
+  // seed lying on the ground and keeps its own colour. Touching soil alone must not turn it
+  // green: seeds are sown onto beds, so that is the commonest case in play.
   const rooted = Boolean(flags & CELL_FLAG.Rooted) || ((below === MATERIAL.Soil || soilContact.count > 0) && (wet || cosmic));
   const frozen = Boolean(flags & CELL_FLAG.Frozen);
   const scorched = Boolean(flags & CELL_FLAG.Scorched);
   const fed = wet || rooted || cosmic;
-  // One grain a cell: lit on its top left, and a seam where it sits on another seed. A lone
-  // grain has no seam: shaded like one, every species darkened toward the same brown (review:
-  // a lone poppy and bluebell seed came out 14 apart). A sunflower seed's light is a stripe.
+  // One grain a cell: lit on its top left, and a seam where it sits on another seed. A lone grain
+  // has no seam, and shading it like one darkens every species toward the same brown. A sunflower
+  // seed's light is a stripe.
   const [body, mark] = SEED_LOOKS[variant & 7];
   let out = body;
   if ((variant & 7) === 3) out = localX === 1 || localX === 3 ? mixRgb(body, mark, 0.6) : body;
@@ -1000,8 +923,8 @@ function seedColor({ variant, age, energy, flags, cells, width, height, x, y }: 
   if (edge) out = mixRgb(out, [24, 16, 12], 0.12);
   if ((hash & 7) === 5) out = mixRgb(out, WHITE, 0.12);
   if (wet) out = mixRgb(out, [168, 117, 58], 0.34);
-  // Green only once the seed is fed. A third of dry seeds used to carry a green fleck, which
-  // drew a dry pile as a grassy mound (48 redmean from moss by mean).
+  // Green only once the seed is fed: a green fleck on dry seed draws a dry pile as a grassy
+  // mound.
   if (fed) out = mixRgb(out, [95, 181, 82], rooted ? 0.82 : 0.56);
   if (below === MATERIAL.Soil && localY === 3) out = mixRgb(out, [39, 27, 18], 0.24);
   if (rooted && (localY === 3 || soilContact.bottom)) out = mixRgb(out, [35, 73, 32], 0.46);
@@ -1039,9 +962,8 @@ function stemColor({ color, variant, energy, flags, cells, width, height, x, y }
     (leftStem || rightStem) && !(above === MATERIAL.Stem && below === MATERIAL.Stem);
 
   // A real stalk is a cooler, bluer green than the leaves on it, which are thin and catch the
-  // light (realism pass, 2026-12-16; it used to be the other way round, a lit lime stalk with
-  // flat deeper leaves). It is woody and olive where it leaves the ground and darkens into a
-  // collar under the head.
+  // light. It is woody and olive where it leaves the ground and darkens into a collar under the
+  // head.
   let out = mixRgb(color, [46, 110, 84], 0.7);
   if (isLeaf) {
     // A leaf is told by age, not veining (a cell is too small for veins): how far its stalk
@@ -1060,9 +982,8 @@ function stemColor({ color, variant, energy, flags, cells, width, height, x, y }
     // leaves were a third and five sixths of the way, too close for the light to leave alone.)
     out = mixRgb([172, 224, 98], [58, 122, 46], Math.min(1, Math.max(0, (up - 2) / 4)));
     // Light falls from above and a little to the left: a leaf left of its stalk faces it. It is
-    // the lesser cue on purpose. A short plant's two leaves face opposite ways, the old one
-    // often lit and the young one shaded, and at 0.24 and 0.2 the light cancelled the age
-    // between them: 12 to 25 redmean on seven- and eight-cell plants (review, 2026-12-16).
+    // the lesser cue on purpose. A short plant's two leaves face opposite ways, the old one often
+    // lit and the young one shaded, and a stronger light cue cancels the age between them.
     out = stalkX > x ? mixRgb(out, [214, 240, 150], 0.12) : mixRgb(out, [32, 78, 46], 0.1);
     if (Math.abs(reach) === 2) out = mixRgb(out, [226, 246, 168], 0.3);
     if ((hash & 3) === 0) out = mixRgb(out, [120, 186, 80], 0.12);
@@ -1106,8 +1027,7 @@ function stemColor({ color, variant, energy, flags, cells, width, height, x, y }
 // black blotch round a grey-green capsule, a sunflower's speckled seed disc, a daisy's
 // wide gold eye, a cornflower's violet heart and frilled rim, a tulip's lit streak, a
 // lavender's alternating buds, a bluebell's lit bell mouths, a cosmos's magenta heart.
-// The owner chose these from a design canvas on 2026-10-18. Colour only: every cell drawn
-// here is a cell the sim grew.
+// Colour only: every cell drawn here is a cell the sim grew.
 const DEW: Rgb = [236, 246, 255];
 const FROST: Rgb = [176, 218, 246];
 const CHAR: Rgb = [40, 28, 26];
@@ -1117,13 +1037,12 @@ const POLLEN_GOLD: Rgb = [255, 214, 96];
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 
-// Each species' head drawn as a grid, the owner's pick (2026-10-29) from a close-up against the
-// old heads of 3 to 7 cells, which read as blobs of one colour. X is the crown, on the stalk's
-// tip at the bottom of the head; every other letter is a petal and its tone: O rim, P petal,
-// L light, C centre, D dark centre, G green (scape, sepal or cup), S the poppy's seed capsule.
-// The sim grows exactly these cells (BLOOM_SHAPES in sim/src/lib.rs); renderer:probe holds the
-// two to each other cell for cell. Our own designs of our own species: the stock sheet they were
-// compared against is not shipped.
+// Each species' head drawn as a grid, big because a head of 3 to 7 cells reads as a blob of one
+// colour. X is the crown, on the stalk's tip at the bottom of the head; every other letter is a
+// petal and its tone: O rim, P petal, L light, C centre, D dark centre, G green (scape, sepal or
+// cup), S the poppy's seed capsule. The sim grows exactly these cells (BLOOM_SHAPES in
+// sim/src/lib.rs); renderer:probe holds the two to each other cell for cell. Our own designs of
+// our own species: the stock sheet they were compared against is not shipped.
 export const HEAD_ART: readonly (readonly string[])[] = [
   // 0 cornflower: a ragged ball of florets on a green scaly cup
   [
@@ -1267,8 +1186,7 @@ function headColour(species: Species, tone: HeadTone): Rgb {
     case "L": return mixRgb(species.light, WHITE, 0.22);
     case "C": return eye ?? mixRgb(species.light, WHITE, 0.5);
     // A near-black eye (the poppy's) would match the night sky, so its dark is the petal's own,
-    // deepened: drawn black, 11 of the poppy's cells sat within 34 redmean of the sky
-    // (2026-10-29); this deep red stays clear of it and of the petals round it.
+    // deepened: this deep red stays clear of the sky and of the petals round it.
     case "D":
       if (!eye) return mixRgb(species.dark, BLACK, 0.45);
       return eye[0] + eye[1] + eye[2] > 200 ? mixRgb(eye, BLACK, 0.42) : mixRgb(species.dark, BLACK, 0.56);
@@ -1277,13 +1195,11 @@ function headColour(species: Species, tone: HeadTone): Rgb {
   }
 }
 
-// Sculpted heads (realism pass, 2026-12-17, the owner's pick from `.tmp/heads/heads.png`): a
-// head is lit as a dome from the top left, in four tones of its own colour, and its rim gives
-// way to mid petal on the lit side, the way a pixel artist outlines a lit form. HEAD_ART still
-// says which cells are light petal, petal, heart and rim; this decides only how lit each one
-// is, from where it sits on the head. On a meadow grown to t=3660 at play zoom it moved the
-// changed head cells a median 45 redmean from the flat tones, where light from straight above
-// moved them 28, barely past the 24 this repo counts as visible.
+// Sculpted heads: a head is lit as a dome from the top left, in four tones of its own colour, and
+// its rim gives way to mid petal on the lit side, the way a pixel artist outlines a lit form.
+// HEAD_ART still says which cells are light petal, petal, heart and rim; this decides only how
+// lit each one is, from where it sits on the head. Light from straight above barely moves the
+// tones past the 24 this repo counts as visible; the top-left dome moves them well past it.
 const HEAD_LIGHT: readonly ReadonlyMap<string, number>[] = HEAD_TONES.map((tones, v) => {
   const [minDx, maxDx, minDy, maxDy] = FLOWER_REACH[v];
   const light = new Map<string, number>();
@@ -1319,12 +1235,12 @@ function sculptedHead(species: Species, variant: number, tone: HeadTone, key: st
   }
 }
 
-// The crown a petal belongs to: the nearest rooted Flower cell of the same species that the
-// petal could have grown from, i.e. with the petal on that species' head. Nearest alone was
-// not enough (review): two plants of one species standing at different heights — a cosmic
-// plant grows a cell taller — put a lavender's top petal two cells from its neighbour's crown
-// and five from its own. And with heads 13 across on plants seven apart, an edge petal can
-// be nearer a neighbour's bud waiting its turn, so a crown with no petal beside it is not one.
+// The crown a petal belongs to: the nearest rooted Flower cell of the same species that the petal
+// could have grown from, i.e. with the petal on that species' head. Nearest alone is not enough:
+// two plants of one species at different heights (a cosmic plant grows a cell taller) can put a
+// top petal nearer its neighbour's crown than its own. And with heads 13 across on plants seven
+// apart, an edge petal can be nearer a neighbour's bud waiting its turn, so a crown with no petal
+// beside it is not one.
 type Crown = { dx: number; dy: number; open: number };
 function crownOf(cells: Uint8Array, width: number, height: number, x: number, y: number, variant: number): Crown | null {
   const [minDx, maxDx, minDy, maxDy] = FLOWER_REACH[variant & 7];
@@ -1363,13 +1279,12 @@ function flowerNeighbours(cells: Uint8Array, width: number, height: number, x: n
 const OPENING_PETALS = 2;
 const isOpening = (species: Species, crownPetals: number) => species.eye !== null && crownPetals <= OPENING_PETALS;
 
-// How each species goes to seed. Dry and speciesless by design — a seed head reads as an
-// ending, never as a ninth flower colour, and renderer:probe holds every one 60 or more
-// from its own bloom — but the two whose seed heads everyone knows keep theirs: a poppy's
-// green capsule dries to a pale tan one and a sunflower's olive middle ripens into a dark
-// disc of grey seeds. The rest are husk. The crown is the cell that changes stage, so each
-// living centre has to stay well apart from the seed head it becomes (review: a first
-// pass had the poppy's 25 apart and the sunflower's 12); renderer:probe gates that pair.
+// How each species goes to seed. Dry and speciesless by design — a seed head reads as an ending,
+// never as a ninth flower colour, and renderer:probe holds every one 60 or more from its own
+// bloom — but the two whose seed heads everyone knows keep theirs: a poppy's green capsule dries
+// to a pale tan one and a sunflower's olive middle ripens into a dark disc of grey seeds. The
+// rest are husk. The crown is the cell that changes stage, so each living centre has to stay well
+// apart from the seed head it becomes; renderer:probe gates that pair.
 function seedHeadColour(variant: number, x: number, y: number, hash: number): Rgb {
   const speck = ((x * 5 + y * 3) & 3) === 0;
   if ((variant & 7) === 1) return mixRgb([176, 160, 120], [132, 116, 86], speck ? 0.5 : 0.1);
@@ -1392,9 +1307,8 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   const frozen = Boolean(flags & CELL_FLAG.Frozen);
   const scorched = Boolean(flags & CELL_FLAG.Scorched);
   const bloom = Math.min(1, age / 28);
-  // Moonlight no longer swaps the species out for one shared lilac palette, which drew
-  // every moonlit flower alike. It silvers the plant's own colours below, so a moonlit
-  // poppy is still a poppy.
+  // Moonlight silvers the plant's own colours below rather than swapping in one shared palette,
+  // so a moonlit poppy is still a poppy.
   const species = SPECIES[variant & 7];
   const petalLight = species.light;
   const petalDark = species.dark;
@@ -1405,13 +1319,10 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
 
   const rooted = Boolean(flags & CELL_FLAG.Rooted);
   // Spent is the SIM's own three-term test — rooted, past PETAL_SHED_AGE, budget below
-  // POLLEN_RESERVE — and not "has no petals left". That distinction is the whole point of
-  // this branch. Measured on a real garden, crowns run their budget to zero by ~1200 ticks
-  // but a head almost always keeps one stubborn petal, so a bare-crown test would render
-  // the seed head essentially never; `Universe::slow_step` learned the same thing when its
-  // bare-crown sow rule turned out to be dead on arrival. Reading the same three terms the
-  // sow rule reads means the picture and the rule cannot drift: what looks like a seed head
-  // IS what sows while you are away.
+  // POLLEN_RESERVE — and not "has no petals left". Crowns run their budget to zero, but a head
+  // almost always keeps one stubborn petal, so a bare-crown test would almost never draw a seed
+  // head. Reading the same three terms as the sow rule in `Universe::slow_step` means the picture
+  // and the rule cannot drift: what looks like a seed head IS what sows while you are away.
   const spent = rooted && age > PETAL_SHED_AGE && energy < POLLEN_RESERVE;
   // A bud says wait for it; so does a crown with only its first petal or two out, whose
   // heart is still hidden under them.
@@ -1420,11 +1331,9 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   // How much paler sculpting made a head cell than its flat tone (moonlight, below).
   let sculptLift = 0;
   if (spent) {
-    // A dry seed head. A bud and a spent crown are both a lone Flower cell on a stalk, and
-    // they used to render 5-8 redmean apart — against a floor of 24 for "visible" anywhere
-    // else in this repo — so the two ends of a plant's life were the same picture. That is
-    // the one reading a returning player most needs: a bud says wait for it, a seed head
-    // says this one is already over and will sow.
+    // A dry seed head. A bud and a spent crown are both a lone Flower cell on a stalk, so only
+    // colour tells the two ends of a plant's life apart, and it is the reading a returning player
+    // most needs: a bud says wait for it, a seed head says this one is over and will sow.
     out = seedHeadColour(variant, x, y, hash);
     // Idle life, in the same idiom as the cold-char wink: a head this dry is FULL, and a
     // slow deterministic gleam on a ripe pip is what says so at one cell. One cell per
@@ -1454,10 +1363,9 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
       const flat = headColour(species, tone);
       out = sculptedHead(species, variant, tone, `${crown.dx},${crown.dy}`, x, y);
       sculptLift = (out[0] + out[1] + out[2] - flat[0] - flat[1] - flat[2]) / 765;
-      // Gold dusts a centre cell while that cell is puffing pollen. Every Flower cell puffs
-      // on its own budget — the sim's test is the cell's own energy over POLLEN_RESERVE and
-      // age past 24 — so this reads the petal's state, not the crown's (review: keyed to the
-      // crown, the gold went while petals were still puffing). Never while still opening.
+      // Gold dusts a centre cell while that cell is puffing pollen. Every Flower cell puffs on
+      // its own budget — the sim's test is the cell's own energy over POLLEN_RESERVE and age past
+      // 24 — so this reads the petal's state, not the crown's. Never while still opening.
       if (tone === "C" && species.eye && !isOpening(species, crown.open) && energy > POLLEN_RESERVE && age > 24 && (hash & 7) === 1) {
         out = mixRgb(out, POLLEN_GOLD, 0.7);
       }
@@ -1481,11 +1389,9 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   // is any cell open to the air on a side, which is where weather lands.
   const rimCell = edge.count > 0;
   if (wet) {
-    // Wet petals deepen, and a few rim cells hold a bead of dew: a regular lattice of them
-    // rather than a hash, so every head gets its share wherever it stands (review: a
-    // hashed choice left one placement with almost none). One cell in three along any row:
-    // one in four by (3x + y) missed every rim cell of a big sunflower's spaced rays at one
-    // placement (renderer:probe, 2026-10-29).
+    // Wet petals deepen, and a few rim cells hold a bead of dew: a regular lattice rather than a
+    // hash, so every head gets its share wherever it stands. One cell in three along any row: one
+    // in four misses every rim cell of a big sunflower's spaced rays at some placements.
     out = mixRgb(out, BLACK, 0.16);
     if (rimCell && (x + 2 * y) % 3 === 0) out = mixRgb(out, DEW, 0.85);
   }
@@ -1547,29 +1453,20 @@ function iceColor({ variant, cells, width, height, x, y }: ShapeContext) {
   return out;
 }
 
-// Cold char used to measure 52 redmean from the EMPTY TRAY — against a palette floor of 45
-// for two different materials, and with every other element in the roster sitting 185-578
-// from the night. A body of it read as a hole in the scene, which matters more here than
-// for any other dark material: char is where every fire a player lights ends up, the slow
-// world's headline rule acts on it, and `ember.cools` promises relightable fuel a player
-// could not find. A burnt-out hearth read as ERASED rather than as spent.
+// Char that has gone out wears ASH. Bare, it sits close to the empty tray and a body of it reads
+// as a hole in the scene. Char is where every fire a player lights ends up, the slow world's
+// headline rule acts on it, and `ember.cools` promises relightable fuel a player must be able to
+// find, so a burnt-out hearth must read as spent, not as erased.
 //
-// The fix is a hearth's own physics rather than a brightness dial: char that has gone out
-// wears ASH. The mass stays dark so a cosy scene keeps its dark hearth, and the top surface
-// — the one a cooling bed actually powders over — takes a matte grey skin, the same trick
-// stone uses for its lit exposed edges. Matte is doing real work: ash must read as spent,
-// not as lit, so this deliberately lands on the base layer and touches no glow (an ember at
-// energy 0 emits none, and that stays true).
+// The fix is a hearth's own physics rather than a brightness dial. The mass stays dark, so a cosy
+// scene keeps its dark hearth, and the top surface — the one a cooling bed powders over — takes a
+// matte grey skin, the trick stone uses for its lit edges. Matte is doing real work: ash must
+// read as spent, not as lit, so it lands on the base layer and touches no glow (an ember at
+// energy 0 emits none).
 const CHAR_BODY: Rgb = [46, 36, 30];
-// Pale grey, which is what wood ash actually is — and the mid warm grey this used to be
-// landed on top of Stone. Measured across the whole neighbourhood rather than one pair: at
-// [132,124,118] a spent bed sat **29 redmean from stone**, under the 45 palette floor, and a
-// hearth is precisely char against a stone firebox. The trade had been made blind — the ash
-// treatment fixed char-against-the-NIGHT (52 to 213) while quietly breaking
-// char-against-STONE (152 to 29), which is the commoner adjacency of the two. Every pair now
-// clears 70: night 281, stone 93, wall 231, wood 71, soil 159, sand 225, smoke 166, steam 70,
-// ice 185, wet char 194. Still matte and still glowless, so a dead hearth reads as ash rather
-// than as light.
+// Pale grey, which is what wood ash actually is. A mid warm grey lands on stone, and a hearth is
+// precisely char against a stone firebox: judge a change against the whole neighbourhood, not one
+// pair. Still matte and glowless, so a dead hearth reads as ash rather than as light.
 const CHAR_ASH: Rgb = [186, 180, 172];
 /// Mirrored from `sim/src/lib.rs`: below this an ember has gone out. The ash reaches full
 /// exactly there, so what a player sees going grey is the same line the sim calls dead.
@@ -1580,19 +1477,15 @@ function emberColor({ variant, energy, flags, time, cells, width, height, x, y }
   let out: Rgb = CHAR_BODY;
   if ((x + (hash & 1)) % 3 === 0) out = mixRgb(out, [60, 41, 25], 0.5);
   if ((hash & 15) === 2) out = mixRgb(out, [74, 50, 29], 0.4);
-  // Ash builds as the bed cools rather than switching on at a threshold, so a hearth powders
-  // over while it dies instead of snapping grey in one frame — and it is FULL by the moment
-  // the sim calls the ember out, not on the way to zero afterwards. Ramping to full at
-  // energy 0 instead put only 3% ash on a newly dead ember at energy 29, so the state the
-  // sim already treats as cold char, and that the slow world converts to soil, still read as
-  // the near-black hole this was meant to fix. Ash forms only where the bed meets air, so a
-  // deep pile keeps a dark mass under a powdered crust rather than a uniformly grey slab.
+  // Ash builds as the bed cools rather than switching on at a threshold, so a hearth powders over
+  // while it dies, and it is FULL by the moment the sim calls the ember out, not on the way to
+  // zero: that is the state the slow world turns to soil, and it must not read as a dark hole.
+  // Ash forms only where the bed meets air, so a deep pile keeps a dark mass under a powdered
+  // crust.
   //
-  // A soaked bed grows no ash at all: wet ash is a slurry, not a powder. That is physically
-  // the obvious call and it is also what keeps `ember.quenched` visible — laying the full
-  // ash under the wet wash instead pulled dry char and wet char back to 23 redmean apart,
-  // under the interaction audit's own 24 floor, which is the state this whole treatment was
-  // meant to rescue in the first place.
+  // A soaked bed grows no ash: wet ash is a slurry, not a powder. That also keeps
+  // `ember.quenched` visible, since ash under the wet wash pulls dry and wet char too close
+  // together.
   const ashed =
     flags & CELL_FLAG.Wet
       ? 0
@@ -1623,14 +1516,9 @@ function emberColor({ variant, energy, flags, time, cells, width, height, x, y }
 function glassColor({ color, variant, age, energy, flags, time, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x >> 1, y >> 1, variant);
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Glass);
-  // A pane is mostly the night behind it: start from the sky and lay only a whisper
-  // of mint film over it, so glass reads transparent instead of as solid chalk.
-  //
-  // The film was 0.18, which put the interior 90 redmean units from the night behind
-  // it — twice the distance `material:contrast` demands between two DIFFERENT
-  // materials, so a sealed dome went murky inside and the fill was doing the rim's
-  // job. Measured, not eyeballed: at 0.085 the interior sits ~45 from night while the
-  // rim stays ~590, which is what "the rims carry the identity" was supposed to mean.
+  // A pane is mostly the night behind it: start from the sky and lay only a whisper of mint film
+  // over it, so glass reads transparent instead of as solid chalk. A heavier film makes a sealed
+  // dome murky inside, with the fill doing the rim's job; the rims carry the identity.
   let out = mixRgb([9, 14, 20], color, 0.085);
   // A slow diagonal sheen drifts across the pane — the moving band of caught light
   // that says "glass" even where the interior is nearly see-through.
@@ -1646,13 +1534,11 @@ function glassColor({ color, variant, age, energy, flags, time, cells, width, he
   const misting = hasNearbyKind(cells, width, height, x, y, STEAM_KINDS);
   const dewed = (flags & CELL_FLAG.Wet) !== 0;
   if (misting || dewed) {
-    // Condensation is a field of micro-droplets, not a coat of paint. Two flat
-    // washes used to stack here and turn a steamy dome back into grey chalk, so
-    // instead: keep the dark see-through body under only a breath of haze, scatter
-    // beads that catch the light, and — once there is enough water to move — carve
-    // the vertical tracks where drops have slid down and wiped the pane clear.
-    // Bright speckle over dark glass, streaked by even darker runs, is a texture
-    // nothing else in the roster wears.
+    // Condensation is a field of micro-droplets, not a coat of paint (flat washes turn a steamy
+    // dome grey): keep the dark see-through body under only a breath of haze, scatter beads that
+    // catch the light, and — once there is enough water to move — carve the vertical tracks where
+    // drops have slid down and wiped the pane clear. Bright speckle over dark glass, streaked by
+    // darker runs, is a texture nothing else in the roster wears.
     const dew = dewed ? Math.min(1, energy / 46) : 0;
     const drop = hashCell(x, y, variant + 5);
     // The haze stays deliberately thin — most of the pane must still read through.
@@ -1691,22 +1577,13 @@ function glassColor({ color, variant, age, energy, flags, time, cells, width, he
 // Sandstone: stone that was laid down as sediment rather than cooled from lava, carried by
 // `CELL_FLAG.Bedded`, which the slow world sets when a flooded sand bed compacts.
 //
-// A light warm buff, and the colour was the hard part, because texture could only do half
-// the job. Sandstone is striped — but so are SAND (1.60x), SOIL (1.14x) and WALL (1.63x), all
-// horizontal, so strata separate it only from the igneous stone it is not, which is
-// isotropic (1.08x). Against everything else colour has to carry it alone, and the loose sand
-// floor sits DIRECTLY on this rock. Eleven palettes were swept through this renderer on a
-// 72x40 board, and they split along exactly that line. Every warm brown landed on soil (p10
-// 24-31, under the 45 floor) where no texture could rescue it; the first buff-grey landed on
-// plain stone (36) where texture could. Lifting that grey lighter and warmer cleared both.
-//
-// Measured on cells that actually TOUCH, in the geometry each neighbour has in play, these
-// four sit at p10 73 from the lake's wet sand floor and 89-94 from dry sand, which is the
-// pair colour has to carry. They do NOT clear lava rock (44) or wall (47) on colour alone:
-// both have pale lit edges that land on this buff, and strata — 5.65x against lava rock's
-// 1.08x — are what separate those two. An earlier version of this note said "every
-// neighbour clear on colour alone"; that was true of field MEANS, which is not what anyone
-// sees. `npm run renderer:probe` gates both halves.
+// A light warm buff, because texture can do only half the job. Sand, soil and wall are striped
+// horizontally too, so strata separate sandstone only from igneous stone, which is isotropic.
+// Against the rest colour carries it alone, and the loose sand floor sits directly on this rock.
+// Warm browns land on soil and a buff-grey on plain stone; this lighter, warmer buff clears both.
+// It does NOT clear lava rock or wall on colour alone (their pale lit edges land on it): strata
+// separate those. Judge it on cells that actually touch, not on field means. `npm run
+// renderer:probe` gates both halves.
 const SANDSTONE_BEDS: Rgb[] = [
   [192, 184, 166],
   [164, 158, 142],
@@ -1729,25 +1606,20 @@ function stoneColor({ variant, energy, flags, cells, width, height, x, y }: Shap
   const localY = (y + ((facet >> 2) & 1)) & 3;
   let out: Rgb;
   if (flags & CELL_FLAG.Bedded) {
-    // Laid down in beds, so it is drawn in beds: two-row strata with a dark bedding plane
-    // every fourth row, and NONE of the igneous block/crack/vein structure below, which is
-    // isotropic and would drown the one thing that says this rock was sediment.
+    // Laid down in beds, so it is drawn in beds: two-row strata with a dark bedding plane every
+    // fourth row, and NONE of the igneous block/crack/vein structure below, which is isotropic
+    // and would drown the one thing that says this rock was sediment.
     //
-    // The seam wanders by RUNS OF COLUMNS, not per cell, and that one decision is most of
-    // the look. The first version jittered each cell's band independently — the same shape
-    // soil uses — and it made speckle rather than layers: measured, only 31% of adjacent
-    // cells along a row held the same stratum, and the rock came out LESS stratified than the
-    // loose sand it formed from (v/h 1.26 against sand's 1.59). The rock whose whole identity
-    // is layers was the mottled one. Stepping the seam once per 8-column block keeps each
-    // layer continuous for a run and lets it drift like a real bed: 58% of pairs hold their
-    // stratum and v/h is 5.0. Quieting the grain further pushed runs to 94%, which is the
-    // ruled-line look the soil bedding was written to avoid.
+    // The seam wanders by RUNS OF COLUMNS, not per cell, and that one decision is most of the
+    // look. Jittering each cell's band independently, as soil does, makes speckle rather than
+    // layers: the rock comes out less stratified than the sand it formed from. Stepping the seam
+    // once per 8-column block keeps each layer continuous for a run and lets it drift like a real
+    // bed; any quieter and it becomes the ruled-line look soil's bedding avoids.
     const grain = hashCell(x, y, variant);
     const seam = hashCell(x >> 3, y >> 3, 7) & 1;
     out = adjustRgb(SANDSTONE_BEDS[((y >> 1) + seam) % SANDSTONE_BEDS.length], (grain % 5) * 2 - 4);
-    // A bedding plane lies BETWEEN layers, so it is never drawn on the bed's exposed top.
-    // There it also sat right under the lake's wet sand floor and dragged the rock toward it:
-    // measured on a real lake, the worst floor/rock pair was 44, one under the 45 floor.
+    // A bedding plane lies BETWEEN layers, so it is never drawn on the bed's exposed top, where
+    // it would also drag the rock toward the lake's wet sand floor lying on it.
     if (((y + seam) & 3) === 0 && !edge.top) out = mixRgb(out, [72, 60, 48], 0.35);
   } else {
     const tile = tileIndex(x, y);
@@ -1800,9 +1672,8 @@ function stoneColor({ variant, energy, flags, cells, width, height, x, y }: Shap
     out = frostFerns(out, facet, x, y);
   }
   if (cosmic) {
-    // A constellation needs visible stars: at 1-in-17 flecks a ten-cell etching drew
-    // none at all (measured delta 77 against plain stone). Star density is 1-in-5 now,
-    // with a faint diagonal glimmer threading between them like a chart line.
+    // A constellation needs visible stars: at one fleck in 17 a ten-cell etching draws none. One
+    // in five, with a faint diagonal glimmer threading between them like a chart line.
     out = mixRgb(out, [118, 134, 204], 0.28);
     if (facet % 5 === 0) out = mixRgb(out, [235, 226, 255], 0.5);
     else if (((x + y * 2) & 7) === 3) out = mixRgb(out, [166, 172, 236], 0.26);
@@ -1825,11 +1696,11 @@ const STARDUST_SHEEN: Rgb[] = [
   [178, 112, 255]
 ];
 
-// Plain water moves as a body, not cell by cell: the owner's pick from a moving mock of a pour
-// (2026-10-30, "currents"). None of this is sim state. It reads neighbours and the clock, so a
-// still pond keeps drifting, and it is drawn under the contact tints so every cue stays on top.
-// Depth is absorption, as in real water: red goes first, then green, and blue last, so a tone
-// falls fast near the surface and flattens toward deep blue. A straight fade reads as a gradient.
+// Plain water moves as a body, not cell by cell. None of this is sim state: it reads neighbours
+// and the clock, so a still pond keeps drifting, and it is drawn under the contact tints so every
+// cue stays on top. Depth is absorption, as in real water: red goes first, then green, and blue
+// last, so a tone falls fast near the surface and flattens toward deep blue. A straight fade
+// reads as a gradient.
 const WATER_DEPTH_CELLS = 20;
 const WATER_SHALLOW: Rgb = [104, 184, 232];
 const WATER_DEEP: Rgb = [10, 40, 112];
@@ -2244,12 +2115,11 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
   if (spore && cap) out = mixRgb(out, sporeColor, 0.72);
   if (damp) out = mixRgb(out, cosmic ? [195, 190, 255] : [168, 216, 190], cosmic ? 0.36 : 0.22);
   if (flags & CELL_FLAG.Cosmic) {
-    // The stored charge, as opposed to standing near something cosmic. Proximity already
-    // drives every cosmic palette above, so a fungus that actually absorbed the charge
-    // used to look identical to its merely-adjacent neighbour (measured delta 48). This
-    // sits AFTER the cap/gill/spore painting on purpose — an earlier draft ran before it
-    // and the 0.6-0.72 role mixes simply painted the charge back out. The charged one is
-    // the one that sows fairy rings; it reads lit from within, with star-flecks.
+    // The stored charge, as opposed to standing near something cosmic. Proximity already drives
+    // every cosmic palette above, so a fungus that absorbed the charge needs a mark of its own.
+    // This sits AFTER the cap/gill/spore painting on purpose: before it, those role mixes paint
+    // the charge back out. The charged one is the one that sows fairy rings; it reads lit from
+    // within, with star-flecks.
     out = mixRgb(out, [150, 112, 244], 0.34);
     if (hash % 4 === 0) out = mixRgb(out, [240, 231, 255], 0.6);
   }
@@ -2265,12 +2135,12 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
   return out;
 }
 
-// Mushrooms (the owner's pick, 2026-12-15, from a mock of six on a fungus mat). The sim grows
-// each one's cells (MUSHROOM_SHAPES in sim/src/lib.rs, written from these grids by
-// .tmp/mushrooms/gen.py) and `renderer:probe` holds the two together. The base is the centre of
-// the bottom row, the stalk's bottom cell; a design is the mushroom's variant. Letters: L lit cap,
-// C cap, D shaded cap, S spot, U underside, G gill or rib, K ink drip, T stalk, t stalk shade,
-// R ring. Original designs after real species; the reference art is never shipped.
+// Mushrooms. The sim grows each one's cells (MUSHROOM_SHAPES in sim/src/lib.rs, written from
+// these grids by .tmp/mushrooms/gen.py) and `renderer:probe` holds the two together. The base is
+// the centre of the bottom row, the stalk's bottom cell; a design is the mushroom's variant.
+// Letters: L lit cap, C cap, D shaded cap, S spot, U underside, G gill or rib, K ink drip, T
+// stalk, t stalk shade, R ring. Original designs after real species; the reference art is never
+// shipped.
 export const MUSHROOM_ART: ReadonlyArray<{ name: string; rows: readonly string[]; tones: Readonly<Record<string, Rgb>> }> = [
   { name: "fly agaric", tones: { L: [236, 96, 80], C: [204, 46, 42], D: [146, 28, 34], S: [246, 236, 226], U: [238, 214, 168], G: [204, 172, 126], T: [236, 230, 218], t: [192, 182, 168], R: [252, 246, 238] },
     rows: ["....CCC....", "..CCSLLCC..", ".CCLLCCSCC.", "CSCCCCCCSCD", "CCCCSCCCCDD", ".UUGUUUGUU.", "....TTt....", "...RRRRR...", "....TTt....", "...TTTtt..."] },

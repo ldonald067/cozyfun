@@ -1,24 +1,15 @@
-// Renderer probe: call the SHIPPED renderer as a pure function and assert the state pairs
-// the design depends on, over the whole range the sim can actually produce.
+// Renderer probe: call the SHIPPED renderer as a pure function and assert the state pairs the
+// design depends on, over the whole range the sim can actually produce.
 //
-// This exists because capture-based measurement misled a review three separate times in one
-// pass, always in the same direction — it reported comfortable numbers for things that were
-// invisible, and invisible numbers for things that were fine:
+// Capture-based measurement misleads in both directions. A box sampled round one 4px cell is
+// mostly night sky and compresses every pair toward zero; a live showcase exhibit can be gone
+// before the shutter; and a material measured in the wrong SHAPE lies either way (oil scores 78
+// from the background as a solid block and 182 as the one-cell film it forms in play).
 //
-//   - a 10x10px box sampled around one 4px cell is ~85% night sky, so it read a bud and a
-//     spent seed head as 5-8 redmean apart when the cells themselves were 52-66;
-//   - the showcase is a LIVE scene, so an exhibit can be gone before the shutter — the
-//     "wet char" row was measured at 6 and then 30 redmean from dry char while the renderer
-//     was actually producing 30 and then 148;
-//   - and a material measured in the wrong SHAPE lies either way: oil scores 78 from the
-//     background as a solid block and 182 as the one-cell film it forms in play.
-//
-// `colorForCell` is a pure function of cell state. Nothing about these questions needs a
-// browser, a capture, or the sim — so this asks it directly, sweeps the state space rather
-// than sampling it, and reports the WORST case rather than a favourable one.
-//
-// It also closes a gap four reviewers found independently: the renderer mirrors three
-// simulation constants, and nothing checked that the copies still agree.
+// `colorForCell` is a pure function of cell state. Nothing about these questions needs a browser,
+// a capture, or the sim — so this asks it directly, sweeps the state space rather than sampling
+// it, and reports the WORST case rather than a favourable one. It also checks that the renderer's
+// copies of sim constants still agree with the sim.
 //
 //   node scripts/renderer-probe.mjs          # assert, print the table
 //   node scripts/renderer-probe.mjs --quiet  # assert only
@@ -128,10 +119,8 @@ const NIGHTS = (() => {
 const redmean = (a, b) => Math.round(redmeanDistance(a, b));
 
 const W = 26, H = 14, STRIDE = 8;
-// ONE board factory, because three separate checks have now needed their own size and each
-// hand-rolled this same twenty lines first. "Size the fixture to the thing being measured"
-// is the most expensive lesson in docs/HARNESS.md — a factory is what stops the next check
-// paying for it in copy-paste as well.
+// One board factory, so a check that needs its own size gets one without copying twenty lines:
+// size the fixture to the thing being measured (docs/HARNESS.md).
 function grid(w, h) {
   const board = (paint) => {
     const cells = new Uint8Array(w * h * STRIDE);
@@ -225,11 +214,10 @@ const ENGINE_BLOOM_SHAPES = (() => {
     .map((m) => [...m[1].matchAll(/\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/g)].map((q) => [Number(q[1]), Number(q[2])]));
 })();
 
-// BLOOM_SHAPES exists in THREE places -- sim/src/lib.rs, app/src/engine.ts, and the visual
-// showcase -- and only the first two are covered by parity. The showcase copy carried a
-// comment asking for it to be kept in step, which is not a check: it went stale the first
-// time the shapes changed and quietly exhibited heads the sim could no longer grow. Parse
-// all three and compare, the same way the mirrored constants above are compared.
+// BLOOM_SHAPES exists in THREE places — sim/src/lib.rs, app/src/engine.ts, and the visual
+// showcase — and only the first two are covered by parity. A comment asking for a copy to be kept
+// in step is not a check: the showcase's went stale and exhibited heads the sim could no longer
+// grow. Parse all three and compare, the same way the mirrored constants above are compared.
 {
   const norm = (pairs) => pairs.map(([x, y]) => `${x},${y}`).sort().join(" ");
   const table = (text, open, pairRe, itemRe) => {
@@ -280,12 +268,12 @@ const ENGINE_BLOOM_SHAPES = (() => {
   }
 }
 
-// Mushrooms (2026-12-15). The sim grows each design's cells, MUSHROOM_SHAPES in sim/src/lib.rs
-// and app/src/engine.ts, and the renderer draws each cell by its offset from the base, from
-// its own art (MUSHROOM_ART in shapeLanguage.ts). Parity compares the two engines only for the
-// designs a scenario happens to fruit, and nothing else compares the art with either, so a
-// cell the art places where the sim never opens one would draw nothing, and the reverse would
-// draw a crumbling cell in the middle of a healthy cap. Parse all three and compare.
+// Mushrooms. The sim grows each design's cells, MUSHROOM_SHAPES in sim/src/lib.rs and
+// app/src/engine.ts, and the renderer draws each cell by its offset from the base, from its own
+// art (MUSHROOM_ART in shapeLanguage.ts). Parity compares the two engines only for the designs a
+// scenario happens to fruit, and nothing else compares the art with either, so a cell the art
+// places where the sim never opens one would draw nothing, and the reverse would draw a crumbling
+// cell in the middle of a healthy cap. Parse all three and compare.
 const MUSHROOM_DESIGNS = (() => {
   const norm = (pairs) => pairs.map(([x, y]) => `${x},${y}`).sort().join(" ");
   const table = (text, pairRe, itemRe) => {
@@ -354,20 +342,20 @@ if (MUSHROOM_DESIGNS.length === 6) {
   }
   assertFloor(`mushroom cells drawn in their design's colour (of ${total})`, total, seen,
     `${offTone ?? ""}. A cell drawn otherwise is one the art and the sim disagree about, or a state cue on a healthy mushroom.`);
-  // 50 measured (2026-12-16), the lilac parasol on a plain purple mat; the floor is the 45 the
-  // palette gate holds every pair of materials to. It is a design floor, not a sabotage
-  // tripwire: drawn as plain mat the same cells measure 207, a buried stalk being dark mat
-  // under a lit skin. The tone count above is what catches a renderer that stops drawing them
-  // (0 of 288) or art moved off the sim's cells (288 of 289).
+  // The faintest design, the lilac parasol on a plain purple mat, measures 50; the floor is the
+  // 45 the palette gate holds every pair of materials to. It is a design floor, not a sabotage
+  // tripwire: drawn as plain mat the same cells measure 207, a buried stalk being dark mat under
+  // a lit skin. The tone count above is what catches a renderer that stops drawing them (0 of
+  // 288) or art moved off the sim's cells (288 of 289).
   assertFloor("a mushroom's median cell against the mat it stands on, faintest design", 45, fromMat,
     `worst at ${matAt}. Below this a mushroom melts into its mat, which is why the in-mat caps were replaced.`);
   assertFloor("a mushroom's median cell against the night, faintest design", 60, fromNight,
     `worst at ${nightAt}. Below this a mushroom is a hole in the sky.`);
 
-  // Review (2026-12-16): watered mushrooms drew exactly as dry ones, 0 apart on all 288 cells,
-  // and rot browning switched on at 20% in one tick, an 85-107 jump across a whole mushroom.
-  // Wet is scored on the median cell, the way the other mushroom checks are; the ceiling is on
-  // the single largest cell step between two ticks anywhere in the rotting range.
+  // A watered mushroom must draw apart from a dry one, and rot must brown gradually rather than
+  // switch on in one tick. Wet is scored on the median cell, the way the other mushroom checks
+  // are; the ceiling is on the single largest cell step between two ticks anywhere in the rotting
+  // range.
   const life = shape.MUSHROOM_LIFE_AGE;
   let wet = Infinity, wetAt = null, step = 0, stepAt = null;
   for (let v = 0; v < 6; v++) {
@@ -397,9 +385,9 @@ function assertFloor(label, floor, worst, detail) {
   if (worst < floor) failures.push(`${label}: worst case ${worst}, floor ${floor}. ${detail}`);
 }
 
-// 1. A burnt-out hearth must be findable against the empty tray. Cold char measured 52 from
-//    the night before it grew an ash skin — under the neighbourhood of the 45 palette floor,
-//    while every other element in the roster sits 185-578 from the night.
+// 1. A burnt-out hearth must be findable against the empty tray. Bare cold char sits close to the
+//    night, where every other element in the roster sits far from it; the ash skin in
+//    shapeLanguage.ts is what lifts it.
 {
   let worst = Infinity, at = null;
   for (let e = 0; e <= shape.COLD_CHAR_ENERGY; e++) for (const t of TIMES) for (const night of NIGHTS) {
@@ -423,11 +411,9 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // 2b. Char against the materials a HEARTH is built from. Check 1 asks whether a spent bed is
-//     visible against the empty tray; this asks whether it is visible against the firebox
-//     around it, which is the commoner adjacency of the two — nobody burns a log in mid-air.
-//     Nothing checked this, and the ash treatment that fixed check 1 (52 to 296 from the
-//     night) quietly broke it: a spent bed landed 29 redmean from stone, under the palette
-//     floor, and a hearth is char against stone.
+//     visible against the empty tray; this asks whether it is visible against the firebox around
+//     it, which is the commoner adjacency of the two — nobody burns a log in mid-air. A fix for
+//     check 1 can break this one: a mid-grey ash lands on stone.
 {
   const hearth = {
     stone: [MATERIAL.Stone, 0, 60, 0],
@@ -490,31 +476,18 @@ function assertFloor(label, floor, worst, detail) {
     `worst at ${at}. A husk that resembles its own bloom is a ninth flower colour, not an ending.`);
 }
 
-// 5. The wellspring's three rune states must be mutually distinguishable AT THE SIZE A
-//    PLAYER PAINTS THEM. Attunement borrows every material's colour, so the states are
-//    separated by BRIGHTNESS rather than hue, and no palette gate can see them.
+// 5. The wellspring's three rune states must be mutually distinguishable AT THE SIZE A PLAYER
+//    PAINTS THEM. Attunement borrows every material's colour, so the states are separated by
+//    BRIGHTNESS rather than hue, and no palette gate can see them.
 //
-//    This check used to build a five-cell plus and sample two of its arms, and reported 66.
-//    That number was not wrong — a whole-block sample at radius 1 measures 68 — it was
-//    simply the only size ever measured. The app's brush runs 1 to 12 and DEFAULTS TO 4, a
-//    49-cell disc, and the wellspring's entire identity is an EDGE treatment: a chiselled
-//    rim with lit and shadowed faces. Edge cells are 80% of a five-cell stamp, 41% of the
-//    default disc, 22% at radius 8 and 13% at radius 12, so the design gets HARDER to read
-//    the more of it you paint. That is why this element kept coming back: every fix was
-//    real, correctly measured, and measured at the one size where the problem does not
-//    exist — including by this gate.
+//    Swept over brush radius, because the design is an EDGE treatment — a chiselled rim with lit
+//    and shadowed faces — and edge cells are 80% of a five-cell stamp, 41% of the default
+//    radius-4 disc, 22% at radius 8 and 13% at radius 12: the block gets harder to read the more
+//    of it you paint. A check at radius 1 alone once passed while the default brush measured 10.
+//    Each state therefore washes the block's body as well as its runes (see `wellspringColor`).
 //
-//    When this check was first widened it measured 68 at radius 1, then 10 at the default
-//    brush, 8 at radius 8 and 4 at radius 12 -- clearing the 45 bar only at the smallest
-//    stamp a player can make. The cause was that every state treatment was applied ONLY to
-//    rune cells, and runes are about one cell in five once a block is bigger than a couple of
-//    stamps. The state now also washes the block's BODY (see `wellspringColor`), so it
-//    survives being averaged over 197 cells, and the three pairs measure **129 / 52 / 69 /
-//    56** at radius 1 / 4 / 8 / 12 -- above the bar at every size a player can paint.
-//
-//    The floors below sit just under those, so this cannot slide back. 45 is the design bar
-//    and all four now clear it; the floors are tighter than the bar deliberately, because a
-//    drift from 52 to 46 would still pass a bar-level floor while being a real regression.
+//    The floors sit just under today's values, tighter than the 45 design bar on purpose: a drift
+//    from 52 to 46 would pass a bar-level floor while being a real regression.
 {
   // Its own board: a radius-12 disc is 25 cells across, which does not fit the shared one.
   const SW = 34, SH = 34;
@@ -529,26 +502,23 @@ function assertFloor(label, floor, worst, detail) {
     return out;
   };
   const CX = 17, CY = 17;
-  // A caveat this check cannot model and nobody should read past: attunement is PER CELL and
-  // never reaches a block's interior. Each wellspring cell drinks a source touching IT, and
-  // an interior cell is surrounded by its own kind forever, so a painted block ends up an
-  // attuned shell around a permanently dormant heart. Measured by driving the real sim with
-  // a pour landing on the crown, and stable from 200 ticks to 3,000: 5/5 cells attune at
-  // radius 1, 12/13 at radius 2, 28/49 at the default brush and 60/197 at radius 8. So the
-  // uniformly-attuned block below is an UPPER BOUND on what a large spring can look like,
-  // exactly reachable only at radius 1-2. It is still the right thing to gate here -- this
-  // file asks what the renderer does with a given cell state, and "attuned cell vs dormant
-  // cell" is that question -- but the block-level claim it supports gets weaker as the brush
-  // grows, and no floor here can see that.
+  // A caveat this check cannot model: attunement is PER CELL and never reaches a block's
+  // interior. Each wellspring cell drinks a source touching IT, and an interior cell is
+  // surrounded by its own kind forever, so a painted block ends up an attuned shell round a
+  // dormant heart. Driving the real sim with a pour on the crown, 5/5 cells attune at radius 1,
+  // 12/13 at radius 2, 28/49 at the default brush and 60/197 at radius 8. So the uniformly
+  // attuned block below is an UPPER BOUND on what a large spring can look like, reachable only at
+  // radius 1-2. It is still the right thing to gate here — this file asks what the renderer does
+  // with a given cell state — but the block-level claim weakens as the brush grows, and no floor
+  // here can see that.
+  //
   // `chilled` is a PER-CELL ice-neighbour test in the sim, so a big block's interior is not
-  // stilled and must not be drawn as though it were -- the renderer may read state, never
-  // invent it. A whole-block mean therefore averages a frosted rim into a dormant middle and
-  // reports a number describing neither: it fell 112 / 13 / 10 / 4 across the four radii
-  // purely because the rim is a smaller share of a bigger disc. The honest question is
-  // whether a frosted rim reads as frosted, so pairs involving `chilled` are sampled on the
-  // cells the sim actually stills -- the ones touching ice -- with the other state sampled on
-  // that same cell set. Pairs that do not involve chill stay whole-block, because attunement
-  // really is on every cell.
+  // stilled and must not be drawn as though it were. A whole-block mean averages a frosted rim
+  // into a dormant middle and reports a number describing neither, falling with radius only
+  // because the rim is a smaller share of a bigger disc. So pairs involving `chilled` are sampled
+  // on the cells the sim actually stills — the ones touching ice — with the other state sampled
+  // on that same cell set. Pairs without chill stay whole-block, because attunement really is on
+  // every cell.
   const blockMean = (kind, r, time, rimOnly = false) => {
     const offsets = disc(r);
     const inBlock = new Set(offsets.map(([dx, dy]) => `${CX + dx},${CY + dy}`));
@@ -623,7 +593,7 @@ function assertFloor(label, floor, worst, detail) {
     const cols = rim.map(([dx, dy]) => springColourAt(cells, CX + dx, CY + dy, time));
     return cols.reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map((v) => v / cols.length);
   };
-  // Measured worst per radius when the state was added (2026-10-01), less a point of slack.
+  // Worst per radius when the state was added, less a point of slack.
   const LEARNED_RATCHET = { 1: 75, 4: 90, 8: 87, 12: 85 };
   for (const r of [1, 4, 8, 12]) {
     let worst = Infinity, at = null;
@@ -642,18 +612,16 @@ function assertFloor(label, floor, worst, detail) {
   }
 }
 
-// 6. The eight bloom species must stay mutually distinguishable. A third of the garden's
-//    variety once went to one hue — slots 0, 6 and 7 were three blues — and nothing stops
-//    that happening again by accident. Measured on PETAL CELLS, not on a box around the head:
+// 6. The eight bloom species must stay mutually distinguishable; `material:contrast` sees one
+//    Flower material and cannot check it. Measured on PETAL CELLS, not on a box around the head:
 //    a box is mostly night sky and compresses every pair toward zero.
 {
-  // Heads stand up to 11 rows over their crown and reach six cells either side (2026-10-29),
-  // so flowers get a board of their own: the shared 26x14 one cut every big head off at the top.
+  // Heads stand up to 11 rows over their crown and reach six cells either side, so flowers get a
+  // board of their own: the shared 26x14 one cuts big heads off at the top.
   const { board, colourAt, width: W, height: H } = grid(30, 26);
-  // The heads the sim actually grows, read out of the engine (the first check above holds
-  // the engine to the sim). This was a hand-kept copy of the old five-wide heads and went
-  // stale when they widened to seven, so the gate measured flowers nobody can grow; once
-  // petals are drawn by where they sit in a head, a stale shape is a wrong answer.
+  // The heads the sim actually grows, read out of the engine (the first check above holds the
+  // engine to the sim), never a hand-kept copy: petals are drawn by where they sit in a head, so
+  // a stale shape is a wrong answer.
   const BLOOM_SHAPES = ENGINE_BLOOM_SHAPES;
   if (BLOOM_SHAPES.length !== 8) failures.push(`bloom species: read ${BLOOM_SHAPES.length} shapes from app/src/engine.ts, expected 8.`);
   // A planted head: its crown at `at`, on a stalk down to a soil cell on the wall floor.
@@ -666,10 +634,9 @@ function assertFloor(label, floor, worst, detail) {
     put(cx, cy, MATERIAL.Flower, crown[0], crown[1], CELL_FLAG.Rooted | flags, variant);
     for (const [dx, dy] of BLOOM_SHAPES[variant]) put(cx + dx, cy + dy, MATERIAL.Flower, energy, petalAge, flags, variant);
   });
-  // Swept rather than pinned (review): a head at one place and one energy measured 28 for
-  // dew where another placement measured 19, and a fading head's heart 95 where a fresh one
-  // measured 159. Every flower check below takes its worst over these placements, and the
-  // heart and weather checks over the energies a head drains through before it sheds.
+  // Swept rather than pinned, because placement and petal energy both move the answer (dew 19 to
+  // 28, a heart 95 to 159). Every flower check below takes its worst over these placements, and
+  // the heart and weather checks over the energies a head drains through before it sheds.
   const POSITIONS = [[15, 16], [11, 16], [18, 17], [13, 17]];
   const ENERGIES = [90, 60, 40];
   // `pick` chooses which petals to average, by their offset from the crown.
@@ -692,12 +659,11 @@ function assertFloor(label, floor, worst, detail) {
   speciesPairs("bloom species, worst of all 28 pairs", 60, 0,
     "Two species a player cannot tell apart is variety that is not there.");
 
-  // 6b. What each species is known by, and what weather does to a head (the owner's flower
-  //     batch, 2026-10-18). A petal is drawn by where it sits, so a head has a HEART that has
-  //     to read against the rest of its petals: its centre cells in HEAD_ART (C, D, or the
-  //     poppy's S), which since the big heads (2026-10-29) sit in the middle of the head, not
-  //     round the crown at its foot: a poppy's dark heart and capsule, a sunflower's seed disc,
-  //     a daisy's gold eye, a cosmos's gold centre. The other four have no centre.
+  // 6b. What each species is known by, and what weather does to a head. A petal is drawn by where
+  //     it sits, so a head has a HEART that has to read against the rest of its petals: its
+  //     centre cells in HEAD_ART (C, D, or the poppy's S), in the middle of the head rather than
+  //     round the crown at its foot: a poppy's dark heart and capsule, a sunflower's seed disc, a
+  //     daisy's gold eye, a cosmos's gold centre. The other four have no centre.
   {
     const hearts = shape.HEAD_ART.map((rows) => {
       const cy = rows.length - 1, cx = rows[cy].indexOf("X"), out = new Set();
@@ -713,17 +679,13 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor("a bloom's heart vs the rest of its petals", 120, worst,
       `worst at ${at}. The heart is the mark each species is known by; flattened, the head is a blob.`);
   }
-  //     Each state is drawn as what it is — dew on the rim, frost in from the edges, char
-  //     with an ember line, moonlight silvering the plant's own colours — and each has to
-  //     stay well clear of the same head without it, in every species. Measured before and
-  //     after the batch, worst over species, placement and petal energy (whole-head petal
-  //     mean): heart 5 -> 132, frozen 31 -> 62, scorched 157 -> 102, moonlit 73 -> 57.
-  //     Scorched and moonlit fell on purpose: each used to turn the whole head one colour,
-  //     which a mean rewards, and now each is drawn at the rim over a head that keeps its
-  //     species. Floors are ratchets just under today's swept values. The big heads
-  //     (2026-10-29) first measured frozen 43, scorched 52, moonlit 47: near-white frost
-  //     vanished on a white daisy and rim char on a dark-rimmed poppy. The owner asked for the
-  //     weather strengthened rather than the floors moved, and it measures 70, 108, 63.
+  //     Each state is drawn as what it is — dew on the rim, frost in from the edges, char with an
+  //     ember line, moonlight silvering the plant's own colours — and each has to stay well clear
+  //     of the same head without it, in every species, worst over species, placement and petal
+  //     energy (whole-head petal mean). A mean rewards turning the whole head one colour, which
+  //     is what scorched and moonlit must not do: each is drawn at the rim over a head that keeps
+  //     its species. Floors are ratchets just under today's swept values. When a state falls
+  //     under one, strengthen the weather rather than move the floor.
   for (const [label, flag, floor] of [["frozen", CELL_FLAG.Frozen, 55],
     ["scorched", CELL_FLAG.Scorched, 95], ["moonlit", CELL_FLAG.Cosmic, 50]]) {
     let worst = Infinity, at = null;
@@ -734,11 +696,10 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor(`a ${label} head vs the same head without it`, floor, worst,
       `worst at ${at}. A state a player cannot see on the flower is a state the flower does not have.`);
   }
-  //     Wet is beads of dew, a few bright points over a slightly deepened head, and a
-  //     whole-head mean cannot see points: swept, it measured 14 before the batch and 15
-  //     after, while the beads plainly show in a filmstrip. So this asks what the cue is —
-  //     does the head carry a bead you can see — as the brightest cell's change, at its
-  //     worst over every species, placement and energy.
+  //     Wet is beads of dew, a few bright points over a slightly deepened head, and a whole-head
+  //     mean cannot see points: it barely moves while the beads plainly show. So this asks what
+  //     the cue is — does the head carry a bead you can see — as the brightest cell's change, at
+  //     its worst over every species, placement and energy.
   {
     let worst = Infinity, at = null;
     for (let v = 0; v < 8; v++) for (const t of TIMES) for (const p of POSITIONS) for (const e of ENERGIES) {
@@ -752,9 +713,8 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor("a wet head shows a bead of dew (brightest cell)", 90, worst,
       `worst at ${at}. Dew a player cannot find on the head is not dew.`);
   }
-  //     Moonlight used to swap every species for one lilac palette, so all eight moonlit
-  //     heads were the same flower (worst pair 0). It silvers the plant's own colours now,
-  //     and a moonlit garden has to keep its variety: worst pair 40, cornflower and bluebell.
+  //     A moonlit garden has to keep its variety: moonlight silvers each plant's own colours,
+  //     where one shared moonlit palette would make all eight the same flower.
   speciesPairs("moonlit bloom species, worst of all 28 pairs", 35, CELL_FLAG.Cosmic,
     "Moonlight that makes every species the same flower erases the garden.");
 
@@ -775,35 +735,22 @@ function assertFloor(label, floor, worst, detail) {
   }
 }
 
-// 8. A METEOR IN FLIGHT must not read as the fire it creates, as the sparks it sheds, or as
-//    the stardust it bursts into. This is the pair set nothing was checking, and the gap had
-//    a shape worth remembering: `interaction:audit` scores each outcome's contrast against
-//    WHAT IT REPLACED, so a meteor measured 537 against the night sky and passed everything,
-//    while sitting a median of 53 from FIRE across its whole state range.
+// 8. A METEOR IN FLIGHT must not read as the fire it creates, as the sparks it sheds, or as the
+//    stardust it bursts into. `interaction:audit` cannot see this: it scores each outcome against
+//    WHAT IT REPLACED, and a meteor is far from the night sky it replaces.
 //
-//    **The first version of this check was itself the problem, and an adversarial review
-//    found it three ways at once.** It pinned the rock at ONE position and ONE variant, and
-//    swept spark energies starting at 120. All three of those were wrong:
-//
-//      - `hash % 11` gates a glint, and at the pinned cell it never fired. Sweeping position
-//        and variant so it does dropped the score from 183 to 55.
-//      - `leave_meteor_trail` spawns its sparks at ENERGY 90, below the lowest energy swept —
-//        so the gate could not see the one spark state a meteor is guaranteed to be beside.
-//        Adding it, and the decay below it, took the score to 34.
-//      - and the treatment those two exposed was a real REGRESSION, not a fixture artefact:
-//        driving the engine for real (220x140, seed 1107, paint(110,10,4,Meteor,55), four
-//        ticks) the worst meteor/spark pair in an ordinary shower measured 29, against 79
-//        for the warm rock that preceded it.
-//
-//    So sweep the shape AND the state on both sides of a pair. A floor measured through a
-//    pinned fixture is a floor on the fixture, not on the design. This one is 70, set from
-//    the swept worst case of 78 rather than from the 148 the pinned one reported.
+//    Sweep the shape AND the state on both sides of a pair. The rock is swept over position and
+//    variant, because `hash % 11` gates a glint that never fires at some cells; the sparks over
+//    every energy from the 90 `leave_meteor_trail` spawns them at down through their decay, the
+//    one spark state a meteor is guaranteed to be beside. A floor measured through a pinned
+//    fixture is a floor on the fixture, not on the design. This one is 70, set from the swept
+//    worst case of 78.
 {
   // `under` is what the rock is falling THROUGH. Empty is the obvious case; Smoke and Steam
-  // are the ones a plain `=== Empty` test got wrong, because `update_meteor` moves with
-  // `try_move(..., can_sink_through_gas = true)` and sinks through both — a rock descending
-  // through its own impact smoke is airborne and used to render the hot crust. Meteor is the
-  // interior of a painted mass, which is 82% of a default-brush stamp.
+  // matter because `update_meteor` moves with `try_move(..., can_sink_through_gas = true)` and
+  // sinks through both, so a rock descending through its own impact smoke is airborne, which a
+  // plain `=== Empty` test gets wrong. Meteor is the interior of a painted mass, which is 82% of
+  // a default-brush stamp.
   const rock = (x, y, variant, age, under = MATERIAL.Empty, capped = false) => board((put) => {
     for (let i = 0; i < W; i++) put(i, H - 1, MATERIAL.Wall);   // a floor well clear of the rock
     put(x, y, MATERIAL.Meteor, 255, age, 0, variant);
@@ -869,37 +816,26 @@ function assertFloor(label, floor, worst, detail) {
     `re-brightened, or re-decorated the rock.`);
 }
 
-// 9. SOIL AND WOOD MUST NOT WEAR THE SAME FABRIC. This gate is about texture rather than
-//    colour, which is the point: the two softest substrates are the closest pair in the
-//    group by colour (p10 29 redmean, under the 45 floor), so the only thing that can
-//    separate them is the pattern — and for a long time the pattern was identical too.
+// 9. SOIL AND WOOD MUST NOT WEAR THE SAME FABRIC. This gate is about texture rather than colour,
+//    which is the point: the two are the closest pair in the group by colour (p10 29 redmean,
+//    under the 45 floor), so only the pattern can separate them. Why the sim's variants stripe
+//    both along one diagonal is told at `SOIL_BEDS` in shapeLanguage.ts.
 //
-//    The cause was upstream of the renderer. `variant_for` in the sim reads like a hash and
-//    is a LINEAR FORM — (x*73856093 + y*19349663 + ...) % 8 — and a linear form mod 8 is
-//    constant along a diagonal. `materialColor` picks `palette[variant % length]`, so every
-//    material with a multi-entry palette got free diagonal stripes. Soil measured 3.06x
-//    anisotropic along NW-SE and wood 2.69x along the SAME axis, out of two four-entry
-//    palettes of overlapping browns. A wooden trough holding a soil bed read as one mass.
-//
-//    **This check has its own board, and the size is the whole point.** It first ran on the
-//    probe's shared 26x14 fixture and scored 134 against a floor of 115 — which looked like
-//    17% of headroom and was an artefact of the board. Soil's bedding repeats every eight
-//    rows, so a 14-row fixture sees under two cycles and overstates the anisotropy badly.
+//    **This check has its own board, and the size is the whole point.** Soil's bedding repeats
+//    every eight rows, so a small board sees under two cycles and overstates the anisotropy.
 //    Measured across sizes:
 //
 //        26x14 -> 134     56x32 -> 116     96x56  -> 113
 //        40x24 -> 118     72x40 -> 114     220x140 -> 114
 //
-//    The real grid is 220x140 (`WORLD_WIDTH`/`WORLD_HEIGHT` in App.tsx), where the score is
-//    **114 — below the floor the gate was asserting**. It converges by 72x40, which
-//    reproduces the play-grid number exactly for a twelfth of the cost, so that is the board.
-//    The floor is 105, set from the converged 114 rather than from the small-board 134.
+//    The real grid is 220x140 (`WORLD_WIDTH`/`WORLD_HEIGHT` in App.tsx). The score converges by
+//    72x40, which reproduces it exactly for a twelfth of the cost, so that is the board. The
+//    floor is 105, set from the converged 114, not from the 134 the shared 26x14 board reports.
 //
-//    The gate asks two things: that each material still HAS structure, so neither collapses
-//    into the per-cell noise Stone is, and that their smoothest axes DIFFER. Note the
-//    measure must consider DIAGONALS — an h-versus-v test is blind to diagonal banding,
-//    because a diagonal steps equally both ways, and it reported both of these as isotropic
-//    while a render showed the stripes plainly.
+//    The gate asks two things: that each material still HAS structure, so neither collapses into
+//    the per-cell noise Stone is, and that their smoothest axes DIFFER. The measure must consider
+//    DIAGONALS: an h-versus-v test is blind to diagonal banding, because a diagonal steps equally
+//    both ways.
 {
   const FW = 72, FH = 40;
   const { board: fabricBoard, colourAt: fabricColourAt } = grid(FW, FH);
@@ -943,32 +879,28 @@ function assertFloor(label, floor, worst, detail) {
     `which is where this number converges to what the 220x140 play grid reports.`);
 }
 
-// 10. SANDSTONE. Stone laid down as sediment, which the slow world makes when a flooded sand
-//     bed compacts. Three claims, gated separately because they fail in different ways.
+// 10. SANDSTONE. Stone laid down as sediment, which the slow world makes when a flooded sand bed
+//     compacts. Three claims, gated separately because they fail in different ways.
 //
 //     COLOUR is measured on cells that TOUCH, in the geometry each neighbour has in play, and
-//     scored as the p10 of those pairs. This check used to compare the MEAN colour of two
-//     separate fields and called the result p10: it reported 86 while the pairs a player can
-//     actually see were never measured at all. Adversarial review caught it. A mean hides
-//     exactly the thing a bedded rock is made of — its darkest and palest strata — and a pair
-//     of cells that never touch says nothing about a boundary.
+//     scored as the p10 of those pairs, never on the mean colour of two separate fields: a mean
+//     hides exactly what a bedded rock is made of, its darkest and palest strata, and cells that
+//     never touch say nothing about a boundary.
 //
-//     Against the SAND it forms from, colour is all that separates it: sand is stratified
-//     too (1.59x) and the lake's loose floor sits directly on the rock. That floor always
-//     touches the water, so it is WET — the first palette was tuned against dry sand and put
-//     the real boundary at p10 33. Measured through the engine on the audit's lake over 100
-//     seeds, that boundary is now p10 76; this fixture reproduces it at 73.
+//     Against the SAND it forms from, colour is all that separates it: sand is stratified too
+//     (1.59x) and the lake's loose floor sits directly on the rock. That floor always touches the
+//     water, so it is WET: tune against wet sand, not dry. Through the engine on the audit's lake
+//     over 100 seeds that boundary is p10 76; this fixture reproduces it at 73.
 //
-//     Against LAVA ROCK and WALL, colour alone does not carry it, and that is measured rather
-//     than assumed: touching pairs sit at p10 44 and 47. Their means are far apart, but lava
-//     rock's pale block lines and wall's lit courses both land on sandstone's buff. What
-//     separates those pairs is TEXTURE — strata against isotropic blocks — which the check
-//     after this one gates. So this floor only holds the line where it stands today.
+//     Against LAVA ROCK and WALL colour alone does not carry it: touching pairs sit at p10 44 and
+//     47, because lava rock's pale block lines and wall's lit courses land on sandstone's buff.
+//     TEXTURE separates those pairs, which the check after this one gates, so this floor only
+//     holds the line where it stands today.
 //
-//     TEXTURE. The rock's whole identity is being LAYERED, which is the one thing that tells
-//     it from the granular stone lava cools into (1.08x, isotropic). A first version jittered
-//     each cell's stratum independently and came out LESS stratified than the loose sand it
-//     formed from — v/h 1.26 against sand's 1.59. The seam now drifts by 8-column runs.
+//     TEXTURE. The rock's whole identity is being LAYERED, which is the one thing that tells it
+//     from the granular stone lava cools into (1.08x, isotropic). Its seam drifts by 8-column
+//     runs: jittered per cell, the rock comes out less stratified than the loose sand it formed
+//     from.
 {
   const { board: ssBoard, colourAt: ssColourAt, width: SW, height: SH } = grid(72, 40);
   const variantAt = (x, y, kind) => ((Math.imul(x, VARIANT_COEFFS[0]) + Math.imul(y, VARIANT_COEFFS[1])
@@ -1064,11 +996,10 @@ function assertFloor(label, floor, worst, detail) {
     `still drifts by column runs: per-cell jitter made the rock less layered than sand.`);
 }
 
-// A SHEENED slick (stardust's cosmic flag on oil) must read apart from plain oil in every
-// contact a slick can make, and its flame apart from plain fire. The first measurement of the
-// sheen, 155 at the least, was taken on an open pond; review found 134 against moss, and this
-// sweep found 30 under the heat, life and frost tints, which were applied after the sheen and
-// washed it out. The sheen goes last now. Floors set from the swept worst cases: 95 and 188.
+// A SHEENED slick (stardust's cosmic flag on oil) must read apart from plain oil in every contact
+// a slick can make, and its flame apart from plain fire. Swept over contacts, not measured on an
+// open pond: the heat, life and frost tints wash the sheen out if they are applied after it,
+// which is why the sheen goes last. Floors set from the swept worst cases: 95 and 188.
 {
   const NEAR = [MATERIAL.Empty, MATERIAL.Oil, MATERIAL.Water, MATERIAL.Moss, MATERIAL.Seed, MATERIAL.Wall, MATERIAL.Fire];
   const SLOW = [...TIMES, 6300, 9100];
@@ -1113,11 +1044,11 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // 11. A STAR SPARK MUST READ APART FROM A PLAIN ONE. A rocket a meteor lit throws a star shell
-//     (FLAG_COSMIC on its sparks), which the owner asked to have a colour of its own: in the
-//     firework hues a meteor-lit volley looked like a flame-lit one until it landed. Judged past
-//     the birth flash (age 3 and over), where both are white-hot by design, and at the WORST
-//     moment of each pair, swept every 10 ms. Both twinkle, and a gate at the best moment
-//     passed a silver palette at 190 that came within 17 of a blinking plain spark (review).
+//     (FLAG_COSMIC on its sparks) in a colour of its own, so a meteor-lit volley reads apart from
+//     a flame-lit one before it lands. Judged past the birth flash (age 3 and over), where both
+//     are white-hot by design, and at the WORST moment of each pair, swept every 10 ms: both
+//     twinkle, and a gate at the best moment passes a palette that comes within 17 of a blinking
+//     plain spark.
 {
   let worst = Infinity, at = null;
   for (const e of [40, 90, 155, 235]) for (const a of [3, 6, 10, 15]) for (const sv of [0, 1, 2, 3]) {
@@ -1136,17 +1067,15 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // 12. A THIN OIL SLICK MUST SHOW ON THE SOIL IT LIES ON. Poured oil rests as a sheet one cell
-//     deep (2026-10-21), and in real pours on soil that sheet sat within the 45 floor of the
-//     soil under it on 491 of 696 cells: the slick that smothers a garden was the one slick you
-//     could not find. Each slick cell is judged against the NEAREST colour anywhere in the bed,
-//     not only the cell under it, because soil's beds vary and matching any of them is enough to
-//     vanish. Swept over ground energy and flags, oil variant, energy, frost and time; on stone
-//     the same film would land on the grey (159 of 696 cells under 45, against 51), which is why
-//     it is not applied there. Three tiers, because the ground's own state cues fight the film:
-//     ordinary soil, dry to wet, went 8 -> 87. Frozen and cosmic soil are tinted toward ice and
-//     starlight too, and a frozen slick on frozen wet soil is the worst case, 29 (the tier was 6):
-//     oil's frost tint comes after the film, and both cells are drawn as frost, which is true.
-//     Review found that tier missing from the first version of this gate. Char's ash: 22 -> 65.
+//     deep, and the slick that smothers a garden must not be the one slick you cannot find. Each
+//     slick cell is judged against the NEAREST colour anywhere in the bed, not only the cell
+//     under it, because soil's beds vary and matching any of them is enough to vanish. Swept over
+//     ground energy and flags, oil variant, energy, frost and time. The film is not applied on
+//     stone, where it would land on the grey. Three tiers, because the ground's own state cues
+//     fight the film: ordinary soil, soil in every state (frozen and cosmic soil are tinted
+//     toward ice and starlight too), and char's ash. A frozen slick on frozen wet soil is the
+//     worst case: oil's frost tint comes after the film, and both cells are drawn as frost, which
+//     is true.
 {
   const ORDINARY = [0, CELL_FLAG.Wet];
   const EVERY = [...ORDINARY, CELL_FLAG.Frozen, CELL_FLAG.Wet | CELL_FLAG.Frozen, CELL_FLAG.Cosmic, CELL_FLAG.Wet | CELL_FLAG.Cosmic];
@@ -1179,22 +1108,22 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // 13. A HEAD'S OUTLINE. Open air touching a petal is drawn in a deep shade of the plant's own
-//     colour (the owner's pick from the design canvas, 2026-10-22), so a head reads as a drawn
-//     shape with an edge: a petal is one cell, so the tones a reference sheet ramps through
-//     inside each petal cannot exist here, and the edge is the part of that depth that can.
-//     It is drawn on EMPTY cells, which no flower check above looks at, so it gets its own
-//     three questions, each swept over species, placement, petal energy, state and time:
+//     colour, so a head reads as a drawn shape with an edge: a petal is one cell, so the tones a
+//     reference sheet ramps through inside each petal cannot exist here, and the edge is the part
+//     of that depth that can. It is drawn on EMPTY cells, which no flower check above looks at,
+//     so it gets its own three questions, each swept over species, placement, petal energy, state
+//     and time:
+//
 //       - does the ring show against the night it is drawn on? Charred is left out on
 //         purpose: a burnt head has no lit edge, and its ring goes into the dark;
 //       - does it stay an EDGE, darker than the head it outlines, rather than reading as one
 //         more petal that changes the head's shape? Against the head's mean, not the petal it
 //         touches: a poppy's blotch and a sunflower's disc reach the rim, and a ring is the
-//         plant's colour deepened, not darker than its darkest mark (measured, -25 per petal).
+//         plant's colour deepened, not darker than its darkest mark;
 //       - is it absent round a bud and a seed head? Each is one cell on a stalk, and they read
 //         apart from each other only at that cell (check 3), so a ring must not dress either.
 {
-  // Heads stand up to 11 rows over their crown and reach six cells either side (2026-10-29),
-  // so flowers get a board of their own: the shared 26x14 one cut every big head off at the top.
+  // A flower board of its own, as in check 6: big heads outgrow the shared one.
   const { board, colourAt, width: W, height: H } = grid(30, 26);
   const POSITIONS = [[15, 16], [11, 16], [18, 17], [13, 17]];
   const head = (variant, flags, [cx, cy], energy, petals, crown) => board((put) => {
@@ -1219,9 +1148,9 @@ function assertFloor(label, floor, worst, detail) {
     return out;
   };
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  // Every mix of the four flags a head can carry at once, except charred without frost (its
-  // ring goes dark on purpose). Review found single flags were not enough: frost on a charred
-  // petal drew pale while its ring stayed black, 20 from the night.
+  // Every mix of the four flags a head can carry at once, except charred without frost (its ring
+  // goes dark on purpose). Single flags are not enough: states stack, and frost on a charred
+  // petal must frost its ring too.
   const STATES = [];
   for (let m = 0; m < 16; m++) {
     const flags = [CELL_FLAG.Wet, CELL_FLAG.Frozen, CELL_FLAG.Cosmic, CELL_FLAG.Scorched].filter((_, i) => m & (1 << i));
@@ -1230,8 +1159,8 @@ function assertFloor(label, floor, worst, detail) {
   }
   let night = Infinity, nightAt = null, edge = Infinity, edgeAt = null;
   // A ring's colour depends only on its species, its petal's state and the sky behind it, so its
-  // distance from the sky is swept over every distinct tone of the wash, at one placement. The
-  // four picked tones missed the true minimum (119 reported, 117.9 on one cell; review).
+  // distance from the sky is swept over every distinct tone of the wash, at one placement: a few
+  // picked tones miss the true minimum.
   for (let v = 0; v < 8; v++) for (const [state, flags] of STATES) {
     const cells = head(v, flags, POSITIONS[0], 90, true, [95, 200]);
     const [x, y] = besideFlowers(cells, true)[0];
@@ -1254,10 +1183,8 @@ function assertFloor(label, floor, worst, detail) {
   }
   assertFloor("a head's outline against the night it is drawn on", 110, night,
     `worst at ${nightAt}. An outline the night swallows draws no edge at all.`);
-  // 28 since the big heads (the owner's call, 2026-10-29, after a picture of every state): a
-  // head now draws its own dark rim inside it, and its ring cannot go darker without sinking
-  // into the night (the check above). Swept worst 30, a wet, frozen, moonlit sunflower; it
-  // was 40 on the old heads, which had no rim of their own.
+  // 28: a head draws its own dark rim inside it, and its ring cannot go darker without sinking
+  // into the night (the check above). Swept worst 30, a wet, frozen, moonlit sunflower.
   assertFloor("a head's outline is darker than the head it edges (luminance)", 28, edge,
     `worst at ${edgeAt}. A ring as bright as its petal reads as one more petal, and the head changes shape.`);
   let bare = 0, bareAt = null;
@@ -1277,17 +1204,17 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // --------------------------------------------------------------------- water that moves
+//
 // Currents are drawn from the clock and from neighbours, so a pure-function sweep would prove
-// only that the formula runs. The mock the owner picked from tested for a material that does
-// not exist, so its falling streaks never drew and nothing said so. This plays a painted pour
-// on the real engine and judges by the pixels, by where a cell IS, never by the renderer's own
-// reading of it: take any one of the four away and this fails.
+// only that the formula runs, and a test of the renderer's own reading can pass while nothing
+// draws. This plays a painted pour on the real engine and judges by the pixels, by where a cell
+// IS, never by the renderer's own reading of it: take any one of the four away and this fails.
 {
   const { createFallbackEngine } = compileApp("probe-engine", ["engine.ts", "materials.ts"]).load("engine");
   const W = 96, H = 56, POUR_ENDS = 480, SETTLED = 1600;
   const FALL_FLOOR = 80, SURFACE_FLOOR = 100, BODY_FLOOR = 70, BODY_STEP_CAP = 55;
-  // Real water, the owner's word (2026-10-30). Depth is absorption, so a tone falls fast and then
-  // flattens; a stream whitens as it falls and its strands stretch as gravity spreads them.
+  // Depth is absorption, so a tone falls fast and then flattens; a stream whitens as it falls and
+  // its strands stretch as gravity spreads them.
   const DEEP_GAP_FLOOR = 40, DEEP_NIGHT_FLOOR = 120, WHITENS_FLOOR = 12, STRETCH_FLOOR = 1.3, FLASH_CAP = 0.75, STRIPE_CAP = 8, STREAM_DARK_FLOOR = 85, MASS_DARK = 70, MASS_DARK_CAP = 0.02;
   // Foam is the one bright water that holds still: a glint or a dash passes, and the plain body
   // never gets this bright. A brightness bar alone sat above the foam it was hunting (185-207).
@@ -1496,8 +1423,9 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // ------------------------------------------------------------------- heat, as heat behaves
-// Colour is temperature, on one scale shared by fire, lava and embers (the owner's "realism but
-// still pixel art", 2026-10-30). Each must also keep what makes it itself: flicker, crust, grain.
+//
+// Colour is temperature, on one scale shared by fire, lava and embers. Each must also keep what
+// makes it itself: flicker, crust, grain.
 {
   const { createFallbackEngine } = compileApp("probe-heat", ["engine.ts", "materials.ts"]).load("engine");
   const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11;
@@ -1580,7 +1508,7 @@ function assertFloor(label, floor, worst, detail) {
     smokeRise, seeThrough, grain, hotOverWarm: avg(hot) - avg(warm), crustCools, bodyCools, lavaJump, crackOverChar,
   };
   note(`\nHeat on painted scenes: ${inner.length} inner and ${tips.length} tip flame cells, ${body.length} lava body and ${crust.length} crust cells. ${Object.entries(measured).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")}.`);
-  // Each between the build and the same thing sabotaged (2026-10-30): `.tmp/heat2/sab.py`.
+  // Each floor sits between the build's value and the same check sabotaged.
   const LAVA_STEP_CAP = 60, CRACK_CAP = 0.35, LAVA_JUMP_CAP = 90;
   const FLOORS = [
     ["insideOverTip", 55, "A flame's inside has to outshine its tips (81 built, 30 at one heat)."],
@@ -1605,9 +1533,10 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // ---------------------------------------------------------------- moonwater's depth, oil's film
-// The owner's "realism but still pixel art" (2026-10-30). Moonwater takes water's absorption in its
-// own hue and oil's colour follows its thickness. Painted, played, judged by pixels and by where a
-// cell IS: deep or shallow is counted here from the board, never read back from the renderer.
+//
+// Moonwater takes water's absorption in its own hue and oil's colour follows its thickness.
+// Painted, played, judged by pixels and by where a cell IS: deep or shallow is counted here from
+// the board, never read back from the renderer.
 {
   const { createFallbackEngine } = compileApp("probe-liquids", ["engine.ts", "materials.ts"]).load("engine");
   const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11;
@@ -1692,7 +1621,7 @@ function assertFloor(label, floor, worst, detail) {
   };
   const oilBusy = avg(seen.oilBusy);
   note(`\nLiquids on painted scenes: ${seen.moonDeep.length} deep and ${seen.moonShallow.length} shallow moonwater, ${seen.moonUnderWater.length} under water, ${seen.waterDeep.length} deep water, ${seen.slick.length} slick and ${seen.poolTop.length} pool surface cells, ${seen.poolSkin.length} skin and ${seen.poolDeep.length} deep oil. ${Object.entries(measured).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ")}, oilBusy ${oilBusy.toFixed(3)}.`);
-  // Each between the build and the same thing sabotaged (2026-10-30): `.tmp/moonoil/sab.py`.
+  // Each floor sits between the build's value and the same check sabotaged.
   const FLOORS = [
     ["moonFalls", 30, "Moonwater has lost its depth (58 built, 1 flat)."],
     ["moonFromWater", 90, "Deep moonwater has gone to water's navy (108 built, 72 on water's tones)."],
@@ -1714,11 +1643,11 @@ function assertFloor(label, floor, worst, detail) {
 }
 
 // ------------------------------------------------------------------------ solids, as solids break
-// The owner's "realism but still pixel art" (2026-10-31): every solid here is measured from the
-// brush, by where a cell IS on the board. Stone, wood and ice draw from tiles, so two more questions
-// are asked of a whole clean board: whether a tile shows twice, and whether a small piece lands on
-// a blank patch. The first full board had four copies of every knot, and spreading the shapes out
-// to cure that left a player's small mound with no crack on it.
+//
+// Every solid here is measured from the brush, by where a cell IS on the board. Stone, wood and
+// ice draw from tiles, so two more questions are asked of a whole clean board: whether a tile
+// shows twice, and whether a small piece lands on a blank patch. The two pull against each other:
+// spreading a tile's shapes out to stop repeats can leave a small mound with no crack on it.
 {
   const { createFallbackEngine } = compileApp("probe-solids", ["engine.ts", "materials.ts"]).load("engine");
   const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11;
@@ -1805,9 +1734,10 @@ function assertFloor(label, floor, worst, detail) {
     for (const v of j) { while (k < f.length && f[k] <= v) k++; darker += f.length - k; }
     return darker / Math.max(1, f.length * j.length);
   };
-  // Water gathers at a block's lower edge, so a wet wall's dark drips sit there: in mid-face they read as broken joints.
-  // Asked both ways (review): drips on the bottom row and none in mid-face, and beads standing bright, or a wall
-  // that lost its whole wet look would pass the joints and the cap.
+  // Water gathers at a block's lower edge, so a wet wall's dark drips sit there: in mid-face they
+  // read as broken joints. Asked both ways: drips on the bottom row and none in mid-face, and
+  // beads standing bright, or a wall that lost its whole wet look would pass the joints and the
+  // cap.
   const wetL = (x, y) => lum(colourOf(x, y, T, CELL_FLAG.Wet)), wetFace = wallFaces.map(([x, y]) => wetL(x, y)).sort((a, b) => a - b), wetMiddle = wetFace[wetFace.length >> 1];
   const dripShare = (row) => { const cells = wallFaces.filter(([x, y]) => (y & 3) === row); return [cells.filter(([x, y]) => wetL(x, y) < wetMiddle - 20).length / Math.max(1, cells.length), cells.length]; };
   const [midDrips, midFaceCount] = dripShare(2), [bottomDrips, bottomFaceCount] = dripShare(3);
@@ -1817,9 +1747,9 @@ function assertFloor(label, floor, worst, detail) {
   const FW = 220, FH = 140;
   const flat = (kind) => { const cells = new Uint8Array(FW * FH * 8); for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const o = (y * FW + x) * 8; cells[o] = kind; cells[o + 1] = (x * 7 + y * 3) & 7; cells[o + 2] = 90; } return cells; };
   const flatL = (kind) => { const cells = flat(kind), out = new Float32Array(FW * FH); for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const o = (y * FW + x) * 8; out[y * FW + x] = lum(colorForCell({ kind, variant: cells[o + 1], age: 90, energy: 0, flags: 0, time: T, cells, width: FW, height: FH, x, y })); } return out; };
-  // Of the cells that stand out, the share with one standing out a tile's width away, at the worst of
-  // several widths both ways: a review halved wood's tile to 128 and a check of one width still passed.
-  // Only those cells, because a plain body matches itself anywhere and ice is mostly plain body.
+  // Of the cells that stand out, the share with one standing out a tile's width away, at the
+  // worst of several widths both ways: a check of one width passes a tile halved in size. Only
+  // those cells, because a plain body matches itself anywhere and ice is mostly plain body.
   const flatMean = (L) => L.reduce((a, v) => a + v, 0) / L.length;
   const SHIFTS = [[32, 0], [64, 0], [96, 0], [128, 0], [160, 0], [0, 32], [0, 64], [0, 96]];
   const repeats = (L, by, sign) => { const mean = flatMean(L); return Math.max(...SHIFTS.map(([sx, sy]) => { let same = 0, n = 0; for (let y = 8; y < FH - 8 - sy; y++) for (let x = 8; x < FW - 8 - sx; x++) { if ((L[y * FW + x] - mean) * sign <= by) continue; n++; if ((L[(y + sy) * FW + x + sx] - mean) * sign > by) same++; } return same / Math.max(1, n); })); };
@@ -1854,7 +1784,7 @@ function assertFloor(label, floor, worst, detail) {
   const caps = { midDrips, stoneRepeat: repeats(flatStone, 22, -1), woodRepeat: repeats(flatWood, 42, -1), iceRepeat: repeats(flatIce, 24, 1), glintJump, crackShare: measured.crackShare, planeShare: measured.planeShare };
   note(`\nSolids on painted scenes: ${stone.length} stone, ${wood.length} wood, ${iceBody.length} ice with ${iceRim.length} rim and ${iceDeep.length} deep, ${sunny.length}/${shady.length} sand, ${soilTop.length}/${soilDeep.length} soil, ${blockMeans.length} wall blocks with ${wallFaces.length} face and ${wallJoints.length} joint cells. ${Object.entries({ ...measured, ...caps }).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(", ")}.`);
   if (stone.length < 800 || wood.length < 800 || iceBody.length < 500 || iceRim.length < 20 || iceDeep.length < 100 || sunny.length < 30 || shady.length < 30 || surfaceGrains.length < 20 || soilTop.length < 40 || soilDeep.length < 100 || blockMeans.length < 12 || wallFaces.length < 300 || wallJoints.length < 200 || midFaceCount < 100 || bottomFaceCount < 100) failures.push("the solids scene saw too little of something to judge.");
-  // Each between the build and the same thing sabotaged (2026-10-31): `.tmp/solids/sab.py`.
+  // Each floor sits between the build's value and the same check sabotaged.
   const FLOORS = [
     ["faceStep", 4.8, "Stone has lost its faces (6.3 built, 3.6 flat)."],
     ["crackShare", 0.06, "Stone has too few cracks (0.10 built, 0.03 sparse)."],
@@ -1873,7 +1803,7 @@ function assertFloor(label, floor, worst, detail) {
     ["deepOverTopsoil", 14, "Soil has lost its dark topsoil (23 built, 4 without)."],
     ["pebbles", 130, "The earth has lost its pebbles (228 grey cells on a board built, 55 without)."],
     ["blockRatio", 2, "A wall's blocks have stopped holding one tone (7.1 built, 0.3 cell by cell)."],
-    // Each between the build and the joints left under the weather or redrawn faint (2026-12-10).
+    // Each between the build and the joints left under the weather or redrawn faint.
     ["jointsWet", 0.84, "A wet wall has lost its joints under the beads and reads as static (0.89 built, 0.79 faint, 0.68 without)."],
     ["bottomDrips", 0.05, "A wet wall's drips have gone from the bottom of its blocks (0.10 built, 0.00 without, 0.01 with no wet look)."],
     ["wetBeads", 0.12, "A wet wall has lost its beads of condensation (0.24 built, 0.00 without)."],
@@ -1897,16 +1827,13 @@ function assertFloor(label, floor, worst, detail) {
   for (const [name, cap, why] of CAPS) if (!(caps[name] <= cap)) failures.push(`solids: ${name} ${caps[name].toFixed(2)}, cap ${cap}. ${why}`);
 }
 
-// LEAVES READ APART FROM THEIR STALK, AND BY AGE. Realism pass, 2026-12-16: a real stalk is a
-// cooler green than its leaves, and a leaf near the head is a fresher green than one low on
-// the plant. Before it, a leaf could come out 4 redmean from the stalk beside it and the
-// youngest and oldest leaves were the same colour (0), so a plant read as one green zipper.
-// Every plant the sim grows is swept, laid out as `unfurl_leaf` in sim/src/lib.rs lays it: a
-// stalk of 7 to 11 cells (the variant's budget, one more when cosmic), a leaf at every third
-// segment from the base on the side its column picks, two cells long up to segment 4. The
-// first version of this check built only nine-cell stalks, whose youngest and oldest leaves
-// face the same way, and reported 171 while a seven-cell plant's two leaves, facing opposite
-// ways, sat 12 to 25 apart (review, 2026-12-16).
+// LEAVES READ APART FROM THEIR STALK, AND BY AGE: a real stalk is a cooler green than its leaves,
+// and a leaf near the head is a fresher green than one low on the plant, so a plant does not read
+// as one green zipper. Every plant the sim grows is swept, laid out as `unfurl_leaf` in
+// sim/src/lib.rs lays it: a stalk of 7 to 11 cells (the variant's budget, one more when cosmic),
+// a leaf at every third segment from the base on the side its column picks, two cells long up to
+// segment 4. Every length matters: a nine-cell stalk's youngest and oldest leaves face the same
+// way, a seven-cell plant's face opposite ways, and there the light fights the age between them.
 {
   const LW = 26, LH = 18, SOIL = 16;
   const { board: leafBoard, colourAt: leafAt } = grid(LW, LH);
@@ -1941,8 +1868,7 @@ function assertFloor(label, floor, worst, detail) {
     `worst at ${ageAt}. Leaves age down a plant; one green top to bottom reads as a zipper.`);
 }
 
-// SCULPTED HEADS, SPECIES-TRUE SEEDS, POLLEN THE COLOUR OF ITS FLOWER'S. Realism pass,
-// 2026-12-17, the owner's picks from three mocked looks of each (.tmp/heads/).
+// SCULPTED HEADS, SPECIES-TRUE SEEDS, POLLEN THE COLOUR OF ITS FLOWER'S.
 {
   const NAMES = ["cornflower", "poppy", "daisy", "sunflower", "tulip", "lavender", "bluebell", "cosmos"];
   const mean = (cols) => cols.reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map((v) => v / cols.length);
@@ -1973,7 +1899,7 @@ function assertFloor(label, floor, worst, detail) {
         }
       }
     }
-    // Measured 2026-12-17: sculpted, worst 162; the flat tones before it, 0.
+    // Swept worst 162; flat tones score 0.
     assertFloor("a sculpted head's lit side vs its shaded side", 120, Math.round(worst),
       `worst at ${at}. Flat, a head reads as a sticker; lit from the top left it has a front and a back.`);
   }
@@ -1995,14 +1921,13 @@ function assertFloor(label, floor, worst, detail) {
       const d = redmean(looks[a], looks[b]);
       if (d < pair) { pair = d; pairAt = `${NAMES[a]} vs ${NAMES[b]}`; }
     }
-    // Measured 2026-12-17: worst pair 76, sunflower vs cosmos (the one seed every species
-    // used to be: 13).
+    // Worst pair 76, sunflower vs cosmos; one seed look for every species scores 13.
     assertFloor("a patch of dry seed of one species vs another's", 60, Math.round(pair),
       `worst at ${pairAt}. A seed is drawn as what it will grow into; two that match tell a player nothing.`);
-    // A patch's mean hid single grains (review): a grain is lit on one side and shaded where it
-    // sits on another, and those swings let one species' lit grain land on another's plain one
-    // (a lone poppy and bluebell grain, 14 apart). So grain against grain at the same cell, the
-    // way a mixed patch puts them side by side: alone on a wall, alone on dry soil, in a pile.
+    // A patch's mean hides single grains: a grain is lit on one side and shaded where it sits on
+    // another, and those swings can land one species' lit grain on another's plain one. So grain
+    // against grain at the same cell, the way a mixed patch puts them side by side: alone on a
+    // wall, alone on dry soil, in a pile.
     const { board: grainBoard, colourAt: grainAt, width: GW, height: GH } = grid(24, 14);
     let grain = Infinity, grainWhere = null, dryGreen = Infinity, dryGreenAt = null;
     for (const setting of ["wall", "soil", "pile"]) for (let x = 6; x < 18; x++) for (const y of setting === "pile" ? [8, 9, 10, 11] : [GH - 2]) {
@@ -2023,11 +1948,10 @@ function assertFloor(label, floor, worst, detail) {
         if (d < dryGreen) { dryGreen = d; dryGreenAt = `${NAMES[v]}, cell ${x},${y}`; }
       });
     }
-    // Measured 2026-12-17: 27, after the bluebell, cornflower and poppy seeds were moved apart
-    // and a lone grain lost its seam; 11 to 22 on the way.
+    // Worst 27, just over the 24 this repo counts as visible.
     assertFloor("a single dry seed grain of one species vs another's, same cell", 24, Math.round(grain),
       `worst at ${grainWhere}. One grain of a mixed patch has to say what it will grow into.`);
-    // Measured 2026-12-17: 85 (before the fix, 15: both green).
+    // 85; a seed that goes green on touching soil scores 15.
     assertFloor("a dry seed on dry soil vs the same seed watered there", 60, Math.round(dryGreen),
       `worst at ${dryGreenAt}. Touching soil used to draw a dry seed rooted and green, so seeds sown on a bed hid their species.`);
     const { createFallbackEngine } = compileApp("probe-engine", ["engine.ts", "materials.ts"]).load("engine");
@@ -2046,7 +1970,7 @@ function assertFloor(label, floor, worst, detail) {
       const d = redmean(seeds, mound(kind));
       if (d < loose) { loose = d; looseAt = name; }
     }
-    // Measured 2026-12-17: 50, against stone (the old green-flecked seed: 48, against moss).
+    // 50, against stone.
     assertFloor("a painted seed mound vs the nearest other loose material, by mean", 45, Math.round(loose),
       `nearest is ${looseAt}. A seed pile that sums to the colour of another material is that material at a glance.`);
   }
@@ -2073,10 +1997,10 @@ function assertFloor(label, floor, worst, detail) {
     }
     let apart = 0;
     for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) if (redmean(tints[a], tints[b]) >= 45) apart++;
-    // Measured 2026-12-17: 23 of 28 pairs; the one gold every flower used to puff, 9.
+    // 23 of 28 pairs; one shared gold scores 9.
     assertFloor("pollen tinted by its flower: species pairs whose puffs read apart (of 28)", 18, apart,
       "Pollen tells a player which flower it came from only if the tints differ.");
-    // Measured 2026-12-17: worst 232 (the old gold, 274).
+    // Worst 232.
     assertFloor("pollen vs the night, every flower's, young to old", 190, Math.round(night),
       `worst at ${nightAt}. A puff the night swallows is pollen nobody sees.`);
   }
