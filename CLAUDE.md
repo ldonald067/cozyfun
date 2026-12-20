@@ -52,9 +52,8 @@ check fail when it stops witnessing it.
 ## Gotchas that have already cost time
 
 - **A missing wasm does not throw.** It silently drops to the slower JS engine, so a broken
-  deploy looks fine. `npm run deploy:verify` checks that mechanically, along with the
-  question that had no answer at all until 2026-08: whether the running deployment is the
-  commit you think it is. Do not verify a deploy by eye.
+  deploy looks fine. `npm run deploy:verify` checks that mechanically, and whether the
+  running deployment is the commit you think it is. Do not verify a deploy by eye.
 - **A rule that only runs between sessions still needs a visibility gate.** The slow world
   ships correct-and-pointless very easily: cargo tests and parity both pass while the
   effect is four cells nobody would notice. `npm run slow-world:audit` is what asks
@@ -87,9 +86,9 @@ stamps it with the commit and publishes it to **GitHub Pages**, which serves
 fails. The site repo is never involved; it holds one iframe pointing at
 `pixelfun.littlealbumclub.net/embed.html`.
 
-Until 2026-12 the host was Railway. Its `Dockerfile`, `.railway/railway.ts`,
-`scripts/serve-static.mjs` and `npm run config:drift` are still here but nothing runs them;
-`docs/EMBEDDING.md` keeps how that setup worked, for any container host.
+`Dockerfile`, `.railway/railway.ts`, `scripts/serve-static.mjs` and `npm run config:drift`
+belong to the earlier Railway host. Nothing runs them; `docs/EMBEDDING.md` keeps how that
+setup worked, for any container host.
 
 `COZY_BASE` must stay unset for that deploy — it serves from its own root. Set it only when
 handing the build to another server to mount under a path.
@@ -124,15 +123,13 @@ principles the reviewer text depends on. They belong here rather than in the ope
 `npm run visual:qa`, name `sim/src/lib.rs`, and quote `docs/CODE_REVIEW.md`), and a machine
 directory is backed up by nothing, while a push to `main` already protects everything here.
 
-**Keep exactly one copy.** A second copy in `~/.claude/skills/` will shadow these — that is
-not a hypothesis, it is what happened: a tracked copy drifted 175 lines from a user-level one
-and never executed once, while `AGENTS.md` described it as the reviewer this repo spawns.
+**Keep exactly one copy.** A second copy in `~/.claude/skills/` shadows these, and the
+tracked one then silently never runs.
 
 - `/adversarial-review` spawns Codex reviewers against the current diff, picking lenses by
   what the diff touches — parity when an engine changes, perceptual when the renderer does.
-  It has caught real bugs: an unseamed rain loop, a crash-on-read-error, a silently-wrong
-  gate, a shipped feature no player could reach, and a rule whose comment claimed conduction
-  while the code did proximity. Worth running before committing anything substantial.
+  It has caught real bugs, including a shipped feature no player could reach. Worth running
+  before committing anything substantial.
 - `/design-review` is the pure design lens: how an element reads at play zoom, whether it is
   distinguishable from its neighbours, and whether its interactions are findable. It reviews
   PIXELS, never source, and it wants a measurement or a crop behind every claim.
