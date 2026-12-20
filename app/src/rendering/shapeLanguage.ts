@@ -33,7 +33,7 @@ const OIL_KINDS = [MATERIAL.Oil] as const;
 // and timber it grows on. Anything else above it (air, water, a stalk) leaves it at the surface.
 const MAT_COVER = new Uint8Array(256);
 for (const kind of [MATERIAL.Moss, MATERIAL.Fungus, MATERIAL.Soil, MATERIAL.Seed, MATERIAL.Wood, MATERIAL.Sand, MATERIAL.Stone]) MAT_COVER[kind] = 1;
-function coverAbove(cells: Uint8Array, width: number, height: number, x: number, y: number, max: number) {
+function coverAbove(cells: Uint8Array, width: number, x: number, y: number, max: number) {
   let depth = 0;
   while (depth < max && y - 1 - depth >= 0 && MAT_COVER[cells[((y - 1 - depth) * width + x) * CELL_STRIDE]]) depth++;
   return depth;
@@ -458,9 +458,9 @@ function sandColor({ color, variant, energy, flags, time, cells, width, height, 
 // `material:contrast` measures without moving a single pixel on screen. Reading the palette
 // keeps the contrast gate honest about the thing that is actually drawn.
 const SOIL_BEDS: Rgb[] = (() => {
-  const soil = MATERIAL_BY_ID.get(MATERIAL.Soil as MaterialId);
-  const beds = (soil?.palette ?? []).map(hexToRgb);
-  return beds.length ? beds : [hexToRgb(soil?.color ?? "#765238")];
+  const palette = MATERIAL_BY_ID.get(MATERIAL.Soil as MaterialId)?.palette;
+  if (!palette?.length) throw new Error("materials.ts has no palette for Soil");
+  return palette.map(hexToRgb);
 })();
 
 function soilColor({ variant, energy, flags, cells, width, height, x, y }: ShapeContext) {
@@ -926,7 +926,7 @@ function rocketColor({ color, variant, energy, time, x, y }: ShapeContext) {
   return out;
 }
 
-function vaporColor({ kind, color, variant, age, time, cells, width, height, x, y }: ShapeContext) {
+function vaporColor({ kind, variant, age, time, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
   const sameNeighbors = cardinalNeighborCount(cells, width, height, x, y, kind);
   const edge = sameNeighbors < 3;
@@ -2129,7 +2129,7 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
     // stems that hold it up, dark and olive. The top cell takes its cushion's shape, lit at
     // the crown and shadowed in the dip between two cushions; a cell under that is in the
     // cushion's shade, and anything deeper is the old growth.
-    const depth = coverAbove(cells, width, height, x, y, 3);
+    const depth = coverAbove(cells, width, x, y, 3);
     const cushion = MOSS_CUSHION[x & 255];
     if (depth === 0) {
       if (cushion > 0) out = mixRgb(out, damp ? [196, 246, 138] : [170, 214, 98], cushion === 2 ? 0.3 : 0.16);
@@ -2181,7 +2181,7 @@ function growthColor({ kind, color, variant, age, energy, flags, time, cells, wi
   // The mat is mycelium: a skin on top in the colour of what it is eating, the strongest mark
   // it has, over dark matter threaded with pale hyphae (`MYCELIUM`). The mushrooms it pushes up
   // are drawn by `mushroomColor`.
-  const depth = coverAbove(cells, width, height, x, y, 1);
+  const depth = coverAbove(cells, width, x, y, 1);
   const thread = MYCELIUM[tileIndex(x, y)] !== 0;
   const cap = depth === 0;
   const gill = false;

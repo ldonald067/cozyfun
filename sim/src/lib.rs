@@ -1104,16 +1104,11 @@ impl Universe {
                         // were the limit, not the odds — walking past its own material to
                         // the edge of the pool is what lets it actually pump.
                         //
-                        // No output cap here. One was tried — resting once a 5x5 held enough
-                        // of its own material — and no scene could be built in which it
-                        // changed the outcome. The reason recorded for that was wrong, though:
-                        // nothing in the game drinks standing water (water resting on soil,
-                        // sand, wall or stone keeps every cell for 3,000 ticks, measured).
-                        // What bounds a water spring is the move clobber — flowing water
-                        // deleting water — at about 280 cells on the 220x140 board, against
-                        // 8,837 once moving water stops deleting itself. ROADMAP Phase 20
-                        // replaces that accident with a deliberate sink; until it does, the
-                        // clobber cannot be closed on its own. `npm run water:budget` measures it.
+                        // No output cap here: one that rested once a 5x5 held enough of its
+                        // own material changed no scene's outcome. A spring is bounded by its
+                        // liquid's own sink instead: moving water throws mist (`MIST_ODDS`),
+                        // deep lava cools (`LAVA_DEEP_COOLS`) and spring-poured oil fades
+                        // (`OIL_SPRING_FADES`). `npm run water:budget` measures all three.
                         let (cx, cy) = self.xy(idx);
                         let source = cell.energy as u8;
                         for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {

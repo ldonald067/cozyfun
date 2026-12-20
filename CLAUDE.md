@@ -115,9 +115,8 @@ pulled in when you read a file there. Read these when the task touches them, not
 - Asset provenance and licences: `ASSET_CREDITS.md`
 
 These are plain paths on purpose. An `@` link loads the whole file into every chat, and
-these eight came to about 230 KB (roughly 58k tokens) before any work began. The owner runs
-into usage limits, so read them on demand, and `grep -n` for the section you need rather
-than reading a 70 KB file whole.
+together these run to hundreds of KB. The owner runs into usage limits, so read them on
+demand, and `grep -n` for the section you need rather than reading a large file whole.
 
 Two skills ship **in this repo**, under `.claude/skills/`, complete — including the `brain/`
 principles the reviewer text depends on. They belong here rather than in the operator's

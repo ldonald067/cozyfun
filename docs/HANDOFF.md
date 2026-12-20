@@ -13,7 +13,8 @@ Since 2026-12-10 the game is hosted on GitHub Pages, free, instead of Railway; s
 The owner hits usage limits early.
 
 - **Read deep docs in ranges.** `grep -n` for the section you need, then read only those
-  lines. `VISUAL_PIPELINE.md` is 98 KB, `HARNESS.md` 76 KB, `MATERIAL_AUDIT.md` 46 KB.
+  lines. `VISUAL_PIPELINE.md`, `HARNESS.md` and `MATERIAL_AUDIT.md` are each far too large
+  to read whole.
 - **Measure narrowly.** `npm run audit:drift -- --seeds 32 --per-seed --only <ids>` takes a
   couple of minutes; all checks at 8 seeds against `main` takes about five. Keep `--only` to
   about six ids: the cache file is named after the list, and 17 ids made the name too long
