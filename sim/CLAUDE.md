@@ -69,7 +69,8 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
 
 1. Write it here, guarding on `old` state so it cannot depend on iteration order by accident.
 2. Mirror it in `app/src/engine.ts`, matching **`chance()` call order exactly** — a roll on
-   one side but not the other desynchronises both engines permanently.
+   one side but not the other desynchronises both engines permanently. Give its odds a named
+   constant on both sides; `npm run test:parity` fails if a name's value or use count differs.
 3. Add a `#[test]` in `sim/src/tests.rs`, and pair any "X happens" test with an "X does not
    happen when it shouldn't" one. A single-sided test cannot tell a working rule from one
    that always fires.

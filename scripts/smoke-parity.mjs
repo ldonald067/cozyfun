@@ -31,6 +31,47 @@ const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
 const wasm = instance.exports;
 
+// The odds both engines roll are named constants on each side: `const NAME: u32 = N;` in
+// lib.rs and `const NAME = N;` in engine.ts. Every name either side passes to `chance()` must
+// exist on both sides with the same value and be rolled at as many sites, so a value typed
+// differently, or a roll on one side only, fails here by name. Literal odds (the fair coin
+// flips) must match as a set too.
+{
+  const code = (src) => src.split("\n").filter((line) => !/^\s*(\/\/|\*)/.test(line)).join("\n");
+  const rs = code(await readFile(resolve(root, "sim/src/lib.rs"), "utf8"));
+  const ts = code(await readFile(resolve(root, "app/src/engine.ts"), "utf8"));
+  const consts = (src, pattern) => new Map([...src.matchAll(pattern)].map((m) => [m[1], Number(m[2])]));
+  const rsConsts = consts(rs, /^const ([A-Z][A-Z0-9_]*): u32 = (\d+);/gm);
+  const tsConsts = consts(ts, /^const ([A-Z][A-Z0-9_]*) = (\d+);/gm);
+  const rollArgs = (src) => [...src.matchAll(/\bchance\(/g)].map((m) => {
+    let depth = 1, i = m.index + m[0].length;
+    const start = i;
+    while (depth && i < src.length) depth += src[i] === "(" ? 1 : src[i] === ")" ? -1 : 0, i++;
+    return src.slice(start, i - 1);
+  });
+  const tally = (args) => {
+    const names = new Map(), literals = [];
+    for (const arg of args) {
+      if (/^\s*\d+\s*$/.test(arg)) literals.push(Number(arg));
+      for (const [name] of arg.matchAll(/\b[A-Z][A-Z0-9_]+\b/g)) {
+        if (rsConsts.has(name) || tsConsts.has(name)) names.set(name, (names.get(name) ?? 0) + 1);
+      }
+    }
+    return { names, literals: literals.sort((a, b) => a - b).join(",") };
+  };
+  const r = tally(rollArgs(rs)), t = tally(rollArgs(ts));
+  const problems = [];
+  for (const name of new Set([...r.names.keys(), ...t.names.keys()])) {
+    const [rv, tv] = [rsConsts.get(name), tsConsts.get(name)];
+    if (rv !== tv) problems.push(`${name} is ${rv ?? "missing"} in lib.rs and ${tv ?? "missing"} in engine.ts`);
+    const [rn, tn] = [r.names.get(name) ?? 0, t.names.get(name) ?? 0];
+    if (rn !== tn) problems.push(`${name} is rolled ${rn} time(s) in lib.rs and ${tn} in engine.ts`);
+  }
+  if (r.literals !== t.literals) problems.push(`literal odds differ: lib.rs [${r.literals}], engine.ts [${t.literals}]`);
+  if (problems.length) throw new Error(`The engines' odds disagree:\n  ${problems.join("\n  ")}`);
+  console.log(`mirrored odds: ${r.names.size} named odds agree in both engines`);
+}
+
 const STRIDE = 8;
 const BYTE_NAME = ["kind", "variant", "age.lo", "age.hi", "energy.lo", "energy.hi", "flags.lo", "flags.hi"];
 

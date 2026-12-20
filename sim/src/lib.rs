@@ -365,6 +365,77 @@ const LAVA_CREEPS: u32 = 8;
 /// At 250 an oil spring holds about 7.3% of the 220x140 board from tick 4,000 to 16,000, the
 /// size of a water spring's lake. Oil a player pours never fades.
 const OIL_SPRING_FADES: u32 = 250;
+
+// Rule odds: each is one roll in N. engine.ts declares the same names with the same
+// values, and `npm run test:parity` fails if the two disagree.
+// Fire, lava and embers.
+const FIRE_SMOKES: u32 = 7;
+const FIRE_BURNS_OUT: u32 = 18;
+const FIRE_BOILS_MOONWATER: u32 = 2;
+const FIRE_GLASSES_SAND: u32 = 7;
+const LAVA_BOILS_MOONWATER: u32 = 3;
+const LAVA_GLASSES_SAND: u32 = 4;
+const LAVA_IGNITES: u32 = 3;
+const LAVA_EDGE_COOLS: u32 = 8;
+const QUENCHED_LAVA_SETS: u32 = 3;
+const COOLED_LAVA_SETS: u32 = 4;
+const WALL_THAWS_BY_FLAME: u32 = 6;
+const WALL_DRIES_BY_FLAME: u32 = 10;
+const DOUSED_EMBER_STEAMS: u32 = 2;
+const EMBER_SMOKES: u32 = 9;
+// Water, ice and steam.
+const HOT_WATER_STEAMS: u32 = 20;
+const MOONWATER_STARS_OIL: u32 = 4;
+const CHAR_WASHES: u32 = 12;
+const SOOT_RINSES: u32 = 5;
+const SOAKED_STONE_ERODES: u32 = 2000;
+const ICE_FREEZES_WATER: u32 = 5;
+const ICE_FREEZES_MOONWATER: u32 = 10;
+const ICE_FROSTS_STEAM: u32 = 4;
+const ICE_FROSTS_FREEZABLE: u32 = 4;
+const STEAM_FREEZES_BY_ICE: u32 = 5;
+const STEAM_CONDENSES_ON_STONE: u32 = 4;
+const STEAM_CONDENSES_ON_GLASS: u32 = 4;
+// Stardust, motes, meteors, rockets and sparks.
+const STARDUST_CHARGES_LIFE: u32 = 12;
+const STARDUST_CHARGES_SOIL: u32 = 14;
+const STARDUST_SPARKLES_FIRE: u32 = 2;
+const STARDUST_ETCHES_STONE: u32 = 12;
+const STARDUST_SHEENS_OIL: u32 = 12;
+const SETTLED_MOTE_STIRS: u32 = 3;
+const METEOR_LEAVES_STARDUST: u32 = 2;
+const METEOR_SPLASHES_FIRE: u32 = 3;
+const METEOR_GLASSES_SAND: u32 = 2;
+const METEOR_TRAIL_SPARKS: u32 = 3;
+const ROCKET_SWAYS: u32 = 3;
+const ROCKET_SHEDS_SPARK: u32 = 3;
+const ROCKET_SHEDS_SMOKE: u32 = 2;
+const BURST_IGNITES: u32 = 3;
+const SPARK_LEAVES_STARDUST: u32 = 6;
+// Soil, plants and fungus. A `_COSMIC` value is for a stardust-charged cell.
+const SOIL_GREENS: u32 = 12;
+const SOIL_GREENS_COSMIC: u32 = 7;
+const SEED_SPROUTS: u32 = 8;
+const SEED_SPROUTS_COSMIC: u32 = 4;
+const SEED_ROTS_BY_FUNGUS: u32 = 10;
+const MOSS_SMOTHERS_SEED: u32 = 12;
+const STEM_GROWS: u32 = 4;
+const PETAL_OPENS: u32 = 3;
+const PETAL_OPENS_COSMIC: u32 = 2;
+const POLLEN_LEAVES: u32 = 200;
+const POLLEN_LEAVES_COSMIC: u32 = 90;
+const SPENT_PETAL_FALLS: u32 = 400;
+const MOSS_DRIPS_DEW: u32 = 60;
+const DRY_MOSS_ACTS: u32 = 120;
+const MOSS_SPREADS_SOFT: u32 = 8;
+const MOSS_SPREADS_STONE: u32 = 10;
+const FUNGUS_ACTS: u32 = 48;
+const FUNGUS_TAKES_SEED: u32 = 4;
+const FUNGUS_TAKES_MOSS: u32 = 7;
+const FUNGUS_SPREADS: u32 = 5;
+const FAIRY_RING_SOWS: u32 = 10;
+const FUNGUS_STARVES: u32 = 20;
+
 /// Mist is cool vapour — steam at the bottom of its energy range, so it reads as a faint
 /// sheen rather than as a kettle.
 const MIST_ENERGY: u16 = 30;
@@ -1212,9 +1283,9 @@ impl Universe {
                     }
                     for nidx in neighbors {
                         let other = old[nidx];
-                        if other.flags & FLAG_FROZEN != 0 && touching_flame && self.chance(6) {
+                        if other.flags & FLAG_FROZEN != 0 && touching_flame && self.chance(WALL_THAWS_BY_FLAME) {
                             next[nidx].flags = thawed_flags(other.kind, next[nidx].flags);
-                        } else if other.flags & FLAG_WET != 0 && self.chance(10) {
+                        } else if other.flags & FLAG_WET != 0 && self.chance(WALL_DRIES_BY_FLAME) {
                             next[nidx].flags &= !FLAG_WET;
                         }
                     }
@@ -1236,7 +1307,7 @@ impl Universe {
                         }
                         if other.kind == Material::Moonwater as u8 {
                             dampened = true;
-                            if self.chance(2) {
+                            if self.chance(FIRE_BOILS_MOONWATER) {
                                 next[nidx] = Cell::new(Material::Steam as u8, other.variant, 180);
                             }
                         }
@@ -1246,7 +1317,7 @@ impl Universe {
                             }
                             continue;
                         }
-                        if other.kind == Material::Sand as u8 && cell.energy > 190 && self.chance(7) {
+                        if other.kind == Material::Sand as u8 && cell.energy > 190 && self.chance(FIRE_GLASSES_SAND) {
                             next[nidx] = Cell::new(Material::Glass as u8, other.variant, 0);
                             continue;
                         }
@@ -1268,7 +1339,7 @@ impl Universe {
                         let other = old[nidx];
                         if other.kind == Material::Water as u8 || other.kind == Material::Moonwater as u8 {
                             cooling += if other.kind == Material::Moonwater as u8 { 50 } else { 72 };
-                            if other.kind == Material::Water as u8 || self.chance(3) {
+                            if other.kind == Material::Water as u8 || self.chance(LAVA_BOILS_MOONWATER) {
                                 next[nidx] = Cell::new(Material::Steam as u8, other.variant, 220);
                             }
                         }
@@ -1278,27 +1349,27 @@ impl Universe {
                             }
                             continue;
                         }
-                        if other.kind == Material::Sand as u8 && self.chance(4) {
+                        if other.kind == Material::Sand as u8 && self.chance(LAVA_GLASSES_SAND) {
                             next[nidx] = Cell::new(Material::Glass as u8, other.variant, 0);
                             continue;
                         }
-                        if is_flammable(other.kind) && self.chance(3) {
+                        if is_flammable(other.kind) && self.chance(LAVA_IGNITES) {
                             next[nidx] = ignited_cell(other, 240);
                         }
                     }
                     if cooling > 0 && next[idx].kind == Material::Lava as u8 {
                         next[idx].energy = next[idx].energy.saturating_sub(cooling);
-                        if next[idx].energy < 90 && self.chance(3) {
+                        if next[idx].energy < 90 && self.chance(QUENCHED_LAVA_SETS) {
                             next[idx] = Cell::new(Material::Stone as u8, cell.variant, 0);
                         }
                     } else if next[idx].kind == Material::Lava as u8
-                        && self.chance(if hot_neighbors < 3 { 8 } else { LAVA_DEEP_COOLS })
+                        && self.chance(if hot_neighbors < 3 { LAVA_EDGE_COOLS } else { LAVA_DEEP_COOLS })
                     {
                         // Lava cools on its own, exposed edges fastest, so pools crust
                         // edge-inward and nothing stays molten forever without a heat source.
                         // Deep lava cooling too is what keeps a kept pool from lasting forever.
                         next[idx].energy = next[idx].energy.saturating_sub(4);
-                        if next[idx].energy < 60 && self.chance(4) {
+                        if next[idx].energy < 60 && self.chance(COOLED_LAVA_SETS) {
                             next[idx] = Cell::new(Material::Stone as u8, cell.variant, 0);
                         }
                     }
@@ -1309,7 +1380,7 @@ impl Universe {
                         if (other.kind == Material::Seed as u8
                             || other.kind == Material::Moss as u8
                             || other.kind == Material::Flower as u8)
-                            && self.chance(12)
+                            && self.chance(STARDUST_CHARGES_LIFE)
                         {
                             next[nidx].energy = next[nidx].energy.saturating_add(24).min(255);
                             next[nidx].flags |= FLAG_COSMIC;
@@ -1319,17 +1390,17 @@ impl Universe {
                             next[nidx].flags = FLAG_COSMIC;
                         }
                         if (other.kind == Material::Soil as u8 || other.kind == Material::Fungus as u8)
-                            && self.chance(14)
+                            && self.chance(STARDUST_CHARGES_SOIL)
                         {
                             next[nidx].energy = next[nidx].energy.saturating_add(18).min(255);
                             next[nidx].flags |= FLAG_COSMIC;
                         }
-                        if other.kind == Material::Fire as u8 && self.chance(2) {
+                        if other.kind == Material::Fire as u8 && self.chance(STARDUST_SPARKLES_FIRE) {
                             next[nidx] = Cell::new(Material::Stardust as u8, other.variant, 140);
                             next[nidx].flags = FLAG_COSMIC;
                         }
                         if (other.kind == Material::Stone as u8 || other.kind == Material::Wall as u8)
-                            && self.chance(12)
+                            && self.chance(STARDUST_ETCHES_STONE)
                         {
                             next[nidx].flags |= FLAG_COSMIC;
                             next[nidx].energy = next[nidx].energy.max(36);
@@ -1338,7 +1409,7 @@ impl Universe {
                         // firework (see the oil arm). Oil is painted at energy 0, and a cell at 0
                         // loses its cosmic flag in `age_and_decay`, so the sheen lifts it as the
                         // etch above does; oil drains nothing, so the sheen stays.
-                        if other.kind == Material::Oil as u8 && self.chance(12) {
+                        if other.kind == Material::Oil as u8 && self.chance(STARDUST_SHEENS_OIL) {
                             next[nidx].flags |= FLAG_COSMIC;
                             next[nidx].energy = next[nidx].energy.max(36);
                         }
@@ -1364,7 +1435,7 @@ impl Universe {
                     // pond rinsing a sunken stone on tick 1 with zero water moves.
                     let (cx, cy) = self.xy(idx);
                     let water_can_flow = self.liquid_can_flow(cx, cy, old);
-                    if !is_moonwater && cell.energy > 150 && self.chance(20) {
+                    if !is_moonwater && cell.energy > 150 && self.chance(HOT_WATER_STEAMS) {
                         // Simmering water vents a wisp and loses heat to evaporation.
                         self.emit_vapor_from(idx, old, next, Material::Steam as u8, cell.variant, 120);
                         next[idx].energy = next[idx].energy.saturating_sub(40);
@@ -1381,7 +1452,7 @@ impl Universe {
                             next[idx].energy = next[idx].energy.saturating_sub(given);
                             continue;
                         }
-                        if is_moonwater && other.kind == Material::Oil as u8 && self.chance(4) {
+                        if is_moonwater && other.kind == Material::Oil as u8 && self.chance(MOONWATER_STARS_OIL) {
                             next[nidx] = Cell::new(Material::Stardust as u8, other.variant, 150);
                             continue;
                         }
@@ -1404,7 +1475,7 @@ impl Universe {
                         if other.kind == Material::Ember as u8
                             && other.energy < COLD_CHAR_ENERGY
                             && water_can_flow
-                            && self.chance(12)
+                            && self.chance(CHAR_WASHES)
                         {
                             // Charcoal wash: RUNNING water crumbles cold char away. The comment
                             // always said running; the code took any touching water, so a hearth
@@ -1487,7 +1558,7 @@ impl Universe {
                             // stone sank into the pond and lost its scorch within a tick or two,
                             // so the shock was never seen. The roll comes after the flow test,
                             // so still water takes no roll at all.
-                            if next[nidx].flags & FLAG_SCORCHED != 0 && water_can_flow && self.chance(5) {
+                            if next[nidx].flags & FLAG_SCORCHED != 0 && water_can_flow && self.chance(SOOT_RINSES) {
                                 next[nidx].flags &= !FLAG_SCORCHED;
                             }
                             // `next[idx].kind == cell.kind` is an OWNERSHIP check, not a
@@ -1501,7 +1572,7 @@ impl Universe {
                                 && next[idx].kind == cell.kind
                                 && next[nidx].energy >= 250
                                 && water_can_move
-                                && self.chance(2000)
+                                && self.chance(SOAKED_STONE_ERODES)
                             {
                                 // Erosion: fully saturated stone wears into a wet grain, and the
                                 // water TAKES it — the grain drops into the cell the water was in
@@ -1540,7 +1611,7 @@ impl Universe {
                             if is_moonwater {
                                 next[nidx].flags |= FLAG_COSMIC;
                             }
-                            if next[nidx].flags & FLAG_SCORCHED != 0 && water_can_flow && self.chance(5) {
+                            if next[nidx].flags & FLAG_SCORCHED != 0 && water_can_flow && self.chance(SOOT_RINSES) {
                                 next[nidx].flags &= !FLAG_SCORCHED;
                             }
                         }
@@ -1562,15 +1633,15 @@ impl Universe {
                     }
                     for nidx in neighbors {
                         let other = old[nidx];
-                        if other.kind == Material::Water as u8 && other.energy <= ICE_TEMP && self.chance(5) {
+                        if other.kind == Material::Water as u8 && other.energy <= ICE_TEMP && self.chance(ICE_FREEZES_WATER) {
                             next[nidx] = Cell::new(Material::Ice as u8, other.variant, 90);
-                        } else if other.kind == Material::Moonwater as u8 && self.chance(10) {
+                        } else if other.kind == Material::Moonwater as u8 && self.chance(ICE_FREEZES_MOONWATER) {
                             next[nidx] = Cell::new(Material::Ice as u8, other.variant, 110);
                             next[nidx].flags = FLAG_COSMIC;
                         } else if other.kind == Material::Steam as u8 {
                             // A puff never frosts: it would make ice, and bring heat, out of
                             // vapour that was never water.
-                            if other.flags & FLAG_PUFF != 0 || !self.chance(4) {
+                            if other.flags & FLAG_PUFF != 0 || !self.chance(ICE_FROSTS_STEAM) {
                                 continue;
                             }
                             // Frost from steam brings the steam's heat into the ice, all of it
@@ -1595,7 +1666,7 @@ impl Universe {
                                 next[nidx].flags = (next[nidx].flags | FLAG_FROZEN) & !FLAG_SCORCHED;
                                 next[nidx].energy = next[nidx].energy.max(88);
                             }
-                        } else if is_freezable(other.kind) && self.chance(4) {
+                        } else if is_freezable(other.kind) && self.chance(ICE_FROSTS_FREEZABLE) {
                             next[nidx].flags |= FLAG_FROZEN;
                             next[nidx].energy = next[nidx].energy.max(72);
                         }
@@ -1617,7 +1688,7 @@ impl Universe {
                         }
                         continue;
                     }
-                    if ice_nearby && self.chance(5) {
+                    if ice_nearby && self.chance(STEAM_FREEZES_BY_ICE) {
                         next[idx] = Cell::new(Material::Ice as u8, cell.variant, 70);
                     }
                     let hot_nearby = neighbors.iter().any(|&nidx| is_hot(old[nidx].kind));
@@ -1634,7 +1705,7 @@ impl Universe {
                                 // pond: a meteor shocked into scorched stone lost its scorch within
                                 // 5-11 ticks on 7 seeds of 8, so the shock was never seen.
                                 next[nidx].flags |= FLAG_WET;
-                                if other.kind == Material::Stone as u8 && self.chance(4) {
+                                if other.kind == Material::Stone as u8 && self.chance(STEAM_CONDENSES_ON_STONE) {
                                     next[idx] = Cell::new(Material::Water as u8, cell.variant, 50);
                                 }
                             } else if other.kind == Material::Glass as u8 {
@@ -1642,7 +1713,7 @@ impl Universe {
                                 // so a sealed glass terrarium keeps its moisture cycling.
                                 next[nidx].energy = next[nidx].energy.saturating_add(46).min(255);
                                 next[nidx].flags |= FLAG_WET;
-                                if self.chance(4) {
+                                if self.chance(STEAM_CONDENSES_ON_GLASS) {
                                     next[idx] = Cell::new(Material::Water as u8, cell.variant, 50);
                                 }
                             }
@@ -1676,7 +1747,7 @@ impl Universe {
                             // The bed gets this roll only on the tick water first reaches it, so
                             // at 1 in 6 a doused burning log billowed into a cloud half the size:
                             // about 60 cells at its biggest against 120, over 16 seeds.
-                            if cell.energy > 40 && self.chance(2) {
+                            if cell.energy > 40 && self.chance(DOUSED_EMBER_STEAMS) {
                                 next[nidx] = Cell::new(Material::Steam as u8, other.variant, 170);
                             }
                             continue;
@@ -1709,7 +1780,7 @@ impl Universe {
                             next[nidx] = ignited_cell(other, 210);
                         }
                     }
-                    if cell.energy > 90 && self.chance(9) {
+                    if cell.energy > 90 && self.chance(EMBER_SMOKES) {
                         self.emit_vapor_from(idx, old, next, Material::Smoke as u8, cell.variant, 80);
                     }
                 }
@@ -1941,7 +2012,7 @@ impl Universe {
             && next[idx].kind == Material::Soil as u8
             && next[idx].energy > 140
             && cell.age > 10
-            && self.chance(if next[idx].flags & FLAG_COSMIC != 0 { 7 } else { 12 })
+            && self.chance(if next[idx].flags & FLAG_COSMIC != 0 { SOIL_GREENS_COSMIC } else { SOIL_GREENS })
         {
             next[idx] = Cell::new(Material::Moss as u8, cell.variant, 90);
             next[idx].flags = FLAG_WET;
@@ -2164,13 +2235,13 @@ impl Universe {
             return;
         }
         let (x, y) = self.xy(idx);
-        if self.chance(7) && y > 0 {
+        if self.chance(FIRE_SMOKES) && y > 0 {
             let target = self.idx(x as u32, (y - 1) as u32);
             if old[target].is_empty() && next[target].is_empty() {
                 next[target] = Cell::new(Material::Smoke as u8, cell.variant, 80);
             }
         }
-        if self.chance(18) {
+        if self.chance(FIRE_BURNS_OUT) {
             next[idx] = Cell::new(Material::Smoke as u8, cell.variant, 70);
         }
     }
@@ -2205,7 +2276,7 @@ impl Universe {
                 && neighbors
                     .iter()
                     .any(|&nidx| old[nidx].kind == Material::Fungus as u8)
-                && self.chance(10)
+                && self.chance(SEED_ROTS_BY_FUNGUS)
             {
                 next[idx] = Cell::new(Material::Fungus as u8, cell.variant, 90);
                 next[idx].flags = FLAG_WET;
@@ -2243,7 +2314,7 @@ impl Universe {
                     && cell.age > 30
                     && cell.energy > 70
                     && !self.plant_nearby(x, y, old, next)
-                    && self.chance(if cosmic { 4 } else { 8 })
+                    && self.chance(if cosmic { SEED_SPROUTS_COSMIC } else { SEED_SPROUTS })
                 {
                     next[idx] = Cell::new(
                         Material::Stem as u8,
@@ -2257,7 +2328,7 @@ impl Universe {
                     return;
                 }
             }
-            if below.kind == Material::Moss as u8 && wet && cell.energy > 110 && self.chance(12) {
+            if below.kind == Material::Moss as u8 && wet && cell.energy > 110 && self.chance(MOSS_SMOTHERS_SEED) {
                 next[idx] = Cell::new(Material::Moss as u8, cell.variant, 100);
                 next[idx].flags = FLAG_WET;
             }
@@ -2335,7 +2406,7 @@ impl Universe {
             return;
         }
         let above = self.idx(x as u32, (y - 1) as u32);
-        if !is_growable(old[above].kind) || !is_growable(next[above].kind) || !self.chance(4) {
+        if !is_growable(old[above].kind) || !is_growable(next[above].kind) || !self.chance(STEM_GROWS) {
             return;
         }
         let cosmic = cell.flags & FLAG_COSMIC != 0;
@@ -2616,7 +2687,7 @@ impl Universe {
             && cell.energy > CROWN_RESERVE
             && cell.age > 12
             && !self.head_in_reach(x, y, cell.variant, old, next)
-            && self.chance(if cosmic { 2 } else { 3 })
+            && self.chance(if cosmic { PETAL_OPENS_COSMIC } else { PETAL_OPENS })
         {
             if let Some(petal) = self.next_petal_site(idx, cell.variant, old, next) {
                 // A head's arc starts when it opens, not when its bud formed: a bud that waited
@@ -2636,7 +2707,7 @@ impl Universe {
         if cell.energy > POLLEN_RESERVE
             && cell.age > 24
             && (cell.flags & FLAG_ROOTED == 0 || self.own_petal_beside(x, y, cell.variant, old))
-            && self.chance(if cosmic { 90 } else { 200 })
+            && self.chance(if cosmic { POLLEN_LEAVES_COSMIC } else { POLLEN_LEAVES })
         {
             let start =
                 (cell.variant as usize).wrapping_add(cell.age as usize) % FACE_OFFSETS.len();
@@ -2657,7 +2728,7 @@ impl Universe {
         if cell.flags & FLAG_ROOTED == 0
             && cell.age > PETAL_SHED_AGE
             && cell.energy < POLLEN_RESERVE
-            && self.chance(400)
+            && self.chance(SPENT_PETAL_FALLS)
         {
             next[idx] = Cell::new(Material::Pollen as u8, cell.variant, 150);
             next[idx].flags = (cell.flags & FLAG_COSMIC) | FLAG_PETAL;
@@ -2672,13 +2743,13 @@ impl Universe {
         // Dew drip: saturated moss hanging over open air sheds a droplet, spending stored water.
         if cell.flags & FLAG_WET != 0 && cell.energy > 90 && y + 1 < self.height as i32 {
             let below = self.idx(x as u32, (y + 1) as u32);
-            if old[below].is_empty() && next[below].is_empty() && self.chance(60) {
+            if old[below].is_empty() && next[below].is_empty() && self.chance(MOSS_DRIPS_DEW) {
                 next[below] = Cell::new(Material::Water as u8, cell.variant, 26);
                 next[idx].energy = next[idx].energy.saturating_sub(24);
             }
         }
         let wet = cell.flags & FLAG_WET != 0 || cell.energy > 70;
-        if !(wet || self.chance(120)) {
+        if !(wet || self.chance(DRY_MOSS_ACTS)) {
             return;
         }
         // Well-watered moss colonizes in a visible burst instead of one patch at a time.
@@ -2696,11 +2767,11 @@ impl Universe {
             let stone_substrate = other.kind == Material::Stone as u8;
             let wall_substrate = other.kind == Material::Wall as u8;
             let mut spread = false;
-            if soft_substrate && (cell.energy > 110 || damp_substrate || self.chance(8)) {
+            if soft_substrate && (cell.energy > 110 || damp_substrate || self.chance(MOSS_SPREADS_SOFT)) {
                 next[nidx] = Cell::new(Material::Moss as u8, other.variant, 70);
                 next[nidx].flags = if wet { FLAG_WET } else { 0 };
                 spread = true;
-            } else if stone_substrate && damp_substrate && (cell.energy > 120 || self.chance(10)) {
+            } else if stone_substrate && damp_substrate && (cell.energy > 120 || self.chance(MOSS_SPREADS_STONE)) {
                 next[nidx] = Cell::new(Material::Moss as u8, other.variant, 58);
                 next[nidx].flags = FLAG_WET;
                 spread = true;
@@ -2759,7 +2830,7 @@ impl Universe {
             return;
         }
         let (x, y) = self.xy(idx);
-        if !self.chance(48) {
+        if !self.chance(FUNGUS_ACTS) {
             return;
         }
         let mut has_food = false;
@@ -2778,7 +2849,7 @@ impl Universe {
             if other.kind == Material::Seed as u8
                 && other.flags & FLAG_FROZEN == 0
                 && (other.flags & FLAG_WET != 0 || other.energy > 70)
-                && self.chance(4)
+                && self.chance(FUNGUS_TAKES_SEED)
             {
                 next[nidx] = Cell::new(Material::Fungus as u8, other.variant, 90);
                 next[nidx].flags = FLAG_WET;
@@ -2787,7 +2858,7 @@ impl Universe {
             if other.kind == Material::Moss as u8
                 && other.flags & FLAG_FROZEN == 0
                 && (other.flags & FLAG_WET != 0 || other.energy > 90 || other.age > 120)
-                && self.chance(7)
+                && self.chance(FUNGUS_TAKES_MOSS)
             {
                 next[nidx] = Cell::new(Material::Fungus as u8, other.variant, 80);
                 next[nidx].flags = other.flags & FLAG_WET;
@@ -2797,11 +2868,11 @@ impl Universe {
                 || other.kind == Material::Moss as u8
                 || other.kind == Material::Soil as u8)
                 && other.flags & FLAG_FROZEN == 0
-                && self.chance(5)
+                && self.chance(FUNGUS_SPREADS)
             {
                 // Fairy ring: a cosmic-charged fungus occasionally sows a stardust grain
                 // where it would digest, spending its charge on the gift instead of spreading.
-                if cell.flags & FLAG_COSMIC != 0 && self.chance(10) {
+                if cell.flags & FLAG_COSMIC != 0 && self.chance(FAIRY_RING_SOWS) {
                     next[nidx] = Cell::new(Material::Stardust as u8, other.variant, 180);
                     next[idx].flags &= !FLAG_COSMIC;
                 } else {
@@ -2824,7 +2895,7 @@ impl Universe {
         }
         // Starvation collapse: an old fungus with nothing left to digest crumbles back
         // into fresh soil, closing the soil -> moss -> fungus -> soil loop.
-        if cell.age > 600 && !has_food && self.chance(20) {
+        if cell.age > 600 && !has_food && self.chance(FUNGUS_STARVES) {
             next[idx] = Cell::new(Material::Soil as u8, cell.variant, 0);
         }
     }
@@ -2976,7 +3047,7 @@ impl Universe {
         // Settled motes mostly rest where they landed instead of jittering sideways.
         let supported =
             y + 1 >= self.height as i32 || !old[self.idx(x as u32, (y + 1) as u32)].is_empty();
-        if supported && !self.chance(3) {
+        if supported && !self.chance(SETTLED_MOTE_STIRS) {
             return;
         }
         let side = if self.chance(2) { 1 } else { -1 };
@@ -3002,7 +3073,7 @@ impl Universe {
             return;
         }
 
-        next[idx] = if self.chance(2) {
+        next[idx] = if self.chance(METEOR_LEAVES_STARDUST) {
             Cell::new(Material::Stardust as u8, cell.variant, 180)
         } else {
             Cell::new(Material::Stone as u8, cell.variant, 0)
@@ -3010,11 +3081,11 @@ impl Universe {
         for nidx in self.neighbor_indices(x, y) {
             if old[nidx].kind == Material::Moonwater as u8 {
                 next[nidx] = Cell::new(Material::Stardust as u8, old[nidx].variant, 190);
-            } else if old[nidx].is_empty() && self.chance(3) {
+            } else if old[nidx].is_empty() && self.chance(METEOR_SPLASHES_FIRE) {
                 next[nidx] = Cell::new(Material::Fire as u8, cell.variant, 190);
             } else if heat_softens_cell(next, nidx, old[nidx], 72) {
                 continue;
-            } else if old[nidx].kind == Material::Sand as u8 && self.chance(2) {
+            } else if old[nidx].kind == Material::Sand as u8 && self.chance(METEOR_GLASSES_SAND) {
                 next[nidx] = Cell::new(Material::Glass as u8, old[nidx].variant, 0);
             } else if old[nidx].kind == Material::Glass as u8 {
                 // The crack runs one pane-width further than the strike. Converting only the
@@ -3051,7 +3122,7 @@ impl Universe {
     /// they met nothing its impact did not light the same tick: no powder lit before a meteor
     /// stopped, on 32 of 32 seeds. Fanned, they reach a fuse or a slick the meteor only passes.
     fn leave_meteor_trail(&mut self, vacated: usize, next: &mut [Cell]) {
-        if next[vacated].is_empty() && self.chance(3) {
+        if next[vacated].is_empty() && self.chance(METEOR_TRAIL_SPARKS) {
             let dir = SPARK_DOWN - 1 + (self.rand() % 3) as u8;
             next[vacated] = Cell::new(Material::Spark as u8, dir, 90);
         }
@@ -3068,7 +3139,7 @@ impl Universe {
             return;
         }
         self.light_touching_powder(x, y, old, next, cell.flags & FLAG_COSMIC != 0);
-        let sway = if self.chance(3) {
+        let sway = if self.chance(ROCKET_SWAYS) {
             if self.tick_count % 2 == 0 { 1 } else { -1 }
         } else {
             0
@@ -3094,9 +3165,9 @@ impl Universe {
         let climbed = self.idx(nx as u32, (y - 1) as u32);
         self.try_move(climbed, nx, y - 2, flying, old, next, true);
         if next[idx].is_empty() {
-            if self.chance(3) {
+            if self.chance(ROCKET_SHEDS_SPARK) {
                 next[idx] = Cell::new(Material::Spark as u8, SPARK_DOWN, 110);
-            } else if self.chance(2) {
+            } else if self.chance(ROCKET_SHEDS_SMOKE) {
                 next[idx] = Cell::new(Material::Smoke as u8, cell.variant, 70);
             }
         }
@@ -3172,7 +3243,7 @@ impl Universe {
                     next[nidx] =
                         Cell::new(Material::Spark as u8, dir as u8, if dist == 1 { 235 } else { 215 });
                     next[nidx].flags = star;
-                } else if dist == 1 && is_flammable(other.kind) && self.chance(3) {
+                } else if dist == 1 && is_flammable(other.kind) && self.chance(BURST_IGNITES) {
                     next[nidx] = ignited_cell(other, 200);
                 }
             }
@@ -3186,7 +3257,7 @@ impl Universe {
         next[idx].energy = next[idx].energy.saturating_sub(10);
         if next[idx].energy < COLD_CHAR_ENERGY {
             // A star shell's sparks all burn out into stardust, so it rains glitter.
-            next[idx] = if cell.flags & FLAG_COSMIC != 0 || self.chance(6) {
+            next[idx] = if cell.flags & FLAG_COSMIC != 0 || self.chance(SPARK_LEAVES_STARDUST) {
                 Cell::new(Material::Stardust as u8, cell.variant, 120)
             } else {
                 Cell::empty()
