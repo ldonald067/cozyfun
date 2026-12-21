@@ -1,15 +1,15 @@
 # Resuming after a break
 
-The project was paused on 2026-11-03 at `bde2e81`, green in CI and live. This page is for the
-first hour after picking it up again, possibly on a new machine, possibly with a different
-assistant or none. Everything here was true on that date; check each step rather than trusting it.
+This page is for the first hour after picking the project up again, possibly on a new machine,
+possibly with a different assistant or none. It was written for a pause that ran from 2026-11-03 to
+2026-12-10 and last checked on 2026-12-21; check each step rather than trusting it.
 
 ## 1. Read these, in this order
 
 1. `CLAUDE.md` — the operating guide for any coding agent (Codex reads `AGENTS.md`, which points
    here). The commands, the Rust/JS parity invariant, and the gotchas that have cost time.
-2. `docs/HANDOFF.md` — what to do next. It was rewritten at the pause: the first task is walls in
-   weather, and the phone timing is deliberately left open.
+2. `docs/HANDOFF.md` — what to do next, and what is deliberately left open. It is rewritten at each
+   handoff, so its date says how current it is.
 3. This page's section 5, for how the owner likes the work done.
 
 ## 2. Set up a machine
@@ -31,9 +31,10 @@ npm --prefix app ci
 source "$HOME/.cargo/env" && npm run check
 ```
 
-The gate takes about 15 minutes. If it passes, the machine is ready. On macOS, git and clang can
-stop working after an Xcode update until the licence is accepted again: run
-`sudo xcodebuild -license accept` yourself, since it needs your password.
+The gate takes 4 to 6 minutes on the owner's Mac, and longer the first time, while cargo builds. If
+it passes, the machine is ready. On macOS, git and clang can stop working after an Xcode update until
+the licence is accepted again: run `sudo xcodebuild -license accept` yourself, since it needs your
+password.
 
 The `.ps1` scripts in `scripts/` are for Windows only; on a Mac or Linux, use the npm scripts.
 
@@ -62,7 +63,7 @@ Never judge a deploy by eye: a missing wasm silently falls back to the slower JS
 - **The scratch tools.** `.tmp/` is untracked. On the pause, the hand-written tools from every
   visual batch (film, sheet, sabotage, perf and measuring scripts) were pushed to the
   `scratch-tools` branch, which is never merged or deployed. Its `README.md` explains how to
-  copy them back. The newest batch template is `.tmp/solids/`.
+  copy them back. The newest batch template is `.tmp/living/`, added on 2026-12-21.
 - **The design canvas** "Flowers and Interactions" lived on claude.ai. Its source, the text of
   all seven boards, is on the `scratch-tools` branch under `design-canvas/`. Its pictures were
   claude.ai uploads and were not kept. It was already out of date: see the handoff.

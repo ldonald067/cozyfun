@@ -73,6 +73,9 @@ check fail when it stops witnessing it.
 - Never reset, checkout or revert files the user did not ask you to touch.
 - Treat each coherent batch as atomic: implement, run the gate, commit, push.
 - Keep captures, exports and scratch under `.tmp/`.
+- **Comments say why, not who or when.** Keep the reason, what breaks without it, the alternative not
+  worth retrying, and the one number behind a threshold. Dates, reviews and "used to" belong in the
+  commit message; an owner's decision gets a record in `docs/decisions/`, and the comment links it.
 - **Never add** a backend, accounts, API keys, scrapers, hidden playback, or automatic
   YouTube search. Desk Radio stays visible and user-controlled.
 - When the same problem appears twice, promote it into a harness — a script, a deterministic

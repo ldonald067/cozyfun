@@ -1,62 +1,82 @@
 # Handoff — where the work is, and what to do next
 
-*Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit
-messages carry each batch's measurements. Written 2026-12-16, after moss, fungus and mushrooms: moss
-is drawn by depth with cushion crowns, a fungus mat is mycelium under a lit skin, and a feeding mat
-grows real mushrooms, six designs, in the sim. Nothing else is in flight. The project was
-paused on 2026-11-03 and resumed on 2026-12-10; `docs/RESUMING.md` covers setting up again and where
-the scratch tools went.
-Since 2026-12-10 the game is hosted on GitHub Pages, free, instead of Railway; see "Hosting" below.*
+*Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
+carry each batch's measurements. Written 2026-12-21.*
+
+**Nothing is in flight.** The last visual batch was the living things (stems, heads, seeds, pollen,
+moss, fungus, mushrooms). After it came a cleanup of comments and docs, which changed nothing a player
+can see. The next batch is stardust, meteor, rocket and spark: "What to do next", below.
+
+**What the cleanup changed about working here:**
+
+- Settled decisions are numbered records in `docs/decisions/`, indexed in its `README.md`. Comments
+  link to them instead of retelling them. Read the record before reopening anything it covers. A new
+  decision gets a new record.
+- Every rule's odds have a name, the same in both engines (`MIST_ODDS`, for example), and
+  `test:parity` fails when a name's value or its number of rolls differs between them.
+- The scripts share one colour metric and one set of cell-buffer helpers. Use those, not a copy.
+- Comments say why, never who or when: the rule is in `CLAUDE.md`, "Working rules".
 
 ## Keep chats lean
 
 The owner hits usage limits early.
 
-- **Read deep docs in ranges.** `grep -n` for the section you need, then read only those
-  lines. `VISUAL_PIPELINE.md`, `HARNESS.md` and `MATERIAL_AUDIT.md` are each far too large
-  to read whole.
-- **Measure narrowly.** `npm run audit:drift -- --seeds 32 --per-seed --only <ids>` takes a
-  couple of minutes; all checks at 8 seeds against `main` takes about five. Keep `--only` to
-  about six ids: the cache file is named after the list, and 17 ids made the name too long
-  for macOS (ENAMETOOLONG).
-- **Run the full gate (`npm run check`) once per batch**, not after every edit. It was about
-  8 minutes before the big heads; the flower checks now play 6,000-7,200 ticks (a second wave
-  opens about four minutes in), so the audit, the drift tool and the gate all run longer.
-- **Do not fan out long runs.** A 32-seed `.tmp/halves/sab.mjs` pass over `flower.opens` plays
-  every seed twice (clean and sabotaged); six at once ran for well over half an hour. Run two
-  at most, and prefer a script's raw numbers (`.tmp/bighead/thresh.mjs`) to a full verdict run
-  when the gap is already measured. Anything importing `scripts/interaction-scenes.mjs`
-  recompiles `.tmp/audit-renderer` on load, so two started together can crash each other.
+- **Read deep docs in ranges.** `grep -n` for the section, then read only those lines. `HARNESS.md`,
+  `VISUAL_PIPELINE.md`, `MATERIAL_AUDIT.md` and `ROADMAP.md` are 45 to 75 KB each. The first two have
+  one heading per gate and per material, so `grep -n "^###"` finds the entry.
+- **Run the full gate (`npm run check`) once per batch**, not after every edit. It takes 4 to 6
+  minutes on the owner's Mac; run it in the background, into a file.
+- **Measure narrowly.** `npm run audit:drift -- --seeds 32 --per-seed --only <ids>` takes a couple of
+  minutes; all checks at 8 seeds takes about five. Pass `--base origin/main`: the local `main` is often
+  behind. Keep `--only` to about six ids: the cache file is named after the list, and 17 ids made the
+  name too long for macOS.
+- **Do not fan out long runs.** A 32-seed `.tmp/halves/sab.mjs` pass over `flower.opens` plays every
+  seed twice; six at once ran for well over half an hour. Run two at most. Anything importing
+  `scripts/interaction-scenes.mjs` recompiles `.tmp/audit-renderer` on load, so two started together
+  can crash each other.
 
 ## What to do next
 
-**The owner's direction (2026-10-30): "a mix of realism but still pixel art" for every element,
-one batch at a time.** They chose it on seeing the tuned water, and they decide from pictures that
-move. Water, heat, moonwater, oil, the solids, walls in weather, moss and fungus are live. Start here:
+**The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
+time.** They decide from pictures that move. What is next:
 
-1. **First: stardust, meteor, rocket and spark** (the last three onto the heat scale, `heatColor`).
-   The living things are done: stems and leaves 2026-12-16, heads, seeds and pollen 2026-12-17 (both
-   in Decisions). The film template for anything living is `.tmp/living/film.mjs` + `sheet.py`: a meadow, a moss
-   plank, a fungus log, wall moss, a wet seed shelf and a dry seed tray, and it runs each side on its own engine as well
-   as its own renderer, so it films sim changes too (the two sides then drift apart, as their dice
-   differ). `.tmp/solids/` still has `sab.py`, `perf.mjs`, `states.mjs` and `board.mjs`. Walls taught
-   one thing to carry over: `states.mjs` paints a flag over a whole block, and play does not, so
-   measure on the cells play reaches before promising a look. Mushrooms taught another: a shape needs
-   empty cells around it, and a renderer cannot make those. The owner could not see caps drawn inside
-   a solid mat; only sim-grown mushrooms read.
-2. **After that:** one shared idea is left for interactions: light that fades with distance, so fire lights nearby
-   water and stone.
+1. **Stardust, meteor, rocket and spark.** The idea for the last three is the one heat scale the fire
+   and lava use (`heatColor` in `shapeLanguage.ts`, decision 0027). Read three records first, because
+   they limit it: 0006 (a meteor in flight is a dark, cold rock; its heat is only in the glow), 0004
+   (a spark's hue rides on its birth direction) and 0027 itself.
+   - Start from `.tmp/living/film.mjs` + `sheet.py`: each side runs on its own engine as well as its own
+     renderer, so it films sim changes too (the two sides then drift apart, as their dice differ).
+   - Measure on the cells play reaches. `.tmp/solids/states.mjs` paints a flag over a whole block, and
+     play does not.
+   - A shape needs empty cells around it, and a renderer cannot make those. The owner could not see
+     mushroom caps drawn inside a solid mat; only sim-grown ones read.
+   - The showcase cannot hold a spark: it dies before the shutter. Drive a real burst and capture frames.
+   - The design review of 2026-12-21 measured where these four stand (`.tmp/review-1221/`):
+     - **Stardust's body is static.** 39% of its body cells change by more than 45 redmean in one 50 ms
+       frame, against 7% for water and none for sand; neighbours sit 120 apart, against 62 in sand. In
+       `stardustColor` every grain pulses at about 4 Hz, and its hue is keyed on position, so a grain
+       changes colour each time it falls a cell: the fault 0004 fixed for sparks. Renderer only.
+     - **A meteor shower breaks up in the air.** Of 27.5 rocks in a default dab, 2.5 stop on the ground and
+       12.0 stop in mid-air, leaving about 15 stardust hanging at the brush. A rock cannot fall through the
+       sparks shed by the rock below it. Letting it, in a scratch copy of the engine, cut the mid-air stops
+       to 1.1 and kept the shower together, but only 3.9 landed, so that is half a fix. It is a sim change:
+       ask first, with `strips/meteor-today-vs-mock.png`. Making rocks wait for each other did nothing.
+     - **Leave alone:** the rocket volley and its shell read well, one meteor dab over powder made a star
+       rocket on 32 of 32 seeds from every height, and lone dots of the loose materials rarely share a
+       colour (stardust and pollen, 4% of pairs under the 45 floor).
+2. **After that**, one shared idea: light that fades with distance, so fire lights nearby water and stone.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
-it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the Claude desktop app on the Mac, so it says nothing
-about a phone. The timer at https://claude.ai/artifact/QVEjvASjjeMfFrrygyfQkv (source `.tmp/phoneperf/`)
-now warns on a computer and prints `device: phone` or `NOT A PHONE`. Its phone branch has only been run
-against device strings, not on a device, and it is built at `f65549b`, before the solids: rebuild and
-republish before asking. It must be opened on the phone, signed in to the owner's account, because the
-page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 6.8 lava, smoke and fire,
-7.7 moonwater and oil, 3.5 a played garden. The solids add a one-off 24 ms at load, also unmeasured on a phone.
+it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
+Claude desktop app on the Mac, so it says nothing about a phone. The timer at
+https://claude.ai/artifact/QVEjvASjjeMfFrrygyfQkv (source `.tmp/phoneperf/`) now warns on a computer and
+prints `device: phone` or `NOT A PHONE`. Its phone branch has only been run against device strings, not
+on a device, and it is built at `f65549b`, before the solids: rebuild and republish before asking. It
+must be opened on the phone, signed in to the owner's account, because the page is private. On the Mac,
+in a real browser at `f65549b`: 9.2 ms deep water, 6.8 lava, smoke and fire, 7.7 moonwater and oil, 3.5
+a played garden. The solids add a one-off 24 ms at load, also unmeasured on a phone.
 
-**The recipe, which has held for two batches:**
+**The recipe for a visual batch:**
 
 1. Pick the one or two things that make the real material look real. Draw only those, in the cells
    the sim already makes, reading neighbours and the clock. No sim change without asking: mushrooms
@@ -65,8 +85,8 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
    painted pass, which was ruled out. A new look that reads as a neighbour has failed, as the first
    lava did by reading as a heater and as fire.
 3. Branch, build for real rather than in a mock, and film it: refresh the base with
-   `rm -rf .tmp/solids/base && mkdir -p .tmp/solids/base && git archive HEAD app/src | tar -x -C .tmp/solids/base`,
-   give `.tmp/solids/film.mjs` a scene for the batch, and run `sheet.py`. Look at crops: stream and fire
+   `rm -rf .tmp/living/base && mkdir -p .tmp/living/base && git archive HEAD app/src | tar -x -C .tmp/living/base`,
+   give `.tmp/living/film.mjs` a scene for the batch, and run `sheet.py`. Look at crops: stream and fire
    flaws only showed up close. Test the app's real gesture, a brush at density 55 (`PAINT_DENSITY`), as
    well as a neat scene: a held big brush found a fifth of falling water drawn as a lake floor.
 4. Gate it in `renderer:probe` from painted materials, and require a minimum of cells seen, because
@@ -77,144 +97,88 @@ page is private. On the Mac, in a real browser at `f65549b`: 9.2 ms deep water, 
 5. Compare frames close together too. Two gates that rewarded change over seconds counted a one-frame
    flash as motion.
 6. Keep table colours whole numbers: fractional ones slowed every `mixRgb` by about 2 ms.
-   A shape wider than a cell's neighbours goes in a tile in `rendering/solidFields.ts`, looked up per
-   cell. Check it at the full 220x140 board and on a 16x12 dab: a film scene of neat medium blocks
+   A shape wider than a cell's neighbours goes in a tile in `app/src/rendering/solidFields.ts`,
+   looked up per cell. Check it at the full 220x140 board and on a 16x12 dab: a film scene of neat medium blocks
    hid both a tile showing four times and a small mound landing on a blank patch.
 7. Show the owner the moving side-by-side. If a claim about it turns out false, say so plainly: the
    water mock's streaks never drew. Then the gate once, `/adversarial-review`, ship on their word.
 
 **Small loose ends, worth offering:**
 
-- The showcase's bloom heads are a hand-kept copy of `BLOOM_SHAPES` that `renderer:probe` holds to
-  the sim. The mushroom shelf (2026-12-16) shows the other way: `showcaseTables()` writes the
-  engine's own table into the page script. Moving the heads to that would delete a copy and a check.
-- The blue cone stands within three minutes on 13 of 16 seeds of a moonwater-watered dab: only
-  the few surface cells the moonwater touches carry the charge, and a plain cell sometimes wins the
-  race to fruit. Fruiting it when a touching cell is charged changed nothing on eight seeds. If the
-  owner wants it surer, the charge has to spread through the mat, which is a sim change.
-
-- Retake `flower.pollen` "a moonlit garden puffs pollen more often" over 32 seeds on big heads (last
-  taken on the fuller garden, 30/32; buds now puff nothing while they wait).
-- Give the showcase a frozen and a scorched big head beside plain ones, so the strengthened weather
-  shows in the maintained capture (space is the problem: see the layout note in
-  `scripts/material-showcase.mjs`).
-- Heat's last fixes passed the gate and sabotages but had no fresh review, and water's last fixes
-  neither.
+- The blue cone stands within three minutes on 13 of 16 seeds of a moonwater-watered dab: only the few
+  surface cells the moonwater touches carry the charge, and a plain cell sometimes wins the race to
+  fruit. Making it surer means spreading the charge through the mat, which is a sim change.
+- Heat's and water's last fixes passed the gate and their sabotages but had no fresh review.
 - Bring the design canvas up to date (below).
 
 **Only if the owner asks:**
 
-- **Water spreading faster.** It heaps under a pour. That is how it moves, not how it is drawn, and
-  changing it would shift many measured interactions.
-- **Real plumes.** Smoke from a fire and steam off water are dotted columns because the sim emits them
-  a cell at a time; steam's puffs show the kind of sim change it would take.
-- **Flowers.** Done: stems and leaves 2026-12-16, heads, seeds and pollen 2026-12-17. The head
-  shapes are still the owner's 2026-10-29 pick; offer options rather than redraw them. The images in
-  `.tmp/flowers-ref/` are stock art to look at, never to ship or commit.
-
-Painting water as a smooth wash (A2) is closed: the owner picked pixel currents over it from a moving
-mock. It remains open only for steam and smoke, and heat has since given those a look of their own.
+- **Water spreading faster.** It heaps under a pour and levels in about 15 s. That is how it moves, not
+  how it is drawn, and changing it would shift many measured interactions.
+- **Real plumes.** Smoke from a fire and steam off water are dotted columns because the sim emits them a
+  cell at a time; steam's puffs show the kind of sim change it would take.
+- **New flower shapes.** The heads are the owner's pick: offer options rather than redraw them. The
+  images in `.tmp/flowers-ref/` are stock art to look at, never to ship or commit.
 
 ## Open questions, accepted unless the owner says otherwise
 
-- **Solids' edges** (2026-10-31). A stone's pattern is keyed on position, so a falling stone slides
-  through it for a moment; it was looked at in the film. Wood's
-  grain is upright even on a sideways beam, because sideways shares soil's axis and the probe scores
-  that zero. Ice's top-edge glint was built and deleted: 244 to 252, too faint to see. The showcase has
-  no big stone or wood face; `.tmp/solids/full-board.png` is where those were judged.
-- **Water's edges** (2026-10-30). A broad pour is not traced, so on the default brush about 27% of
-  airborne cells take the strand and the rest are clumps. A thick falling mass darkens in its core,
-  1.5% of a held radius-12 brush's airborne water, on purpose. A one-wide stream walled on both sides
-  draws as still water. Bands and glints always drift the same way, because the renderer cannot tell
-  which way a cell moved. Streams keep a toothed edge, because cells hop columns in the sim. Water
-  heaps under a pour and levels in about 15 s; that is how it moves, not how it is drawn, and changing
-  it is a sim decision the owner has not taken. Moonwater is unchanged.
-- Water's cost was timed in Node only: 9.3 to 12.5 ms a frame on a board two-thirds deep water.
-- **Heat's edges** (2026-10-30). Smoke from a fire and steam off water are still dotted columns: the
-  sim emits them a cell at a time, and only a sim change makes a plume, as steam's puffs did. Fire's
-  tray swatch keeps the old palette colour; only the board changed. Spark, meteor and rocket are not on
-  the heat scale yet. Heat's last fixes passed the gate and sabotages but had no fresh review. Timed
-  in Node only: 8.3 to 7.2 ms a frame on a board of lava, smoke and fire, cheaper than before.
-- **Big heads, the edges of taking turns** (2026-10-29). A bud waits for a neighbour of another
-  species until its last petal has gone, but for one of its own species only until the petals
-  round that crown have gone: two heads of one species cannot be told apart cell by cell, and
-  reading every leftover petal stalled two cornflowers at 30 of 70 (the cargo test now says
-  so). So a second-wave head beside a same-species neighbour can open a few cells short where
-  its neighbour's last petals still hang. And the renderer draws a petal from its crown's grid
-  only while that crown has a petal beside it; leftover outer petals round a bare crown are
-  drawn in the plain species colour.
-- The showcase has no frozen or scorched flower head, before or after the big heads (review,
-  2026-10-29): the strengthened weather is measured by `renderer:probe` and was judged by the
-  owner from `.tmp/bighead/states-sheet-2.png`, not from the maintained capture.
+Each material's known edges are in its record: water 0026, heat 0027, solids 0029, moss and mushrooms
+0030. These are not in a record:
+
+- **Water:** bands and glints always drift the same way, because the renderer cannot tell which way a
+  cell moved. Streams keep a toothed edge, because cells hop columns in the sim.
+- **A scorched flower head** is not on the showcase, on purpose: only a wet head scorches, and it burns
+  within 8 ticks. The frosted tulip is there, beside a plain one.
+- **Solids:** the showcase has no big stone or wood face; `.tmp/solids/full-board.png` is where those
+  were judged.
+- **Big heads taking turns** (0024): a bud waits for a neighbour of another species until its last petal
+  has gone, but for one of its own species only until the petals round that crown have gone, because two
+  heads of one species cannot be told apart cell by cell. So a second-wave head beside a same-species
+  neighbour can open a few cells short. Leftover outer petals round a bare crown are drawn in the plain
+  species colour.
+- **Fallen petals** (0021): the bluebell's and cornflower's read dim at night, as their heads do. The
+  fade is in `shedPetalColor`; tune it only on the owner's word.
+- **The night wash** (0022) is one fixed painting (seeds 14/2/3 in `nightWash.ts`), the same in every
+  room. It paints once at mount, 30-40 ms in Node.
+- Nothing here has been timed on a phone, and neither the landing poster nor the night wash has been
+  tested in Safari.
 - A dormant wellspring blocks only non-sources.
 - A meteor shock's scorch is often brief (26 of 32 seeds).
 - The sim runs about 24 ticks a second at 120 Hz, against 20 at 60 Hz.
 - The `water.boils` scene is really a quench (fixture debt).
-- **Fallen petals** (2026-10-28) were shown to the owner with the commit, as a filmstrip
-  (`.tmp/petals/petals-sheet.png`): drawn at the spent head's fade (0.4 toward grey), browning
-  as they lie, with no glow and no moonlit tint. The bluebell's and cornflower's read dim at
-  night, as their heads do. Tune only on the owner's word; the fade is in `shedPetalColor`.
-- Lava melting ICE stays out of reach by touch: the melt quenches the lava into a crust
-  between them. `lava.scorches` "thaws" is witnessed on frosted masonry instead, with the ice
-  erased first; the scene says so.
-- The landing poster has not been tested in Safari/WebKit, and neither has the night wash
-  behind the board (an alpha base canvas over a canvas, then `mix-blend-mode: screen` glow).
-- The wash paints once at mount, 30-40 ms in Node; it has not been timed on a phone.
-- The wash is one fixed painting (seeds 14/2/3 in `nightWash.ts`), the same in every room.
-- `test:browser`'s "a garden planted in the app actually blooms" timed out once in five runs
-  on 2026-10-28 (90 s wall clock; the brush lands at wall-clock times, so the bed differs run
-  to run). A second sighting should make it a harness fix, not a rerun.
-
-## Decisions already made — do not relitigate
-
-They live in `docs/decisions/`, one numbered record each, indexed in its `README.md`. Read the
-record before reopening anything it covers. A new decision gets a new record there, not a
-paragraph here: this file is rewritten at each handoff.
+- Lava melting ICE stays out of reach by touch: the melt quenches the lava into a crust between them.
+  `lava.scorches` "thaws" is witnessed on frosted masonry instead, and the scene says so.
+- `test:browser`'s "a garden planted in the app actually blooms" timed out once in five runs on
+  2026-10-28 (90 s wall clock; the brush lands at wall-clock times, so the bed differs run to run). A
+  second sighting should make it a harness fix, not a rerun.
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 185 checks, bound to all 118 role ids, on the audit's seed
-(2026-12-16; the two mushroom checks pass 16 of 16 and 13 of 16 seeds, and the seven checks that
-credited "fungus appeared" now credit mat cells only, unchanged at 8 of 8). The 32-seed retake below
-is from 2026-10-29, with big heads. Retaken over 32 seeds on 2026-10-29 at `a19b507` (before the
-wash), with the plant checks retaken on the fuller garden and the `flower.opens`,
-`pollen.seeds`, `stem.climbs` and `seed.germinates` checks on big heads, these pass on fewer
-than 32:
+`npm run interaction:audit` passes 185 checks, bound to all 118 role ids, on the audit's seed. The last
+32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
+news:
 
 - **31:** `seed.germinates` grows taller fed cosmic (its bar is 11 cells now, the height only a
   moonlit plant reaches), `meteor.impacts`, `meteor.trail`'s fanned trail, `moonwater.bursts`,
   `fire.thaws`, `lava.quenched` "water never deletes the lava it meets", `ember.quenched`'s
   doused-log cloud, both `oil.ignites` checks, and `stem.footing`'s stalk check (was 27).
 - **30:** `ice.condenses` "takes the steam's heat", `flower.opens` "opens a tulip into a cup"
-  and "opens a sunflower whole" (on each one's two misses no plant of that species grew),
-  `meteor.shocked`, and `flower.pollen` "a moonlit garden puffs pollen more often" (on the
-  fuller garden; not retaken at 32 on big heads, where buds puff nothing while they wait).
+  and "opens a sunflower whole" (on each one's two misses no plant of that species grew), and
+  `meteor.shocked`.
 - **27:** `fire.dries`'s ember check.
 - **25:** `meteor.vitrifies`.
 
-The fuller garden lifted `pollen.seeds` and `stem.burns` to 32 and the bluebell from 29 to 32.
-On big heads the bluebell, both wave checks and `pollen.seeds` pass 32 of 32; `pollen.seeds`'s
-rain now falls from row 4, because at row 20 the brush painted it into the heads. Every check
-over 8 seeds against `main`: none passes on fewer seeds; the 16 that moved are all garden and
-pollen checks.
-
-Against the 2026-10-17 list: `fungus.fairyring` now passes 32 of 32, `fire.dries`'s ember
-check fell from 29 to 27, and eight checks are new to it. Nobody has looked at why; each batch
-since 10-17 re-measured only the checks it moved, so nothing says these moved recently rather
-than went unmeasured.
+The two mushroom checks pass 16 of 16 and 13 of 16. Each batch re-measures only the checks it moves, so
+a number that differs from this list may be old rather than new.
 
 ## The design canvas
 
-**"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to
-the owner) holds the eight flower species, life stages, weather states, the interaction roster
-marked shows / thin / reads weak / half hidden, and a ranked shortlist of eight upgrades with
-each one's status. Seven have shipped (the burning log last, 2026-10-28) and one was dropped
-(lava thawing ice across a gap). It is out of date: it still marks the log open, and the night
-sky, the fuller garden, the big heads, water and heat are not on it; its flower species
-are the old small heads. Editing it means following the Design type's own `SKILL.md`. The
-"Flowers with more depth" board holds the four outline candidates. To edit the canvas, read it
-first (`Artifact` read of the URL, then the file by `path`) and publish to the same URL: a
-publish against a stale version is refused.
+**"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
+holds the flower species, life stages, weather states and the interaction roster with a ranked shortlist
+of upgrades. Seven of the eight shipped and one was dropped (lava thawing ice across a gap). It is out of
+date: nothing after the burning log is on it, and its flower heads are the old small ones. To edit it,
+follow the Design type's own `SKILL.md`, read the canvas first and publish to the same URL: a publish
+against a stale version is refused.
 
 ## How a witness gets checked
 
@@ -235,22 +199,16 @@ publish against a stale version is refused.
 
 ## Hosting
 
-The game moved from Railway to **GitHub Pages** on 2026-12-10, because the owner stopped paying
-for a monthly host. It is free while the repo stays public.
+**GitHub Pages**, free while the repo stays public. `docs/EMBEDDING.md` has the setup, and
+`docs/RESUMING.md` section 3 the order to troubleshoot in.
 
-- **How it deploys:** the `deploy` job in `.github/workflows/ci.yml` runs only after the full
-  gate passes on a push to `main`. It builds with `COZY_COMMIT` and publishes `app/dist`.
-- **The domain:** a CNAME at Network Solutions points `pixelfun` to `ldonald067.github.io`.
-  GitHub Pages holds the custom domain, a Let's Encrypt certificate it renews itself, and
-  enforced HTTPS. `deploy:verify` passed all five checks on 0dcd16c.
-- **The Railway files are inactive.** `Dockerfile`, `.railway/railway.ts`,
-  `scripts/serve-static.mjs` and `config:drift` are kept for a future container host.
-  `docs/EMBEDDING.md` has both setups, and `docs/RESUMING.md` §3 the order to troubleshoot in.
-- **The main site is down.** `littlealbumclub.net` (the `@` CNAME) still points at Railway, so
-  the Cozy Vibes iframe that embeds this game shows nothing. It lives in a separate repo and is
-  not this project's job unless the owner asks.
-- **Not done, recommended:** verify the domain in the owner's GitHub account (Settings → Pages →
-  Add a domain, plus one TXT record) so nobody else can claim `pixelfun` if Pages is ever off.
+- **How it deploys:** the `deploy` job in `.github/workflows/ci.yml` runs only after the full gate
+  passes on a push to `main`. CI takes about 5 minutes.
+- **The main site is a separate problem.** `littlealbumclub.net` answered 404 on 2026-12-21, so the Cozy
+  Vibes iframe that embeds this game shows nothing. It lives in a separate repo and is not this
+  project's job unless the owner asks.
+- **Not done, recommended:** verify the domain in the owner's GitHub account (Settings → Pages → Add a
+  domain, plus one TXT record) so nobody else can claim `pixelfun` if Pages is ever off.
 - **If `deploy:verify` fails only on the wasm check with a JSON 404**, suspect the machine's
   DNS cache before the deploy. Node uses the system resolver and the browser does not, so a
   stale cache can show a half-pass. Compare `dig +short` with
@@ -259,12 +217,13 @@ for a monthly host. It is free while the repo stays public.
 
 ## How to work
 
-- **Branch until green.** A push to `main` deploys once CI passes. Fast-forward `main` after
-  the full gate, check `gh run list`, then `npm run deploy:verify`; add
-  `COZY_QA_URL=https://pixelfun.littlealbumclub.net npm run qa:live` when players can see the
-  change. When a push does not deploy, `docs/EMBEDDING.md` ("When a push does not deploy")
-  has the recovery for Pages. `deploy:verify` checks the game page, not `embed.html`: for a poster
-  change, capture the live poster too (`.tmp/poster/shot.mjs`, `motion.mjs`).
+- **Branch from `origin/main`**, not the local `main`, which is often behind. Work on the branch until
+  the gate is green, and push only on the owner's word: they say "push it" each time.
+- **A push to `main` deploys.** Fast-forward it after the full gate, check `gh run list`, then
+  `npm run deploy:verify`; add `COZY_QA_URL=https://pixelfun.littlealbumclub.net npm run qa:live` when
+  players can see the change. When a push does not deploy, `docs/EMBEDDING.md` ("When a push does not
+  deploy") has the recovery. `deploy:verify` checks the game page, not `embed.html`: for a poster change,
+  capture the live poster too (`.tmp/poster/shot.mjs`, `motion.mjs`).
 - **Seconds are ticks over ~20**, never 60 (`TICKS_PER_SECOND` in
   `scripts/interaction-scenes.mjs`).
 - **The brush clamps radius 0 to 1**: `p(x, y, 0, ...)` paints a plus of five cells, so a wall
@@ -277,20 +236,25 @@ for a monthly host. It is free while the repo stays public.
 - **For a design choice, show the owner a rendered picture** (a filmstrip or the canvas) and
   explain it plainly. They decide from the picture, not from seed counts, and ask for a
   filmstrip before anything ships.
-- **Close each batch with `/adversarial-review`** (Codex). The session scratchpad is wiped when the
-  app restarts, so rebuild prompts rather than assuming they are still there. It has caught a real problem in
-  every batch. Pick lenses by what the diff touches: Parity for an engine change, Perceptual
-  for the renderer, Drift for a new rule. Codex has its own usage limit and can stop
-  mid-review: check each reviewer's output exists, and rerun the missing ones. Keep review
-  files in the session scratchpad, build the prompts with a Python script, and close
-  `codex exec`'s stdin with `< /dev/null`.
+- **Close each batch with `/adversarial-review`** (Codex). It has caught a real problem in every visual
+  batch. Pick lenses by what the diff touches: Parity for an engine change, Perceptual for the renderer,
+  Drift for a new rule. Codex has its own usage limit and can stop mid-review: check each reviewer's
+  output exists, and rerun the missing ones. Keep review files in the session scratchpad (it is wiped
+  when the app restarts), build the prompts with a Python script, and close `codex exec`'s stdin with
+  `< /dev/null`.
 
 ## Scratch tools (`.tmp/`, untracked)
 
-These were backed up to the `scratch-tools` branch on 2026-11-03 (scripts only, not the `base`
-copies or captures); `docs/RESUMING.md` says how to restore them. Each script's header gives its
-purpose and arguments; read the header, not this list.
+Most are backed up on the `scratch-tools` branch (scripts only; `git log origin/scratch-tools..scratch-tools`
+shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how to
+restore them and which are missing. Each script's header gives its purpose and arguments; read the
+header, not this list.
 
+- **The design review:** `.tmp/review-1221/` — `film.mjs` + `sheet.py` (stardust, meteor, rocket and spark
+  from the app's brush, glow included), `meteor3.mjs` + `m3.py` (where each rock of a dab ends up, today
+  against a mock engine in `mock/`), `noise.mjs` (static or texture, every material), `confuse.mjs` (lone
+  dots, pair by pair), `star.mjs`, `scorch.mjs`, `space.mjs` (which parts of the showcase stay empty).
+- **The comment audit:** `.tmp/audit/report.md`, with the reasoning behind the comment rule.
 - **Living things:** `.tmp/living/` — `film.mjs` + `sheet.py` (today against the build, each side
   its own engine; `base` is a `git archive` copy of `app/src`), `probe.mjs`, `dab.mjs`.
   `.tmp/heads/` — `patch.mjs` (turns a copy of `app/src` into a switchable options mock),
