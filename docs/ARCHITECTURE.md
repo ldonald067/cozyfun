@@ -54,6 +54,7 @@ Material-specific color and texture decisions live under `app/src/rendering`:
 - `hash.ts`: deterministic visual noise.
 - `materialColor.ts`: base material color, animation, fade, and glow.
 - `shapeLanguage.ts`: neighbor-aware material texture and silhouette cues.
+- `wakes.ts`: the streaks meteors, lit rockets and sparks leave in open air, drawn after the cells.
 
 This split keeps visual work expandable without turning the renderer into a pile of unrelated rules. Renderer-level interaction cues, such as moonwater tinting nearby fungus or lava darkening near water, may inspect neighbors but must remain presentation only. Any change that moves, creates, destroys, or transforms cells belongs in the simulation boundary.
 

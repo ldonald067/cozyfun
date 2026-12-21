@@ -65,7 +65,7 @@ A dark slick whose colour follows its thickness: a film one or two cells deep sh
 
 ### Stardust
 
-Bright twinkles, nearby star glints, and a brighter violet treatment near moonwater. `stardustColor`.
+A calm amethyst drift with pinpoints of starlight: a grain keeps its shade as it falls (told by `variant`, which rides with it), its stars shine and fade along the fall, slow clouds of rose pass through the heap, and a grain falling alone is all sparkle. Paler near moonwater. `stardustColor`. `renderer:probe` plays a painted drift (no static, stars but no stripes, clear of moonwater). Why: [0033](decisions/0033-fast-lights-leave-streaks.md).
 
 ### Fire, lava and embers
 
@@ -77,7 +77,7 @@ Pulsing heat cores that dim into cold char, with spark flecks above hot beds and
 
 ### Meteor
 
-A dark, cold rock inside a warm halo: the heat lives on the glow layer (`#ff7a30`), never in the rock, which has no hot nose and no glint in flight. `airborne` mirrors the sim's own movement test, so a rock falling through smoke or steam, or inside a falling mass, is drawn in flight. `meteorColor`. `renderer:probe` gate 8 holds it apart from fire, sparks and stardust. Why: [0006](decisions/0006-meteor-cold-core.md).
+A dark, cold rock inside a warm halo: the heat lives on the glow layer (`#ff7a30`), never in the rock, which has no hot nose and no glint in flight, and in the burning tail behind it (see Streaks). `airborne` mirrors the sim's own movement test, so a rock falling through smoke or steam, or inside a falling mass, is drawn in flight. `meteorColor`. `renderer:probe` gate 8 holds it apart from fire, sparks and stardust. Why: [0006](decisions/0006-meteor-cold-core.md).
 
 ### Moss, fungus, mushrooms and wood
 
@@ -93,11 +93,15 @@ Pollen bobs in the colour of its own flower's pollen. A stalk is a cooler, bluer
 
 ### Rocket
 
-Crimson grains with paper flecks when inert, a bright white-gold firework head when lit. `rocketColor`.
+Crimson grains with paper flecks when inert, a bright white-gold firework head when lit, with exhaust under it (see Streaks). `rocketColor`.
 
 ### Spark
 
-White-hot birth, a firework hue that reads apart from cool stardust, glitter blinks, and an ember-red fade. The hue rides on `variant`, the spark's birth direction, so a spark keeps its colour as it flies and opposite arms of a shell match: four hues (gold, rose, mint, sky) make a four-fold starburst. A star shell (a rocket a meteor lit, its sparks carrying the cosmic flag) is violet starlight in `STAR_HUES`, fading toward stardust's violet. `sparkColor`, `starSparkColor`. `renderer:probe` gate 11. Why: [0004](decisions/0004-spark-hues.md).
+White-hot birth, a firework hue that reads apart from cool stardust, glitter blinks, and an ember-red fade. A spark a rock or a climbing rocket sheds is hot metal instead, and cools down the heat scale (`trailHeat`). The hue rides on `variant`, the spark's birth direction, so a spark keeps its colour as it flies and opposite arms of a shell match: four hues (gold, rose, mint, sky) make a four-fold starburst. A star shell (a rocket a meteor lit, its sparks carrying the cosmic flag) is violet starlight in `STAR_HUES`, fading toward stardust's violet. `sparkColor`, `starSparkColor`. `renderer:probe` gate 11. Why: [0004](decisions/0004-spark-hues.md).
+
+### Streaks
+
+What a fast light leaves behind it in open air: a meteor's tail, a lit rocket's exhaust, a shell spark's ray along the way it was thrown. `rendering/wakes.ts`, called by `renderer.ts` once every cell is down, so a streak never hides a cell. `renderer:probe` judges a ray by where its spark was a tick ago. Why: [0033](decisions/0033-fast-lights-leave-streaks.md).
 
 ### Wellspring
 

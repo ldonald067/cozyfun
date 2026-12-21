@@ -310,8 +310,8 @@ export const MATERIALS: MaterialDef[] = [
     slug: "stardust",
     description: "Cosmic powder that charges water, feeds life, and twinkles through air.",
     identity: ["Cosmic drifting powder", "Charges water and life"],
-    color: "#9d7ef5",
-    palette: ["#5c48d8", "#8a66f2", "#b48cff", "#ffd98a", "#6a54e0"],
+    color: "#b066dc",
+    palette: ["#843aba", "#a850d2", "#c866ec", "#ffde8a", "#7a34b4"],
     glow: "#ffd27e",
     group: "cosmic"
   },

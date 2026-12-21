@@ -3,11 +3,11 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-21.*
 
-**Nothing is half done.** The last visual batch was the living things (stems, heads, seeds, pollen,
-moss, fungus, mushrooms). After it came a cleanup of comments and docs, which changed nothing a player
-can see, and then the blue cone rule (0032), a small sim change: the cone also rises beside a moonwater
-charge. If `git log origin/main..living-heads` lists that commit, it is gated and waiting for the owner's
-word to push. The next batch is stardust, meteor, rocket and spark: "What to do next", below.
+**One batch is waiting on the owner.** Stardust, meteor, rocket and spark are built and gated on the
+local branch `cosmic-heat`: renderer only, record 0033, still marked proposed. The owner has the moving
+side-by-sides (`.tmp/cosmic/show/`) and two questions: whether to ship the look, and which shower rule they
+want, if any ("What to do next", below). Everything before it is live: the living things, the comment
+cleanup, and the blue cone rule (0032).
 
 **What the cleanup changed about working here:**
 
@@ -42,30 +42,20 @@ The owner hits usage limits early.
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. What is next:
 
-1. **Stardust, meteor, rocket and spark.** The idea for the last three is the one heat scale the fire
-   and lava use (`heatColor` in `shapeLanguage.ts`, decision 0027). Read three records first, because
-   they limit it: 0006 (a meteor in flight is a dark, cold rock; its heat is only in the glow), 0004
-   (a spark's hue rides on its birth direction) and 0027 itself.
-   - Start from `.tmp/living/film.mjs` + `sheet.py`: each side runs on its own engine as well as its own
-     renderer, so it films sim changes too (the two sides then drift apart, as their dice differ).
-   - Measure on the cells play reaches. `.tmp/solids/states.mjs` paints a flag over a whole block, and
-     play does not.
-   - A shape needs empty cells around it, and a renderer cannot make those. The owner could not see
-     mushroom caps drawn inside a solid mat; only sim-grown ones read.
-   - The showcase cannot hold a spark: it dies before the shutter. Drive a real burst and capture frames.
-   - The design review of 2026-12-21 measured where these four stand (`.tmp/review-1221/`):
-     - **Stardust's body is static.** 39% of its body cells change by more than 45 redmean in one 50 ms
-       frame, against 7% for water and none for sand; neighbours sit 120 apart, against 62 in sand. In
-       `stardustColor` every grain pulses at about 4 Hz, and its hue is keyed on position, so a grain
-       changes colour each time it falls a cell: the fault 0004 fixed for sparks. Renderer only.
-     - **A meteor shower breaks up in the air.** Of 27.5 rocks in a default dab, 2.5 stop on the ground and
-       12.0 stop in mid-air, leaving about 15 stardust hanging at the brush. A rock cannot fall through the
-       sparks shed by the rock below it. Letting it, in a scratch copy of the engine, cut the mid-air stops
-       to 1.1 and kept the shower together, but only 3.9 landed, so that is half a fix. It is a sim change:
-       ask first, with `strips/meteor-today-vs-mock.png`. Making rocks wait for each other did nothing.
-     - **Leave alone:** the rocket volley and its shell read well, one meteor dab over powder made a star
-       rocket on 32 of 32 seeds from every height, and lone dots of the loose materials rarely share a
-       colour (stardust and pollen, 4% of pairs under the 45 floor).
+1. **Finish stardust, meteor, rocket and spark.** The look is done: a calm amethyst drift, a burning tail
+   behind a dark rock, exhaust, rays, and hot-metal colour for shed sparks (0033, `rendering/wakes.ts`). On
+   the owner's yes, mark 0033 accepted and push. On a change, `.tmp/cosmic/film.mjs` + `reel.py` re-cut the
+   pictures.
+   - **The meteor shower is a sim change and needs their pick.** Of 27.3 rocks in a default dab, 2.4 reach
+     the ground today. Two things stop the rest: a rock bursts on a spark shed by the rock below it, and
+     `try_move` lets a spark or a second rock erase one that arrived in the same tick. Two scratch engines
+     fix both. **A** (`.tmp/cosmic/mockA`): rocks fall through sparks, and the dab comes down as one
+     fireball, 27.9 landing. **B** (`mockB`): a rock waits for the spark below it, so the dab strings out into a
+     shower, about 19 landing.
+   - Neither wrecks more: a wooden deck burns out under all three rules, and 1 to 3% of a sand bed goes. Both
+     leave about three times the stone (4 to 13), A twice the stardust and B three times.
+   - Building it: both engines, a cargo test, a parity scene, an interaction check from the brush, and
+     `audit:drift` on everything a meteor touches.
 2. **After that**, one shared idea: light that fades with distance, so fire lights nearby water and stone.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
@@ -252,6 +242,11 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **Stardust, meteor, rocket and spark:** `.tmp/cosmic/` — `film.mjs` + `sheet.py` (today against the build,
+  same dice, glow and streaks included), `reel.py` (the owner's GIFs; its palette is cut from distinct colours,
+  or the oranges come out brown), `palette.mjs` (dust palettes against every neighbour in play), `shower.mjs`
+  and `impact.mjs` (the shower rules in `mockA` and `mockB`), `sab.py` (the sabotage table, run on copies, never on
+  the real renderer), `lanes.sh` (the gate in parallel lanes), `cost.mjs`.
 - **The blue cone:** `.tmp/bluecone/` — `sweep.mjs` (the audit's own check, seed by seed, for each reach
   tried), `trace.mjs` (what a mat does tick by tick), `parityseed.mjs` (which seeds of the parity scene
   see everything it asks for).

@@ -4,6 +4,7 @@ import { readU16 } from "./rendering/cells";
 import { colorForCell, glowColorFor, glowIntensity, hasGlow } from "./rendering/materialColor";
 import { paintNightWash } from "./rendering/nightWash";
 import { airColor } from "./rendering/shapeLanguage";
+import { drawWake, leavesWake } from "./rendering/wakes";
 
 type RenderTargets = {
   base: HTMLCanvasElement;
@@ -28,6 +29,7 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
   const cells = engine.getCellBytes();
   const base = baseCtx.createImageData(width, height);
   const glow = glowCtx.createImageData(width, height);
+  const lights: number[] = [];
 
   for (let i = 0; i < width * height; i++) {
     const x = i % width;
@@ -47,6 +49,7 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       base.data[pixelOffset + 3] = air[3];
       continue;
     }
+    if (leavesWake(kind, energy)) lights.push(i);
     const color = colorForCell({ kind, variant, age, energy, flags, time, cells, width, height, x, y });
 
     base.data[pixelOffset] = color[0];
@@ -62,6 +65,19 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       glow.data[pixelOffset + 2] = glowColor[2];
       glow.data[pixelOffset + 3] = intensity;
     }
+  }
+
+  // Streaks go over open air only, once every cell is down. Where two cross, the stronger shows.
+  for (const i of lights) {
+    drawWake(cells, width, height, i % width, Math.floor(i / width), time, (x, y, color, opacity) => {
+      const at = (y * width + x) * 4;
+      const alpha = Math.round(opacity * 255);
+      if (alpha <= base.data[at + 3]) return;
+      base.data[at] = color[0];
+      base.data[at + 1] = color[1];
+      base.data[at + 2] = color[2];
+      base.data[at + 3] = alpha;
+    });
   }
 
   baseCtx.putImageData(base, 0, 0);

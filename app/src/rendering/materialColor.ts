@@ -1,7 +1,7 @@
 import { CELL_FLAG, GLOW_MATERIALS, MATERIAL, MATERIAL_BY_ID, POLLEN_PETAL, type MaterialId } from "../materials";
 import { clampColor, hexToRgb, mixRgb, type Rgb } from "./color";
 import { washAt } from "./nightWash";
-import { airColor, applyShapeLanguage, FIREWORK_HUES, WELLSPRING_TINTS } from "./shapeLanguage";
+import { airColor, applyShapeLanguage, FIREWORK_HUES, trailHeat, WELLSPRING_TINTS } from "./shapeLanguage";
 
 export function colorForCell(options: {
   kind: number;
@@ -52,12 +52,6 @@ export function colorForCell(options: {
     const shimmer = Math.sin(time * 0.004 + variant * 1.7 + age * 0.05) * 12;
     b = clampColor(b + shimmer);
     g = clampColor(g + shimmer * 0.6);
-  }
-
-  if (kind === MATERIAL.Stardust) {
-    const twinkle = Math.sin(time * 0.018 + variant * 3 + age * 0.13) * 32;
-    r = clampColor(r + twinkle);
-    g = clampColor(g + twinkle * 0.7);
   }
 
   if (kind === MATERIAL.Seed) {
@@ -130,6 +124,8 @@ export function glowColorFor(kind: number, flags: number, energy: number, age: n
   if (kind === MATERIAL.Flower && (flags & CELL_FLAG.Cosmic) !== 0) return [190, 206, 255];
   // A star shell lights the air violet, not the plain spark's rose.
   if (kind === MATERIAL.Spark && (flags & CELL_FLAG.Cosmic) !== 0) return [184, 146, 255];
+  // One shed by a rock or a rocket is hot metal, and lights the air orange.
+  if (kind === MATERIAL.Spark && trailHeat(energy, age) > 0.5) return [255, 150, 70];
   // A burning sheen lights the air in the shell's colours, stepping through them as it burns.
   if (kind === MATERIAL.Fire && (flags & CELL_FLAG.Cosmic) !== 0) return FIREWORK_HUES[(age >> 2) & 3];
   // Vitrify amber cooling into the pane's own mint as the flash fades.

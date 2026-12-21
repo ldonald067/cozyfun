@@ -114,13 +114,6 @@ export function airColor(cells: Uint8Array, width: number, height: number, x: nu
       }
     }
   }
-  if (kindAt(cells, width, height, x, y + 1) === MATERIAL.Meteor) {
-    const flicker = (Math.sin(time * 0.02 + x * 1.3) + 1) * 0.5;
-    return overlay([255, 170, 80], 0.2 + flicker * 0.14);
-  }
-  if (kindAt(cells, width, height, x, y + 2) === MATERIAL.Meteor) {
-    return overlay([255, 150, 70], 0.1);
-  }
   const directions = [
     [0, -1],
     [1, 0],
@@ -141,8 +134,9 @@ export function airColor(cells: Uint8Array, width: number, height: number, x: nu
     if (near !== MATERIAL.Stardust) continue;
     const hash = hashCell(x, y, i);
     if ((hash & 3) === 0) {
-      const twinkle = (Math.sin(time * 0.018 + hash * 0.0001) + 1) * 0.5;
-      return overlay([255, 214, 138], 0.24 + twinkle * 0.16);
+      // Loose dust round a drift. In gold it went khaki on the night and read as grit.
+      const twinkle = (Math.sin(time * 0.003 + (hash % 628) * 0.01) + 1) * 0.5;
+      return overlay([214, 156, 250], 0.2 + twinkle * 0.2);
     }
   }
   if (petal >= 0) return overlay(headRing(cells[petal + 1], readU16(cells, petal + 6), backdrop ?? washAt(x, y)), HEAD_RING_OPACITY);
@@ -539,7 +533,7 @@ const HEAT_RAMP: Rgb[] = Array.from({ length: HEAT_STEPS + 1 }, (_, i) => {
   const [toAt, to] = HEAT_STOPS[upper];
   return from.map((c, k) => Math.round(c + (to[k] - c) * ((t - fromAt) / (toAt - fromAt)))) as Rgb;
 });
-const heatColor = (heat: number) => HEAT_RAMP[Math.round(Math.max(0, Math.min(1, heat)) * HEAT_STEPS)];
+export const heatColor = (heat: number) => HEAT_RAMP[Math.round(Math.max(0, Math.min(1, heat)) * HEAT_STEPS)];
 
 function fireColor({ age, energy, flags, variant, time, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
@@ -804,16 +798,31 @@ export const FIREWORK_HUES: Rgb[] = [
 // twinkles out. One hue for the WHOLE shell would be truer still, but the shell's identity
 // has nowhere to live — `variant` is a 3-bit field by contract (`load_cells` masks imported
 // bytes to `& 7`) and it is already spent on direction.
+//
+// A spark a meteor or a climbing rocket SHEDS is not a star, it is hot metal coming off: it cools
+// down the heat scale, white-gold to dull red, as an ember does. In the shell's pastels a falling
+// rock trailed confetti. The sim throws these cooler than a shell's, and a spark loses 10 a tick,
+// so energy and age together say how hot it was born: 90 and 110 for these, 215 and 235 for a
+// shell's. A shell's spark pressed against a wall loses 30 more a tick and crosses over, so the two
+// looks are mixed across three ticks and it dies as a hot spark on the wall without jumping there.
+export const trailHeat = (energy: number, age: number) => Math.max(0, Math.min(1, (185 - energy - age * 10) / 75));
+// What a spark's colour sinks toward as it burns out.
+export const SPARK_SPENT: Rgb = [96, 44, 34];
+export const STAR_SPENT: Rgb = [78, 60, 156];
+
 function sparkColor({ variant, age, energy, flags, time, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
   if (flags & CELL_FLAG.Cosmic) return starSparkColor(hash, variant, age, energy, time);
+  const trail = trailHeat(energy, age);
+  const metal = heatColor(0.3 + Math.min(1, energy / 110) * 0.62);
+  if (trail === 1) return metal;
   const hue = FIREWORK_HUES[variant & 3];
   if (age < 3) return mixRgb([255, 250, 230], hue, 0.25);
   const life = Math.min(1, energy / 235);
-  let out = mixRgb([96, 44, 34], hue, 0.2 + life * 0.8);
+  let out = mixRgb(SPARK_SPENT, hue, 0.2 + life * 0.8);
   const blink = (hash + age + Math.floor(time * 0.02)) % 5 === 0;
   if (blink) out = mixRgb(out, [255, 255, 240], 0.55);
-  return out;
+  return trail > 0 ? mixRgb(out, metal, trail) : out;
 }
 
 // A star shell's sparks: the shell of a rocket a meteor lit. Violet starlight in four tints,
@@ -835,7 +844,7 @@ function starSparkColor(hash: number, variant: number, age: number, energy: numb
   const hue = STAR_HUES[variant & 3];
   if (age < 3) return mixRgb([255, 255, 255], hue, 0.4);
   const life = Math.min(1, energy / 235);
-  const out = mixRgb([78, 60, 156], hue, 0.3 + life * 0.7);
+  const out = mixRgb(STAR_SPENT, hue, 0.3 + life * 0.7);
   const twinkle = (hash + age + Math.floor(time * 0.03)) % 2 === 0;
   return twinkle ? adjustRgb(out, 30) : out;
 }
@@ -2248,12 +2257,35 @@ function woodColor({ variant, energy, flags, cells, width, height, x, y }: Shape
   return out;
 }
 
-function stardustColor({ color, variant, age, time, cells, width, height, x, y }: ShapeContext) {
-  const hash = hashCell(x, y, variant);
-  const twinkle = (Math.sin(time * 0.02 + age * 0.2 + hash * 0.0002) + 1) * 0.5;
-  const moonContact = hasNearbyKind(cells, width, height, x, y, MOONWATER_KINDS);
-  let out = mixRgb(color, hash % 3 === 0 ? [186, 214, 255] : [255, 224, 140], 0.32 + twinkle * 0.28);
-  if (moonContact) out = mixRgb(out, [236, 222, 255], 0.34);
-  if (hash % 9 === 0) out = [255, 240, 180];
-  return adjustRgb(out, twinkle * 22);
+// A drift of stardust is a scrap of night sky: calm amethyst dust with pinpoints of starlight in it.
+// A grain keeps its own shade as it falls, because the shade is told by `variant`, which rides with
+// it. Keyed on the cell, a grain took a new colour every time it fell one, and with every grain
+// pulsing at 3 Hz the drift read as static.
+//
+// A star is not told by the grain alone: the brush lays the same variant at the same place each
+// time, so a poured column is one variant from top to bottom, and a star that shone steadily drew a
+// gold stripe down it. So a star grain shines and fades along its fall, about every seven cells,
+// and slowly by the clock when it lies still.
+//
+// Amethyst, not violet: a violet drift comes within 45 of moonwater on 93% of its cells, and dust
+// is poured into water to make moonwater. A step pinker lands on fungus.
+const DUST_DEEP: Rgb = [132, 58, 186];
+const DUST_PALE: Rgb = [214, 120, 238];
+const DUST_ROSE: Rgb = [240, 140, 222];
+const STARLIGHTS: readonly Rgb[] = [[255, 222, 138], [255, 246, 226], [255, 222, 138], [214, 230, 255]];
+const DUST: readonly number[] = [MATERIAL.Stardust];
+
+function stardustColor({ variant, time, cells, width, height, x, y }: ShapeContext) {
+  const cloud = (Math.sin(x * 0.21 + y * 0.13 + time * 0.0005) + Math.sin(y * 0.24 - x * 0.09 - time * 0.0004)) * 0.25 + 0.5;
+  const grain = hashCell(x, 0, variant);
+  // A grain falling on its own is all sparkle: it is what a star shell rains, and dull it is a crumb.
+  const alone = !hasNearbyKind(cells, width, height, x, y, DUST);
+  let out = mixRgb(DUST_DEEP, DUST_PALE, alone ? 0.85 : 0.08 + cloud * 0.6 + ((variant * 3) & 7) * 0.05);
+  out = mixRgb(out, DUST_ROSE, Math.max(0, cloud - 0.45) * 1.1);
+  if (!alone && kindAt(cells, width, height, x, y - 1) === MATERIAL.Empty) out = mixRgb(out, [226, 210, 255], 0.34);
+  if (hasNearbyKind(cells, width, height, x, y, MOONWATER_KINDS)) out = mixRgb(out, [236, 222, 255], 0.34);
+  if (!alone && grain % 5 > 1) return out;
+  const shine = Math.sin(y * 0.9 + time * 0.0012 + (grain % 628) * 0.01);
+  const from = alone ? -0.2 : 0.2;
+  return shine > from ? mixRgb(out, STARLIGHTS[(grain >>> 3) & 3], Math.min(0.92, (shine - from) * 1.7)) : out;
 }

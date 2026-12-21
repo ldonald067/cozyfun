@@ -28,10 +28,11 @@ const note = (line) => { if (!quiet) console.log(line); };
 // ---------------------------------------------------------------- compile the real renderer
 // Same invocation the interaction audit uses, for the same reason: reimplementing the colour
 // rules here would only prove the harness agrees with itself.
-const app = compileApp("probe-renderer", ["rendering/materialColor.ts", "materials.ts"]);
+const app = compileApp("probe-renderer", ["rendering/materialColor.ts", "rendering/wakes.ts", "materials.ts"]);
 const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
+const wakes = app.load("rendering/wakes");
 const { MATERIAL, CELL_FLAG, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
@@ -47,6 +48,8 @@ const MIRRORED = [
   { name: "POLLEN_RESERVE", renderer: shape.POLLEN_RESERVE },
   { name: "COLD_CHAR_ENERGY", renderer: shape.COLD_CHAR_ENERGY },
   { name: "MUSHROOM_LIFE", renderer: shape.MUSHROOM_LIFE_AGE },
+  { name: "SHELL_FLIGHT", renderer: wakes.RAY_FLIGHT },
+  { name: "STAR_SHELL_FLIGHT", renderer: wakes.STAR_RAY_FLIGHT },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -1996,6 +1999,139 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor("pollen vs the night, every flower's, young to old", 190, Math.round(night),
       `worst at ${nightAt}. A puff the night swallows is pollen nobody sees.`);
   }
+}
+
+// ------------------------------------------------------- stardust, and the streaks fast lights leave
+//
+// Played from the brush on the real engine, at the app's density, because the two faults this batch
+// fixed only show in play: a drift that flickers like static, and a star keyed on the grain, which a
+// painted column repeats from top to bottom.
+{
+  const { createFallbackEngine } = compileApp("probe-lights", ["engine.ts", "materials.ts"]).load("engine");
+  const W = 110, H = 90, BRUSH = 55;
+  const cellAt = (c, x, y) => { const o = (y * W + x) * 8; return { kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8) }; };
+  const colour = (c, x, y, time) => colorForCell({ ...cellAt(c, x, y), time, cells: c, width: W, height: H, x, y });
+  const kindOf = (c, x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : c[(y * W + x) * 8]);
+  const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11;
+  const wakeOf = (c, x, y, time) => { const out = []; wakes.drawWake(c, W, H, x, y, time, (nx, ny, color, opacity) => out.push({ x: nx, y: ny, color, opacity })); return out; };
+  const shown = (p) => { const w = nightWash.washAt(p.x, p.y); return p.color.map((v, i) => w[i] + (v - w[i]) * p.opacity); };
+
+  let grains = 0, body = 0, flips = 0, stars = 0, run = 0, near = [];
+  for (const seed of [1, 2, 3, 4]) {
+    const e = createFallbackEngine(W, H, seed);
+    for (let t = 0; t < 90; t++) {
+      if (t < 50 && t % 2 === 0) e.paint(55, 12, 4, MATERIAL.Stardust, BRUSH);
+      e.tick();
+      if (t < 30 || t % 10) continue;
+      const c = e.getCellBytes(), time = 1000 + t * 50;
+      const inside = (x, y) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => kindOf(c, x + dx, y + dy) === MATERIAL.Stardust);
+      for (let x = 1; x < W - 1; x++) {
+        let streak = 0;
+        for (let y = 1; y < H - 1; y++) {
+          if (kindOf(c, x, y) !== MATERIAL.Stardust) { streak = 0; continue; }
+          const now = colour(c, x, y, time);
+          // Edges and stragglers count too: a grain on its own is the one that sparkles most.
+          grains++;
+          if (redmean(now, colour(c, x, y, time + 50)) > 45) flips++;
+          if (!inside(x, y)) { streak = 0; continue; }
+          body++;
+          if (inside(x + 1, y)) near.push(redmean(now, colour(c, x + 1, y, time)));
+          // The body tops out near 172 of luma, and a star at half strength is past 185.
+          if (lum(now) > 185) { stars++; streak++; run = Math.max(run, streak); } else streak = 0;
+        }
+      }
+    }
+  }
+  if (body < 3000) failures.push(`stardust drift: only ${body} body cells seen, so its checks prove nothing`);
+  near.sort((a, b) => a - b);
+  note(`\nStardust in a painted drift: ${body} body cells, ${(100 * flips / grains).toFixed(1)}% of all ${grains} grains change visibly between frames, ${(100 * stars / body).toFixed(1)}% are stars, longest run of stars ${run}, neighbours ${near[near.length >> 1]} apart`);
+  assertFloor("stardust: grains that hold their colour from one frame to the next (%)", 97, Math.floor(100 * (1 - flips / grains)),
+    "A drift where a third of the grains change colour every frame reads as static, not as dust.");
+  assertFloor("stardust: body cells that are stars, as a share (per 1000)", 40, Math.round(1000 * stars / body),
+    "Without its pinpoints of light a drift is a plain purple column.");
+  {
+    // Side by side in one frame, as a player meets them: dust falling toward a moonwater pool.
+    const e = createFallbackEngine(W, H, 5), pool = [], drift = [];
+    for (let x = 0; x < W; x += 2) e.paint(x, 86, 2, MATERIAL.Wall, 100);
+    for (let y = 72; y < 86; y++) { e.paint(20, y, 0, MATERIAL.Wall, 100); e.paint(90, y, 0, MATERIAL.Wall, 100); }
+    for (let x = 24; x < 88; x += 2) e.paint(x, 80, 3, MATERIAL.Moonwater, 100);
+    for (let t = 0; t < 60; t++) { if (t < 40 && t % 2 === 0) e.paint(55, 12, 4, MATERIAL.Stardust, BRUSH); e.tick(); }
+    const c = e.getCellBytes();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (kindOf(c, x, y) === MATERIAL.Moonwater) pool.push(colour(c, x, y, 4000));
+      if (kindOf(c, x, y) === MATERIAL.Stardust) drift.push(colour(c, x, y, 4000));
+    }
+    if (pool.length < 200 || drift.length < 100) failures.push(`stardust beside moonwater: only ${drift.length} dust and ${pool.length} moonwater cells seen`);
+    const clear = drift.filter((d) => pool.every((m) => redmean(d, m) >= 45)).length;
+    assertFloor("stardust beside moonwater: drift cells no moonwater cell comes near (%)", 85, Math.floor(100 * clear / Math.max(1, drift.length)),
+      "Dust is poured into water to charge it, so the two are always on screen together. In violet, 7% stood clear.");
+  }
+  assertFloor("stardust: 8 less the longest run of stars down a column", 3, 8 - run,
+    "The brush repeats a grain down a whole column, so a star told by the grain alone draws a stripe.");
+
+  // A shower, a volley and its shell. Every streak lies on open air, and a light's streak covers the
+  // cells it came through: judged against where the light WAS, never by the renderer's own table.
+  let tails = 0, faintest = Infinity, rays = 0, starRays = 0, onPath = 0, blocked = 0, exhaust = 0, metal = 0, warm = 0, shell = 0, shellWarm = 0;
+  const strew = (set, act, ticks, seeds) => {
+    for (const seed of seeds) {
+      const e = createFallbackEngine(W, H, seed);
+      for (let x = 0; x < W; x += 2) e.paint(x, 86, 2, MATERIAL.Wall, 100);
+      set(e);
+      let was = e.getCellBytes().slice();
+      for (let t = 0; t < ticks; t++) {
+        act(e, t); e.tick();
+        const c = e.getCellBytes().slice(), time = 1000 + t * 50;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const me = cellAt(c, x, y);
+          if (!wakes.leavesWake(me.kind, me.energy)) continue;
+          const wake = wakeOf(c, x, y, time);
+          for (const p of wake) if (kindOf(c, p.x, p.y) !== MATERIAL.Empty) blocked++;
+          if (me.kind === MATERIAL.Meteor && me.age >= 6 && kindOf(c, x, y - 1) === MATERIAL.Empty) {
+            const first = wake.find((p) => p.x === x && p.y === y - 1);
+            tails++;
+            faintest = Math.min(faintest, first ? redmean(shown(first), nightWash.washAt(x, y - 1)) : 0);
+          }
+          if (me.kind === MATERIAL.Rocket && wake.some((p) => p.y > y)) exhaust++;
+          if (me.kind !== MATERIAL.Spark) continue;
+          const born = me.energy + me.age * 10, col = colour(c, x, y, time);
+          const heat = col[0] > col[1] && col[1] >= col[2] && col[0] - col[2] > 90;
+          if (born === 90 || born === 110) { metal++; if (heat) warm++; }
+          if (born >= 200 && !(me.flags & CELL_FLAG.Cosmic) && me.age >= 3 && (me.variant & 3) !== 0) { shell++; if (heat) shellWarm++; }
+          // A spark in flight last tick, now one step on: the cell it left is the ray's first.
+          const star = (me.flags & CELL_FLAG.Cosmic) !== 0;
+          if (me.age < 3 || me.age > (star ? 10 : 6) || born < 200) continue;
+          const from = [];
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if ((dx || dy) && kindOf(was, x + dx, y + dy) === MATERIAL.Spark && kindOf(c, x + dx, y + dy) === MATERIAL.Empty) {
+              const b = cellAt(was, x + dx, y + dy);
+              if (b.variant === me.variant && b.age === me.age - 1) from.push([x + dx, y + dy]);
+            }
+          }
+          if (from.length !== 1) continue;
+          rays++;
+          if (star) starRays++;
+          if (wake.some((p) => p.x === from[0][0] && p.y === from[0][1])) onPath++;
+        }
+        was = c;
+      }
+    }
+  };
+  strew(() => {}, (e, t) => { if (t === 0) e.paint(55, 8, 3, MATERIAL.Meteor, BRUSH); }, 70, [1, 2, 3, 4, 5, 6]);
+  strew((e) => { e.paint(55, 80, 3, MATERIAL.Rocket, BRUSH); for (let i = 0; i < 20; i++) e.tick(); }, (e, t) => { if (t === 0) e.paint(55, 83, 1, MATERIAL.Fire, 100); }, 70, [1, 2, 3, 4]);
+  // And a star shell, whose sparks fly longer: a meteor on the powder.
+  strew((e) => { for (const x of [25, 55, 85]) e.paint(x, 82, 0, MATERIAL.Rocket, 100); for (let i = 0; i < 10; i++) e.tick(); }, (e, t) => { if (t === 0) for (const x of [25, 55, 85]) e.paint(x, 66, 0, MATERIAL.Meteor, 100); }, 70, [1, 2, 3, 4]);
+  note(`Streaks in play: ${tails} meteor tails, ${rays} rays (${starRays} of a star shell), ${exhaust} exhausts, ${metal} shed sparks, ${shell} shell sparks`);
+  if (tails < 200 || rays < 300 || starRays < 100 || exhaust < 200 || metal < 200 || shell < 200) failures.push(`streaks: too few seen to prove anything (${tails} tails, ${rays} rays, ${starRays} of a star shell, ${exhaust} exhausts, ${metal} shed, ${shell} shell)`);
+  if (blocked) failures.push(`streaks: ${blocked} streak cells were drawn over something that is not open air. A streak may never hide a cell.`);
+  assertFloor("a falling meteor's tail vs the night behind it, faintest", 200, faintest === Infinity ? 0 : faintest,
+    "A rock is dark on purpose, so its tail is what says it is burning.");
+  // 97: where two shells cross, a spark is now and then matched to its neighbour's old cell.
+  assertFloor("a shell's ray lies on the cell its spark just left (%)", 90, Math.floor(100 * onPath / Math.max(1, rays)),
+    "A ray drawn off its spark's path points nowhere.");
+  assertFloor("sparks shed by a rock or a rocket are the colour of hot metal (%)", 98, Math.floor(100 * warm / Math.max(1, metal)),
+    "In a shell's pastels a falling rock trails confetti.");
+  assertFloor("a shell's rose, mint and sky sparks keep their own colour (%)", 90, Math.floor(100 * (1 - shellWarm / Math.max(1, shell))),
+    "The heat scale is for sparks that were shed; a shell keeps the festival's four hues.");
 }
 
 if (!quiet) {
