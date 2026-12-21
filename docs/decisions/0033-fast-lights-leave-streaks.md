@@ -1,8 +1,8 @@
 # 0033. Fast lights leave streaks, and stardust is calm amethyst
 
 - **Date:** 2026-12-21
-- **Decided by:** proposed to the owner with moving side-by-sides; not yet accepted
-- **Status:** proposed; keeps 0004 (a shell's hues), 0006 (the rock is dark and cold) and 0027 (one heat scale)
+- **Decided by:** the owner, from moving side-by-sides
+- **Status:** accepted; keeps 0004 (a shell's hues), 0006 (the rock is dark and cold) and 0027 (one heat scale)
 
 ## Decision
 

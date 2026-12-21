@@ -3,11 +3,9 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-21.*
 
-**One batch is waiting on the owner.** Stardust, meteor, rocket and spark are built and gated on the
-local branch `cosmic-heat`: renderer only, record 0033, still marked proposed. The owner has the moving
-side-by-sides (`.tmp/cosmic/show/`) and two questions: whether to ship the look, and which shower rule they
-want, if any ("What to do next", below). Everything before it is live: the living things, the comment
-cleanup, and the blue cone rule (0032).
+**Nothing is half done.** The last visual batch was stardust, meteor, rocket and spark (0033), renderer
+only, which the owner shipped from moving side-by-sides. One question is open with them: which meteor
+shower rule they want, if any ("What to do next", below). It is a sim change and nothing of it is built.
 
 **What the cleanup changed about working here:**
 
@@ -42,11 +40,10 @@ The owner hits usage limits early.
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. What is next:
 
-1. **Finish stardust, meteor, rocket and spark.** The look is done: a calm amethyst drift, a burning tail
-   behind a dark rock, exhaust, rays, and hot-metal colour for shed sparks (0033, `rendering/wakes.ts`). On
-   the owner's yes, mark 0033 accepted and push. On a change, `.tmp/cosmic/film.mjs` + `reel.py` re-cut the
-   pictures.
-   - **The meteor shower is a sim change and needs their pick.** Of 27.3 rocks in a default dab, 2.4 reach
+1. **The meteor shower, on the owner's pick.** The look of these four is shipped: a calm amethyst drift, a burning tail
+   behind a dark rock, exhaust, rays, and hot-metal colour for shed sparks (0033, `rendering/wakes.ts`).
+   - **They have seen `.tmp/cosmic/show/shower-options.gif` and were recommended B.** Do not build it without
+     their answer. Of 27.3 rocks in a default dab, 2.4 reach
      the ground today. Two things stop the rest: a rock bursts on a spark shed by the rock below it, and
      `try_move` lets a spark or a second rock erase one that arrived in the same tick. Two scratch engines
      fix both. **A** (`.tmp/cosmic/mockA`): rocks fall through sparks, and the dab comes down as one

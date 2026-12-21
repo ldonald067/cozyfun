@@ -47,4 +47,4 @@ One rule stands over all of them:
 | [0030](0030-moss-fungus-mushrooms.md) | 2026-12-15 and 2026-12-16 | Moss, fungus and mushrooms |
 | [0031](0031-sculpted-heads-seeds-pollen.md) | 2026-12-17 | Sculpted heads, species-true seeds, pollen tinted by its flower |
 | [0032](0032-blue-cone-reach.md) | 2026-12-21 | The blue cone rises near a charge, not only on one |
-| [0033](0033-fast-lights-leave-streaks.md) | 2026-12-21, proposed | Fast lights leave streaks, and stardust is calm amethyst |
+| [0033](0033-fast-lights-leave-streaks.md) | 2026-12-21 | Fast lights leave streaks, and stardust is calm amethyst |
