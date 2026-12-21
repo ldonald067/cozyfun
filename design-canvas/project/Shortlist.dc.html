@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>If we do eight things</title>
+<title>The eight things, and what became of them</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -14,12 +14,12 @@
 body{margin:0}
 </style>
 </helmet>
-<div style="width: 1440px; height: 1080px; box-sizing: border-box; padding: 56px 72px; background: #0d1220; color: #e6e9f0; font-family: 'Work Sans', sans-serif; display: flex; flex-direction: column; gap: 26px">
+<div style="width: 1440px; height: 1140px; box-sizing: border-box; padding: 56px 72px; background: #0d1220; color: #e6e9f0; font-family: 'Work Sans', sans-serif; display: flex; flex-direction: column; gap: 26px">
   <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 48px">
     <div style="display: flex; flex-direction: column; gap: 10px; max-width: 860px">
-      <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; color: #f0b45a">RANKED BY WHAT A PLAYER SEES, AGAINST WHAT IT RISKS</div>
-      <h2 style="margin: 0; font-family: 'Newsreader', serif; font-weight: 600; font-size: 48px; line-height: 1.08; color: #f4dfb8">If we do eight things</h2>
-      <p style="margin: 0; font-size: 16px; line-height: 1.55; color: #b9c2d3">Renderer changes come first: every player sees them, and they cannot move the simulation. Then your two open questions from the handoff, which are real physics and need filmstrips before anything ships.</p>
+      <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; color: #f0b45a">THE OCTOBER SHORTLIST · CLOSED</div>
+      <h2 style="margin: 0; font-family: 'Newsreader', serif; font-weight: 600; font-size: 48px; line-height: 1.08; color: #f4dfb8">The eight things, and what became of them</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.55; color: #b9c2d3">All eight are settled: seven shipped and one was built, measured and dropped. What came after them is on the element boards, and what is next is beside those.</p>
     </div>
     <div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #a7b0c2">
       <div style="display: flex; gap: 10px; align-items: center"><span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f0b45a; color: #1a1408">Renderer</span> colour only, no parity risk</div>
@@ -59,14 +59,14 @@ body{margin:0}
   </div>
 
   <div style="font-size: 15px; line-height: 1.55; color: #d3d9e4; background: #151b2c; border: 1px solid #26304a; border-radius: 12px; padding: 16px 22px">
-    <span style="color: #f4dfb8; font-weight: 600">Where it stands (22 Oct).</span> 1, 2 and 7 shipped together as one renderer batch on 19 Oct. 3 shipped as the heat batch on 20 Oct. 4 was built and dropped: lava's heat across a gap moved nothing (84 ice cells left without it, 85 with it). 8 shipped on 22 Oct together with an outline round every flower head. 5 and 6 are open, waiting on your pick.
+    <span style="color: #f4dfb8; font-weight: 600">Where it ended (21 Dec).</span> 1, 2 and 7 shipped together on 19 Oct, 3 on 20 Oct, 8 on 22 Oct with an outline round every flower head, 5 on 23 Oct and 6 on 28 Oct: a burnt log now glows along its cracks for about 26 seconds, up from 7. 4 was built and dropped: lava’s heat across a gap moved nothing (84 ice cells left without it, 85 with it).
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1140}}'>
 class Component extends DCLogic {
   renderVals() {
-    const status = { 1: ['shipped', '19 Oct'], 2: ['shipped', '19 Oct'], 3: ['shipped', '20 Oct, the heat batch'], 4: ['dropped', 'Built and measured; it moved nothing'], 7: ['shipped', '19 Oct'], 8: ['shipped', '22 Oct, with the outline'] };
+    const status = { 1: ['shipped', '19 Oct'], 2: ['shipped', '19 Oct'], 3: ['shipped', '20 Oct, the heat batch'], 4: ['dropped', 'Built and measured; it moved nothing'], 5: ['shipped', '23 Oct'], 6: ['shipped', '28 Oct'], 7: ['shipped', '19 Oct'], 8: ['shipped', '22 Oct, with the outline'] };
     const r = (rank, title, sees, layer, takes) => {
       const [state, when] = status[rank] ?? ['open', 'Waiting on a filmstrip'];
       return { rank, title, sees, takes, renderer: layer === 'r', sim: layer === 's', shipped: state === 'shipped', dropped: state === 'dropped', open: state === 'open', when };

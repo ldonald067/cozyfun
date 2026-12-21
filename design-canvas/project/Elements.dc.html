@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The elements since October</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&amp;family=Work+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1900px; box-sizing: border-box; padding: 56px 72px; background: #0d1220; color: #e6e9f0; font-family: 'Work Sans', sans-serif; display: flex; flex-direction: column; gap: 28px">
+  <div style="display: flex; flex-direction: column; gap: 10px; max-width: 980px">
+    <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.08em; color: #f0b45a">SHIPPED 30 OCTOBER TO 17 DECEMBER · THE SAME SCENE, PLAYED TWICE</div>
+    <h2 style="margin: 0; font-family: 'Newsreader', serif; font-weight: 600; font-size: 44px; line-height: 1.1; color: #f4dfb8">A mix of realism, but still pixel art</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.55; color: #b9c2d3">Each pair is one scene painted the same way and played by the game of 29 October, then by the game now. The two drift apart a little because some of the rules changed too. One cell is 4 px here, a little larger than on a laptop.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{elements}}" as="item" hint-placeholder-count="6">
+      <div style="background: #151b2c; border: 1px solid #26304a; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+          <div style="font-family: 'Newsreader', serif; font-size: 24px; font-weight: 600; color: #f4dfb8">{{item.name}}</div>
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #a7b0c2; white-space: nowrap">{{item.when}}</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="font-size: 12px; color: #a7b0c2">29 October</div>
+          <img src="{{item.before}}" alt="{{item.name}}, 29 october" style="width: 368px; height: 184px; image-rendering: pixelated; border-radius: 6px">
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="font-size: 12px; color: #f0b45a">Now</div>
+          <img src="{{item.now}}" alt="{{item.name}}, now" style="width: 368px; height: 184px; image-rendering: pixelated; border-radius: 6px; outline: 1px solid #f0b45a; outline-offset: 2px">
+        </div>
+        <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #d3d9e4">{{item.note}}</p>
+      </div>
+    </sc-for>
+  </div>
+  <div style="background: #151b2c; border: 1px solid #26304a; border-radius: 14px; padding: 20px; display: flex; gap: 32px; align-items: center">
+    <img src="/_blob/1da8f25edb7ad5cd77a06ea2ec580957" alt="The six mushrooms in a row: fly agaric, penny bun, inky cap, lilac parasol, chanterelle and blue cone" style="width: 616px; height: 152px; image-rendering: pixelated; border-radius: 6px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="font-family: 'Newsreader', serif; font-size: 26px; font-weight: 600; color: #f4dfb8">The six mushrooms</div>
+      <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #d3d9e4">Fly agaric, penny bun, inky cap, lilac parasol, chanterelle and the blue cone. Only a mat fed with moonwater grows the blue cone. It used to lose the race to an ordinary mushroom on 5 plantings in 32. Since 21 December it also rises up to four cells from the charge, and misses on 1 in 32. That last change is built and goes live with the next push.</p>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      elements: [
+        { name: 'Water', when: '30 Oct', before: '/_blob/225dad85bc8bfc1db1e6e589c36f04e5', now: '/_blob/be92d8ea18dca2d01b0fcd772e648fe4', note: 'Deep water darkens, slow currents drift through it, and a fall breaks into streaks and foam.' },
+        { name: 'Fire, lava and smoke', when: '30 Oct', before: '/_blob/bbcb96240905688b920c72fff8d00200', now: '/_blob/c1b0efc96bd1e74d54c408c46bbfb23c', note: 'One heat scale for everything hot. Lava is a dark skin with heat breaking through, and smoke hangs as a soft cloud.' },
+        { name: 'Moonwater and oil', when: '30 Oct', before: '/_blob/20f047e303782f9f01c2aca89c8a21b6', now: '/_blob/acf5d82da3868c4cde88a936dd5dc128', note: 'Moonwater deepens to violet. A thin slick of oil shimmers with colour, and a pool of it goes near black.' },
+        { name: 'Stone, wood, ice, sand, soil', when: '31 Oct', before: '/_blob/b15cf1f50858ee2f1ad18aa39eaf9589', now: '/_blob/074828010a8e270db92d2fb79ff55e85', note: 'Each solid breaks its own way: cracked faces, upright grain round knots, long fractures in blue ice.' },
+        { name: 'Moss, fungus and mushrooms', when: '16 Dec', before: '/_blob/2f65fe909a762a5a671f03425f9c5a3c', now: '/_blob/73c6c33a9e3a5584cd8a3310058a1035', note: 'Mats became threaded and grow whole mushrooms: here a penny bun, and the blue cone on the mat fed with moonwater.' },
+        { name: 'The meadow', when: '16 and 17 Dec', before: '/_blob/304562600c89c0761f0b81829bc1fe65', now: '/_blob/bb845c866467f2bbc0e8c35990bfc49d', note: 'Heads lit as domes, leafier stalks, pollen in each flower’s own tint. One planting, 40 seconds old.' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

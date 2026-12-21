@@ -10,9 +10,10 @@ project.
   and the pictures are outputs. Three one-off scripts that hard-coded a home folder were left out too.
 - Added 2026-12-21: `.tmp/living/`, `.tmp/heads/`, `.tmp/mushrooms/`, `.tmp/solids/walls*`, the comment
   audit's report and the design review's tools (`.tmp/review-1221/`).
-- `design-canvas/` — the source of the "Flowers and Interactions" design canvas from claude.ai,
-  as of 2026-10-22: seven boards and the index. Its pictures were claude.ai uploads and are not here,
-  so the boards read as text and markup, not as rendered pages.
+- `design-canvas/` — the source of the "Flowers and Interactions" design canvas on claude.ai, as of
+  2026-12-21: nine boards and the index. Its pictures are claude.ai uploads and are not here; the
+  newer ones can be drawn again with `.tmp/canvas/` (`flowers.mjs`, `elements.mjs`).
+- `.tmp/bluecone/` — the sweep behind decision 0032 (how far a charge reaches for the blue cone).
 
 To use the tools again, copy them back into a checkout of `main`:
 
