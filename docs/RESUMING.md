@@ -64,9 +64,9 @@ Never judge a deploy by eye: a missing wasm silently falls back to the slower JS
   visual batch (film, sheet, sabotage, perf and measuring scripts) were pushed to the
   `scratch-tools` branch, which is never merged or deployed. Its `README.md` explains how to
   copy them back. The newest batch template is `.tmp/living/`, added on 2026-12-21.
-- **The design canvas** "Flowers and Interactions" lived on claude.ai. Its source, the text of
-  all seven boards, is on the `scratch-tools` branch under `design-canvas/`. Its pictures were
-  claude.ai uploads and were not kept. It was already out of date: see the handoff.
+- **The design canvas** "Flowers and Interactions" lives on claude.ai (the handoff has the address).
+  Its source, the text of all nine boards, is on the `scratch-tools` branch under `design-canvas/`.
+  Its pictures are claude.ai uploads; `.tmp/canvas/` on that branch draws the newer ones again.
 - **The phone timer** was a claude.ai page. Its source is `.tmp/phoneperf/` on that branch:
   `node .tmp/phoneperf/build.mjs` builds `phone-timer.html`, which can be opened on a phone from
   any host. The handoff says what it has and has not proven.

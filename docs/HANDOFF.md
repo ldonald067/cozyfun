@@ -3,9 +3,11 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-21.*
 
-**Nothing is in flight.** The last visual batch was the living things (stems, heads, seeds, pollen,
+**Nothing is half done.** The last visual batch was the living things (stems, heads, seeds, pollen,
 moss, fungus, mushrooms). After it came a cleanup of comments and docs, which changed nothing a player
-can see. The next batch is stardust, meteor, rocket and spark: "What to do next", below.
+can see, and then the blue cone rule (0032), a small sim change: the cone also rises beside a moonwater
+charge. If `git log origin/main..living-heads` lists that commit, it is gated and waiting for the owner's
+word to push. The next batch is stardust, meteor, rocket and spark: "What to do next", below.
 
 **What the cleanup changed about working here:**
 
@@ -103,14 +105,6 @@ a played garden. The solids add a one-off 24 ms at load, also unmeasured on a ph
 7. Show the owner the moving side-by-side. If a claim about it turns out false, say so plainly: the
    water mock's streaks never drew. Then the gate once, `/adversarial-review`, ship on their word.
 
-**Small loose ends, worth offering:**
-
-- The blue cone stands within three minutes on 13 of 16 seeds of a moonwater-watered dab: only the few
-  surface cells the moonwater touches carry the charge, and a plain cell sometimes wins the race to
-  fruit. Making it surer means spreading the charge through the mat, which is a sim change.
-- Heat's and water's last fixes passed the gate and their sabotages but had no fresh review.
-- Bring the design canvas up to date (below).
-
 **Only if the owner asks:**
 
 - **Water spreading faster.** It heaps under a pour and levels in about 15 s. That is how it moves, not
@@ -125,6 +119,9 @@ a played garden. The solids add a one-off 24 ms at load, also unmeasured on a ph
 Each material's known edges are in its record: water 0026, heat 0027, solids 0029, moss and mushrooms
 0030. These are not in a record:
 
+- **Two review findings, measured and left (2026-12-21).** Falling water under six cells deep ignores
+  the air below it: fixing that moves 2 to 8% of airborne cells by about 20 redmean, below what shows.
+  Lava's plates do not dim as it cools: they are near black, and dimming them moves 24.
 - **Water:** bands and glints always drift the same way, because the renderer cannot tell which way a
   cell moved. Streams keep a toothed edge, because cells hop columns in the sim.
 - **A scorched flower head** is not on the showcase, on purpose: only a wet head scorches, and it burns
@@ -168,17 +165,22 @@ news:
 - **27:** `fire.dries`'s ember check.
 - **25:** `meteor.vitrifies`.
 
-The two mushroom checks pass 16 of 16 and 13 of 16. Each batch re-measures only the checks it moves, so
+The mushroom checks pass 32 of 32 (a feeding mat pushes them up) and 31 of 32 (the blue cone; on its one
+miss a fly agaric rises at the far end of the mat, with no charge near it), taken 2026-12-21. Each batch re-measures only the checks it moves, so
 a number that differs from this list may be old rather than new.
 
 ## The design canvas
 
 **"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
-holds the flower species, life stages, weather states and the interaction roster with a ranked shortlist
-of upgrades. Seven of the eight shipped and one was dropped (lava thawing ice across a gap). It is out of
-date: nothing after the burning log is on it, and its flower heads are the old small ones. To edit it,
-follow the Design type's own `SKILL.md`, read the canvas first and publish to the same URL: a publish
-against a stale version is refused.
+is up to date as of 2026-12-21. It has the eight species, a poppy's life and its weather, October beside
+now; the elements since 29 October, before and after; the interaction roster with what shipped under each
+material; the closed October shortlist; and the next batch with its measurements. Every plant and scene
+on it was played by the engine, not drawn.
+
+To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
+address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
+`elements.mjs`; one PNG pixel is one cell) and `boards.py` writes the boards. `boards.py` edits the
+boards as they were before this update, so start a new one from the live files rather than rerun it.
 
 ## How a witness gets checked
 
@@ -250,6 +252,10 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **The blue cone:** `.tmp/bluecone/` — `sweep.mjs` (the audit's own check, seed by seed, for each reach
+  tried), `trace.mjs` (what a mat does tick by tick), `parityseed.mjs` (which seeds of the parity scene
+  see everything it asks for).
+- **The canvas pictures:** `.tmp/canvas/` (see "The design canvas").
 - **The design review:** `.tmp/review-1221/` — `film.mjs` + `sheet.py` (stardust, meteor, rocket and spark
   from the app's brush, glow included), `meteor3.mjs` + `m3.py` (where each rock of a dab ends up, today
   against a mock engine in `mock/`), `noise.mjs` (static or texture, every material), `confuse.mjs` (lone
