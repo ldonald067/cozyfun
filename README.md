@@ -1,6 +1,6 @@
 # Scratch tools, kept
 
-This branch is a backup, never merged and never deployed (Railway deploys `main` only). It holds what
+This branch is a backup, never merged and never deployed (only `main` is). It holds what
 lived only in the untracked `.tmp/` folder and on claude.ai on 2026-11-03, when the owner paused the
 project.
 
@@ -8,6 +8,8 @@ project.
   names them by. Only the scripts: the copies of `app/src` each batch compared against (`base/`,
   variant folders), captures, films and logs are left out, because git history can rebuild the copies
   and the pictures are outputs. Three one-off scripts that hard-coded a home folder were left out too.
+- Added 2026-12-21: `.tmp/living/`, `.tmp/heads/`, `.tmp/mushrooms/`, `.tmp/solids/walls*`, the comment
+  audit's report and the design review's tools (`.tmp/review-1221/`).
 - `design-canvas/` — the source of the "Flowers and Interactions" design canvas from claude.ai,
   as of 2026-10-22: seven boards and the index. Its pictures were claude.ai uploads and are not here,
   so the boards read as text and markup, not as rendered pages.
