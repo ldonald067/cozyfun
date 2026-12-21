@@ -23,8 +23,7 @@ const root = resolve(import.meta.dirname, "..");
 const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
 const { createFallbackEngine, MUSHROOM_SHAPES } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
-// mirrored constant with nothing checking it is a promise, and this file used to keep one for
-// every material id.
+// mirrored constant with nothing checking it is a promise.
 const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
@@ -220,11 +219,11 @@ const scenarios = [
     },
   },
   (() => {
-    // Heat that shows (2026-10-20). A flame held over a puddle between two ice banks: heat
-    // spreads through the water (HEAT_SHARE) and the water holds it (WATER_CHILL); water warmer
-    // than the ice gives the ice its heat (ICE_TEMP) instead of freezing, and ice that has taken
-    // enough melts (ICE_MELT). The witnesses: warm water beside ice, and ice that melts with no
-    // flame, lava or meteor touching it, which only the warmth rule can do.
+    // Heat that shows. A flame held over a puddle between two ice banks: heat spreads through
+    // the water (HEAT_SHARE) and the water holds it (WATER_CHILL); water warmer than the ice
+    // gives the ice its heat (ICE_TEMP) instead of freezing, and ice that has taken enough
+    // melts (ICE_MELT). The witnesses: warm water beside ice, and ice that melts with no flame,
+    // lava or meteor touching it, which only the warmth rule can do.
     let prev = null;
     const HOT = [M.Fire, M.Lava, M.Meteor];
     return {
@@ -259,9 +258,9 @@ const scenarios = [
     };
   })(),
   (() => {
-    // Lava never deletes lava, and deep lava cools too (2026-10-21). Lava poured into a basin
-    // for 4.5 s, then left to set. The witnesses: once the pour ends, lava plus the stone it
-    // becomes never loses a cell, and cells with three or more hot neighbours set into stone.
+    // Lava never deletes lava, and deep lava cools too. Lava poured into a basin for 4.5 s,
+    // then left to set. The witnesses: once the pour ends, lava plus the stone it becomes never
+    // loses a cell, and cells with three or more hot neighbours set into stone.
     let prev = null;
     const HOT = [M.Fire, M.Lava, M.Meteor];
     return {
@@ -297,10 +296,11 @@ const scenarios = [
     };
   })(),
   (() => {
-    // Lava is thick (2026-10-28): lava under lava is pushed aside, surface lava creeps one roll
-    // in LAVA_CREEPS, and it moves one tick of each pass direction. Lava poured mid-floor on an
-    // open board: the witnesses are where it sets (it used to set 15-25 cells left), that it
-    // heaps (it used to level into a sheet one grain deep), and that the heap slumps wider.
+    // Lava is thick (`docs/decisions/0018-lava-is-thick.md`): lava under lava is pushed aside,
+    // surface lava creeps one roll in LAVA_CREEPS, and it moves one tick of each pass
+    // direction. Lava poured mid-floor on an open board: the witnesses are where it sets
+    // (centred on the pour, not off to one side), that it heaps (rather than levelling into a
+    // sheet one grain deep), and that the heap slumps wider.
     const W = 120, FLOOR = 37;
     const heap = (cells) => {
       const height = new Array(W).fill(0);
@@ -328,16 +328,15 @@ const scenarios = [
     };
   })(),
   (() => {
-    // Nothing that moves deletes lava (2026-10-22). Lava and water on a walled floor, spreading
-    // into each other: water flowing into a cell lava had entered that tick used to overwrite
-    // it. Here lava becomes nothing but stone, and only where it stands, so the witnesses are
-    // lava gone without stone in its place (deleted) and lava that set while touching water
-    // (quenched).
+    // Nothing that moves deletes lava (`docs/decisions/0014-lava-is-never-overwritten.md`).
+    // Lava and water on a walled floor, spreading into each other: water flowing into a cell
+    // lava entered that tick must not overwrite it. Here lava becomes nothing but stone, and
+    // only where it stands, so the witnesses are lava gone without stone in its place (deleted)
+    // and lava that set while touching water (quenched).
     //
-    // The water is a short pour, not one splash (2026-10-23). A splash beside the lava was a coin
-    // flip: on about a third of seeds it boiled away at first touch, quenching 3 cells, on HEAD
-    // as much as after steam began to billow, which moved this seed onto that side. Poured, it
-    // quenches 11 or more on 16 seeds of 16, and the old guard still deletes lava on all 16.
+    // The water is a short pour, not one splash: a splash beside the lava is a coin flip,
+    // boiling away at first touch on about a third of seeds. Poured, it quenches 11 or more on
+    // 16 seeds of 16, and without the guard lava is deleted on all 16.
     let prev = null;
     return {
       name: "water quenches lava without deleting it",
@@ -373,10 +372,10 @@ const scenarios = [
     };
   })(),
   (() => {
-    // Oil never deletes oil, flows the way it is going, and rests on a floor (2026-10-21). A dab
-    // on an open floor, and a second one dropped onto the sheet it made ten seconds later. The
-    // witnesses: no cell is ever lost, the sheet runs out both ways from the dab, it ends one
-    // cell deep, and nothing in it moves over its last four ticks.
+    // Oil never deletes oil, flows the way it is going, and rests on a floor. A dab on an open
+    // floor, and a second one dropped onto the sheet it made ten seconds later. The witnesses:
+    // no cell is ever lost, the sheet runs out both ways from the dab, it ends one cell deep,
+    // and nothing in it moves over its last four ticks.
     let late = null;
     return {
       name: "poured oil keeps every cell and rests as a sheet",
@@ -401,9 +400,9 @@ const scenarios = [
     };
   })(),
   (() => {
-    // Only oil a spring poured fades (2026-10-21). A spring taught oil pours for 15 s and is
-    // erased; a slick poured into a walled tray beside it is left alone. The witnesses: the
-    // spring's marked oil peaks, then fades to a tenth of that, and the tray never loses a cell.
+    // Only oil a spring poured fades. A spring taught oil pours for 15 s and is erased; a slick
+    // poured into a walled tray beside it is left alone. The witnesses: the spring's marked oil
+    // peaks, then fades to a tenth of that, and the tray never loses a cell.
     const SPRING_OIL = CELL_FLAG.Rooted;
     return {
       name: "an erased oil spring's oil fades and a poured slick keeps",
@@ -490,13 +489,14 @@ const scenarios = [
     },
   },
   (() => {
-    // Two-cell leaves (2026-12-16): a leaf grows at every third segment and the lower ones
-    // reach two cells out, the tip holding to the leaf cell beside the stalk. A watered bed
-    // grows them; at tick 300 every stalk is cut across row 26 and the long leaves above the
-    // cut must fall with their stalks. The witness counts tip-ticks: a tip two cells out from
-    // a stalk with open air under it, since a tip resting on the bed or a neighbour stands
-    // with or without the hold. Measured on this seed: 816 tip-ticks and 5 tips above the cut,
-    // all gone three ticks later; with the tip's hold taken out of the JS engine, 114 and 1.
+    // Two-cell leaves (`docs/decisions/0025-garden-pacing.md`): a leaf grows at every third
+    // segment and the lower ones reach two cells out, the tip holding to the leaf cell beside
+    // the stalk. A watered bed grows them; at tick 300 every stalk is cut across row 26 and the
+    // long leaves above the cut must fall with their stalks. The witness counts tip-ticks: a
+    // tip two cells out from a stalk with open air under it, since a tip resting on the bed or
+    // a neighbour stands with or without the hold. Measured on this seed: 816 tip-ticks and 5
+    // tips above the cut, all gone three ticks later; with the tip's hold taken out of the JS
+    // engine, 114 and 1.
     const CUT = 300, ROW = 26;
     let atCut = [];
     const tips = (c, w, h) => {
@@ -618,11 +618,11 @@ const scenarios = [
   },
   {
     // Re-teaching a spring that sits in its own pool. A water spring, a pool around it, ice at
-    // one corner and sand resting on top. Under the old rule the chilled cells drank the sand
-    // and then their own pool on the next tick, so the lesson faded; now a chilled spring
-    // ignores what it already pours, latches what it learns, and the lesson spreads through the
-    // block. The witness asks for every spring cell to end remembering sand, including the one
-    // touching neither the ice nor the sand, and for the pool to be left alone while it does.
+    // one corner and sand resting on top. A chilled spring ignores what it already pours and
+    // latches what it learns, so the lesson spreads through the block; otherwise the chilled
+    // cells drink the sand and then their own pool on the next tick, and the lesson fades. The
+    // witness asks for every spring cell to end remembering sand, including the one touching
+    // neither the ice nor the sand, and for the pool to be left alone while it does.
     name: "a chilled spring in its own pool learns sand and keeps it",
     w: 24, h: 16, seed: 7373, ticks: 80,
     cells(w, h) {
@@ -658,10 +658,10 @@ const scenarios = [
     },
   },
   {
-    // A lesson relays through a cell that already remembers that material. Adversarial review
-    // found it stopping there: a one-cell-wide spring, water except one cell that remembers
-    // sand, with ice and sand at the left end, kept everything past that cell on water. The
-    // witness asks for all seven cells on sand, and for the last one to have held the latch.
+    // A lesson relays through a cell that already remembers that material. It must not stop
+    // there: a one-cell-wide spring, water except one cell that remembers sand, with ice and
+    // sand at the left end, would keep everything past that cell on water. The witness asks for
+    // all seven cells on sand, and for the last one to have held the latch.
     name: "a lesson relays through a spring cell that already knows it",
     w: 16, h: 16, seed: 8484, ticks: 40,
     cells(w, h) {
@@ -719,10 +719,9 @@ const scenarios = [
           : `only ${seen.wetFrosted} cells of the wet rock frosted (floor ${WET_FROST_FLOOR})`,
   },
   {
-    // Hearth conduction, with the heat reachable ONLY through masonry. An adversarial review
-    // noted the rule had no parity scenario that reached it: the terrarium scenario below
-    // mentions a hearth in a comment but asserts nothing about one, so both engines could
-    // lose the reach together and stay byte-identical.
+    // Hearth conduction, with the heat reachable ONLY through masonry. Without it both engines
+    // could lose the reach together and stay byte-identical: the terrarium scenario below
+    // mentions a hearth but asserts nothing about one.
     //
     // The geometry is the argument. Lava sits against the right end of a masonry slab; the
     // soil rides on TOP of the slab around x=12-14, three or more cells from any lava, so no
@@ -984,9 +983,9 @@ const scenarios = [
     // the difference; only asserting the milestones can.
     name: "a plant's whole life, bud to shed petals",
     // A head holds its petals for PETAL_SHED_AGE (3600) ticks, so the first falls near 3800.
-    // Heads are up to 13 across and 11 tall (2026-10-29): the board is tall enough for one on
-    // an eleven-cell stalk, and the planters far enough apart that one head's shed petals do
-    // not drift under the other's.
+    // Heads are up to 13 across and 11 tall: the board is tall enough for one on an eleven-cell
+    // stalk, and the planters far enough apart that one head's shed petals do not drift under
+    // the other's.
     w: 64, h: 32, seed: 777, ticks: 4400,
     paint(p) {
       for (let x = 0; x < 64; x++) p(x, 29, 1, M.Wall);
@@ -1124,17 +1123,14 @@ const scenarios = [
     expect: (seen) => (seen.tallest === 11 ? null : `the reloaded stalk climbed ${seen.tallest} cells, not its budget's 11`),
   },
   {
-    // Steam venting out from UNDER a lid. The heat buffer's byproduct is emitted straight
-    // up, and used to be dropped whenever that one cell was occupied -- which is the common
-    // case, since the flame doing the drying is often the thing sitting on it. The vent now
-    // falls back to the two diagonals, and this scenario exists because byte-equality could
-    // never tell that apart from the emission simply not happening: both engines would agree
+    // Steam venting out from UNDER a lid. The heat buffer's byproduct is emitted straight up,
+    // and falls back to the two diagonals when that one cell is occupied -- which is the common
+    // case, since the flame doing the drying is often the thing sitting on it. Byte-equality
+    // cannot tell the fallback from the emission simply not happening: both engines would agree
     // about nothing perfectly well. `expect` is a floor on how MUCH this lidded bed vents,
-    // because that is the only thing here that actually discriminates. Counting steam
-    // outside the lidded span looked like the natural test and was VACUOUS: the unlidded
-    // logs at either end vent straight up into those same columns, so it passed with the
-    // fallback deleted from both engines. Measured both ways -- 60 steam cells at peak with
-    // the diagonals, 18 without.
+    // because that is the only thing here that actually discriminates. Counting steam outside
+    // the lidded span is VACUOUS: the unlidded logs at either end vent straight up into those
+    // same columns, so it passes with the fallback deleted from both engines.
     name: "steam venting from under a sealed lid",
     w: 32, h: 24, seed: 4103, ticks: 240,
     paint(p) {
@@ -1149,17 +1145,14 @@ const scenarios = [
       p(15, 18, 2, M.Water);
       p(11, 20, 1, M.Fire); p(19, 20, 1, M.Fire);
     },
-    // The witness is a wisp VENTED diagonally: fresh vapour with no vapour under it last
-    // tick (so it did not just rise there), beside a source one row down whose own cell
-    // overhead was blocked. This used to count total steam against a floor of 40, and that
-    // number was measuring water hitting the fire, not the vent: once water stopped deleting
-    // itself (ROADMAP Phase 20) the pour pooled in the notch it cuts in the lid, the fire was
-    // never doused, and the total fell to 12 with the vent working perfectly. The scene DOES
+    // The witness is a wisp VENTED diagonally: fresh vapour with no vapour under it last tick
+    // (so it did not just rise there), beside a source one row down whose own cell overhead was
+    // blocked. Total steam is no witness: it measures water hitting the fire, not the vent, and
+    // the pour pools in the notch it cuts in the lid and never douses the fire. The scene DOES
     // exercise the fallback — a straight-up-only engine diverges from this one by tick 4 on
-    // every seed tried, first on an ember venting smoke past the lid — so the scene stays and
-    // the count now looks at the branch itself. Gas also drifts diagonally on its own, so the
-    // witness has false positives: measured on this seed, 57 with the fallback and 35 with the
-    // vent restricted to straight up. The floor sits between them.
+    // every seed tried, first on an ember venting smoke past the lid. Gas also drifts
+    // diagonally on its own, so the witness has false positives: measured on this seed, 57 with
+    // the fallback and 35 with the vent restricted to straight up. The floor sits between them.
     observe(seen, cells, w, h) {
       const VAPOUR = new Set([M.Steam, M.Smoke]);
       // The previous board rides along out of sight: `seen` is printed, and a board is noise.
@@ -1271,12 +1264,11 @@ const scenarios = [
     },
   },
   {
-    // The water budget (ROADMAP Phase 20): moving water throws mist, still water keeps every
-    // drop. Left of the divider a pour with no heat anywhere, so any steam is spray; right of
-    // it a sealed pond, walled two thick, whose water can go nowhere. Every mist roll is
-    // compared byte for byte, and the scenario fails if either half stops being witnessed —
-    // review showed that with mist removed from BOTH engines, all 26 earlier scenarios still
-    // passed, because nothing looked for it.
+    // The water budget (`docs/decisions/0007-water-rebalance.md`): moving water throws mist,
+    // still water keeps every drop. Left of the divider a pour with no heat anywhere, so any
+    // steam is spray; right of it a sealed pond, walled two thick, whose water can go nowhere.
+    // Every mist roll is compared byte for byte, and the scenario fails if either half stops
+    // being witnessed, because byte parity alone cannot see mist removed from BOTH engines.
     name: "a pour throws mist while a sealed pond keeps every drop",
     w: 48, h: 30, seed: 4133, ticks: 400,
     paint(p) {
@@ -1306,13 +1298,12 @@ const scenarios = [
     },
   },
   {
-    // Gases never delete gases (ROADMAP Phase 20D). Left of the divider a live fire in a
-    // lidded firebox, so smoke is made, crowds under the lid and is compared byte for byte
-    // through every roll. Right of it a sealed chamber of painted smoke, narrower than the
-    // chamber so it fans out under the ceiling — the only geometry where one gas reaches for
-    // a cell another has just filled. Smoke is never consumed by a reaction, so its count
-    // must hold until it ages out past 180; with the guard removed from both engines it
-    // falls well before that.
+    // Gases never delete gases. Left of the divider a live fire in a lidded firebox, so smoke
+    // is made, crowds under the lid and is compared byte for byte through every roll. Right of
+    // it a sealed chamber of painted smoke, narrower than the chamber so it fans out under the
+    // ceiling — the only geometry where one gas reaches for a cell another has just filled.
+    // Smoke is never consumed by a reaction, so its count must hold until it ages out past 180;
+    // with the guard removed from both engines it falls well before that.
     name: "smoke crowding under a lid keeps every cell until it ages out",
     w: 56, h: 30, seed: 4201, ticks: 260,
     paint(p) {
@@ -1344,14 +1335,14 @@ const scenarios = [
     },
   },
   {
-    // A mote never deletes water (ROADMAP Phase 20E). Pollen and stardust float rather than
-    // sink, so they move with try_move, and one landing on water that had just flowed into its
-    // path used to overwrite it. A sealed Wall chamber with water and motes scattered high up,
-    // all falling together. Nothing is hot, cold or soil, and stardust charging water into
-    // moonwater swaps one water-like cell for another, so water should leave only as mist born
-    // this tick (age 0, MIST_ENERGY) — a BOUND, not an identity: a mote may still land on mist
-    // thrown earlier the same tick (the open "pollen over steam" class) and erase the evidence.
-    // That costs 0-2 cells a run; removing the guard costs 96 here.
+    // A mote never deletes water. Pollen and stardust float rather than sink, so they move with
+    // try_move, and one landing on water that had just flowed into its path could overwrite it.
+    // A sealed Wall chamber with water and motes scattered high up, all falling together.
+    // Nothing is hot, cold or soil, and stardust charging water into moonwater swaps one
+    // water-like cell for another, so water should leave only as mist born this tick (age 0,
+    // MIST_ENERGY) — a BOUND, not an identity: a mote may still land on mist thrown earlier the
+    // same tick (the open "pollen over steam" class) and erase the evidence. That costs 0-2
+    // cells a run; removing the guard costs 96 here.
     name: "drifting pollen and stardust never delete water",
     w: 40, h: 40, seed: 4271, ticks: 300,
     paint(p) {
@@ -1418,13 +1409,13 @@ const scenarios = [
     },
   },
   {
-    // Water never deletes a gas that ARRIVED this tick (ROADMAP Phase 20E). Six copies of one
-    // unit: lava beside a wet log, a one-wide shaft walled two thick above the log, and water in
-    // it one cell above the empty vent cell. On tick 1 the lava vents steam into that cell in the
-    // reaction pass and the water falls toward it in the movement pass — the water used to land
-    // on the steam and delete it. Now it must wait above it, and on tick 2 sink through it,
-    // because steam that sat there all tick is gas water may still displace. Painting cannot place
-    // a wet log with water held a precise distance above it, so this starts from exact cells.
+    // Water never deletes a gas that ARRIVED this tick. Six copies of one unit: lava beside a
+    // wet log, a one-wide shaft walled two thick above the log, and water in it one cell above
+    // the empty vent cell. On tick 1 the lava vents steam into that cell in the reaction pass
+    // and the water falls toward it in the movement pass — the water must not land on the steam
+    // and delete it, but wait above it, and on tick 2 sink through it, because steam that sat
+    // there all tick is gas water may still displace. Painting cannot place a wet log with
+    // water held a precise distance above it, so this starts from exact cells.
     name: "water never deletes steam vented this tick, and still sinks through it",
     w: 48, h: 20, seed: 4261, ticks: 120,
     cells(w, h) {
@@ -1458,18 +1449,18 @@ const scenarios = [
     },
   },
   {
-    // A gas never deletes water (ROADMAP Phase 20E). Water falls from the top of a sealed
-    // Wall chamber while steam rises from the bottom, through each other. Liquids move before
-    // gases, so steam meets water that has just flowed by rising into it, which used to delete
-    // the water. Nothing here is hot or cold and Wall takes dew as a stain, so the only way
-    // water may leave is as mist born this tick (age 0, MIST_ENERGY). Steam is NOT conserved:
-    // hot steam bubbles up through water, but water sinking into MIST still deletes it.
+    // A gas never deletes water. Water falls from the top of a sealed Wall chamber while steam
+    // rises from the bottom, through each other. Liquids move before gases, so steam meets
+    // water that has just flowed by rising into it, which could delete the water. Nothing here
+    // is hot or cold and Wall takes dew as a stain, so the only way water may leave is as mist
+    // born this tick (age 0, MIST_ENERGY). Steam is NOT conserved: hot steam bubbles up through
+    // water, but water sinking into MIST still deletes it.
     //
-    // The steam starts already billowed (2026-10-23). Billowing, it fills the chamber with
-    // puffs, and then water sometimes sinks into mist another water cell threw that same tick,
-    // which the rules allow and which a board count cannot tell from a gas deleting water: it
-    // happened twice in 140 ticks, and counting every throw inside the engine found no water
-    // unaccounted for. Puffs meeting water are the next scenario's question.
+    // The steam starts already billowed. Billowing, it fills the chamber with puffs, and then
+    // water sometimes sinks into mist another water cell threw that same tick, which the rules
+    // allow and which a board count cannot tell from a gas deleting water: it happened twice in
+    // 140 ticks, and counting every throw inside the engine found no water unaccounted for.
+    // Puffs meeting water are the next scenario's question.
     name: "rising steam never deletes falling water",
     w: 40, h: 34, seed: 4211, ticks: 140,
     cells(w, h) {
@@ -1510,11 +1501,11 @@ const scenarios = [
     },
   },
   (() => {
-    // Hot steam billows (2026-10-23). A flame held to a stone pot of water, with an ice block
-    // hanging over it: the kettle's wisps puff into PUFF_SHAPE, and the puffs pass the stone and
-    // vanish at the ice without ever turning back into water or ice, while ordinary steam still
-    // dews the stone and frosts the ice. The witness of a turned puff is a cell that was a puff
-    // and is water or ice born this tick.
+    // Hot steam billows (`docs/decisions/0017-steam-billows.md`). A flame held to a stone pot
+    // of water, with an ice block hanging over it: the kettle's wisps puff into PUFF_SHAPE, and
+    // the puffs pass the stone and vanish at the ice without ever turning back into water or
+    // ice, while ordinary steam still dews the stone and frosts the ice. The witness of a
+    // turned puff is a cell that was a puff and is water or ice born this tick.
     let prev = null;
     return {
       name: "a kettle's steam billows into puffs that never become water or ice",
@@ -1777,10 +1768,10 @@ const scenarios = [
     },
   },
   {
-    // The tulip and bluebell reshapes (the owner's pick from the design canvas, 2026-10-22): a
-    // rooted crown of each, on its stalk, opens its whole new head. The heads are written out
-    // here on purpose, so retuning either shape has to come through this scenario too; every
-    // other bloom scenario stays blind to which shape a species has.
+    // The tulip and bluebell reshapes (`docs/decisions/0011-flowers.md`): a rooted crown of
+    // each, on its stalk, opens its whole new head. The heads are written out here on purpose,
+    // so retuning either shape has to come through this scenario too; every other bloom
+    // scenario stays blind to which shape a species has.
     name: "a tulip opens a cup and a bluebell nods",
     w: 34, h: 20, seed: 4646, ticks: 1200,
     cells(w, h) {
@@ -1820,10 +1811,11 @@ const scenarios = [
     },
   },
   {
-    // Neighbouring heads take turns (2026-10-29): two crowns on stalks seven apart, inside each
-    // other's reach. One opens; the other waits with its whole budget and no pollen, and opens
-    // once the first has shed. Byte parity alone would pass if neither engine waited at all,
-    // so the scene asserts the turn: never both open, and the second does open.
+    // Neighbouring heads take turns (`docs/decisions/0024-big-heads.md`): two crowns on stalks
+    // seven apart, inside each other's reach. One opens; the other waits with its whole budget
+    // and no pollen, and opens once the first has shed. Byte parity alone would pass if neither
+    // engine waited at all, so the scene asserts the turn: never both open, and the second does
+    // open.
     name: "neighbouring heads take turns to open",
     w: 40, h: 24, seed: 5151, ticks: 6000,
     cells(w, h) {
@@ -1861,9 +1853,9 @@ const scenarios = [
     },
   },
   {
-    // A neighbour's petal touching a bud does not open it (review, 2026-10-29): a poppy beside a
-    // moonlit sunflower bud on a stalk three taller. Read as the bud's own, the poppy's petal
-    // made the bud look open: the poppy stalled half-open and the bud drained without opening.
+    // A neighbour's petal touching a bud does not open it: a poppy beside a moonlit sunflower
+    // bud on a stalk three taller. Read as the bud's own, the poppy's petal would make the bud
+    // look open: the poppy would stall half-open and the bud drain without opening.
     name: "a neighbour's petal touching a bud does not open it",
     w: 40, h: 24, seed: 2, ticks: 8000,
     cells(w, h) {
@@ -2117,10 +2109,10 @@ const scenarios = [
   },
   {
     // Fungus takes moss only when the moss is wet, soaked past energy 90, or older than 120
-    // ticks. The JS mirror read "soaked" as past 70, the seed's threshold, so young dry moss
-    // between the two was taken on one side only and the engines parted for good (found by
-    // review, 2026-12-16; it predates mushrooms). Painted moss starts at 70, so it takes water
-    // to land between the two: hence loaded cells, a young dry moss at 80 beside a fungus.
+    // ticks. An engine that reads "soaked" as past 70, the seed's threshold, takes young dry
+    // moss between the two on its side only, and the engines part for good. Painted moss starts
+    // at 70, so it takes water to land between the two: hence loaded cells, a young dry moss at
+    // 80 beside a fungus.
     name: "fungus beside young dry moss between the two soaked thresholds",
     w: 16, h: 16, seed: 19, ticks: 200,
     cells(w, h) {
@@ -2133,7 +2125,8 @@ const scenarios = [
     paint() {},
     // Ticks a moss spent in the window, summed over the four pairs: dry, under 120 ticks old,
     // energy 71-90, a fungus beside it. Moss dries about a point a tick, so each pair gives the
-    // fungus about twenty ticks to roll in it; with the old mirror this seed parted at tick 26.
+    // fungus about twenty ticks to roll in it; with "soaked" read as past 70 on one side, this
+    // seed parts at tick 26.
     observe(seen, cells, w, h) {
       seen.window ??= 0;
       for (const x of [2, 5, 8, 11]) {
@@ -2150,13 +2143,12 @@ const scenarios = [
   (() => {
     let lastFruit = new Set();
     return {
-    // Mushrooms (2026-12-15): fungus painted with the app's brush on a wood log and on a soil
-    // bed, and a third patch fed moonwater. Each feeding mat pushes up mushrooms that open whole,
-    // stand, rot and crumble back to soil; the moonwater-fed one fruits the blue cone.
-    // Seed 64 fruits the penny bun, inky cap, chanterelle and blue cone; the first seed this
-    // ran on stopped fruiting a blue cone at all once a mushroom had to fit whole before it
-    // started. The blue cone stands in this scene on 6 of 8 seeds (2026-12-16), so a seed that
-    // loses it is the dice, not the rule: the interaction audit is what gates its reach.
+    // Mushrooms (`docs/decisions/0030-moss-fungus-mushrooms.md`): fungus painted with the app's
+    // brush on a wood log and on a soil bed, and a third patch fed moonwater. Each feeding mat
+    // pushes up mushrooms that open whole, stand, rot and crumble back to soil; the
+    // moonwater-fed one fruits the blue cone. Seed 64 fruits the penny bun, inky cap,
+    // chanterelle and blue cone. The blue cone stands in this scene on 6 of 8 seeds, so a seed
+    // that loses it is the dice, not the rule: the interaction audit is what gates its reach.
     name: "fungus mats push up mushrooms that rot back to soil",
     w: 96, h: 48, seed: 64, ticks: 3600,
     paint(p) {

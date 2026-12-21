@@ -1,11 +1,10 @@
 // The interaction scenes, and the one runner that plays them.
 //
-// These used to live inside `scripts/interaction-audit.mjs`, hard-wired to the wasm engine.
-// They are shared now because two more tools need exactly these scenes: `audit:drift`,
-// which replays them over many seeds to separate a real effect from dice, and
-// `clobber:census`, which replays them on the JS mirror with a counter attached to every
-// move. A copied scene list would drift from the audit's the first time a check changed —
-// and a measurement taken on scenes the audit no longer runs certifies nothing.
+// Shared because three tools need exactly these scenes: `interaction:audit`; `audit:drift`,
+// which replays them over many seeds to separate a real effect from dice; and `clobber:census`,
+// which replays them on the JS mirror with a counter attached to every move. A copied scene
+// list would drift from the audit's the first time a check changed, and a measurement taken on
+// scenes the audit no longer runs certifies nothing.
 //
 // What makes a good scene is documented at the top of the audit; read that before adding one.
 import { readFileSync } from "node:fs";
@@ -37,9 +36,9 @@ export const colorForCell = current.colorForCell;
 // already fallen behind: it had no `Bedded`.
 export const M = current.materials.MATERIAL;
 // Mist is steam at this energy; steam made by HEAT is born at 120-230. A check about boiling or
-// quenching must count only the hot kind, or moving water alone satisfies it — review turned
-// off every thermal steam source and water.boils and fire.softens still passed on mist. Read
-// from the engine rather than copied, and loudly, so a rename cannot quietly zero the filter.
+// quenching must count only the hot kind, or moving water alone satisfies it: with every
+// thermal steam source off, water.boils and fire.softens would still pass on mist. Read from
+// the engine rather than copied, and loudly, so a rename cannot quietly zero the filter.
 const engineSource = readFileSync(resolve(repoRoot, "app/src/engine.ts"), "utf8");
 const mistEnergy = engineSource.match(/^const MIST_ENERGY = (\d+);$/m);
 if (!mistEnergy) throw new Error("interaction-scenes: MIST_ENERGY not found in app/src/engine.ts; the thermal-steam checks need it");
@@ -74,9 +73,9 @@ export const F = current.materials.CELL_FLAG;
 const TAUGHT = current.materials.WELLSPRING_TAUGHT;
 export const STRIDE = 8;
 
-// Mushrooms (2026-12-15) are fungus cells that stand in the air above a feeding mat. A check
-// about the mat itself growing must not credit them: before mushrooms, every new fungus cell was
-// mat, and several checks were written as "fungus appeared".
+// Mushrooms are fungus cells that stand in the air above a feeding mat. A check about the mat
+// itself growing must not credit them: several checks read "fungus appeared" as the mat
+// growing.
 const FRUIT = current.materials.MUSHROOM_FRUIT, FRUIT_BASE = current.materials.MUSHROOM_BASE;
 const matGrew = (g, before) => g.appeared(M.Fungus, before).filter((i) => !g.hasFlag(i, FRUIT));
 // The design a cosmic mat fruits, the blue cone. Read from the engine, like MIST_ENERGY above.
@@ -102,9 +101,8 @@ function wholeMushrooms(g) {
 // How many sim ticks a player sees per second. A tick is NOT a frame: `App.tsx` ticks at most
 // once per animation frame, and only once SIM_TICK_MS has passed since the last tick, so on a
 // 60 Hz display a tick lands every ceil(SIM_TICK_MS / 16.7ms) frames. Every seconds figure a
-// harness prints goes through this. It was a hard-coded 60 here for as long as the audit
-// existed, so every duration quoted from it read three times too short — measured in the
-// shipped bundle on 2026-09-29 at 20.2 ticks/s and 60.2 frames/s.
+// harness prints goes through this. Hard-coding 60 makes every duration read three times too
+// short: the shipped bundle runs about 20 ticks/s at 60 frames/s.
 const simTickMs = readFileSync(resolve(repoRoot, "app/src/App.tsx"), "utf8").match(/^const SIM_TICK_MS = (\d+);$/m);
 if (!simTickMs) throw new Error("interaction-scenes: SIM_TICK_MS not found in app/src/App.tsx; the audit cannot turn ticks into seconds without it");
 export const TICKS_PER_SECOND = 60 / Math.ceil(Number(simTickMs[1]) / (1000 / 60));
@@ -266,7 +264,7 @@ export function runCheck(check, { engine, colorForCell }) {
   const touched = new Set();
   // An `absent` check passes by NOT seeing something, so it passes just as well when its scene
   // never set up the thing it guards. `requires(now, before)` names that state; it must hold on
-  // at least one tick. Review (2026-10-14): the hearth's absent check passed with its ice, and with its
+  // at least one tick. Without it, the hearth's absent check would pass with its ice, or its
   // flame, taken out of the scene.
   let exercised = !requires;
   // Watched for the check's whole duration, not a fixed window after it first fires. A
@@ -381,12 +379,12 @@ function grownPlants(g) {
 const STEM_FLAMES = Array.from({ length: 9 }, (_, k) => [14 + 4 * k, 14]);
 
 // Stardust that a `from` cell BECAME this tick (where `where` allows), followed as it drifts.
-// Stardust never comes to rest: every other tick it steps down, sideways or up a diagonal, so
-// a witness that counts the cell it appeared in loses it within a few ticks. A grain is
-// followed by identity, not by place: a move carries its bytes, and its age rises by exactly one
-// a tick, so it is the cell beside it holding stardust of its variant one tick older. Following
-// whatever stardust stepped in next door credited other grains: on the meteor scene most of
-// the counted cell-ticks were trail-spark dust (review, 2026-10-14).
+// Stardust never comes to rest: every other tick it steps down, sideways or up a diagonal, so a
+// witness that counts the cell it appeared in loses it within a few ticks. A grain is followed
+// by identity, not by place: a move carries its bytes, and its age rises by exactly one a tick,
+// so it is the cell beside it holding stardust of its variant one tick older. Following
+// whatever stardust stepped in next door credits other grains: on the meteor scene, mostly
+// trail-spark dust.
 const driftingStardust = (from, where = () => true) => (g, before, memo, prev) => {
   memo.grains ??= new Map();
   const variant = (i) => g.cells[i * STRIDE + 1];
@@ -427,7 +425,7 @@ const touching = (g, i, pred) => {
 const growable = (k) => k === M.Empty || k === M.Water || k === M.Moonwater;
 // A seed that could sprout, grounded and open above, that water and oil both touch: the state
 // the three oil-on-a-seed checks guard. Grounded is on soil or on a rooted seed, as germination
-// reads it; without that the seed cannot sprout whatever the oil does (review: all three passed
+// reads it; without that the seed cannot sprout whatever the oil does (all three would pass
 // with the soil painted as wall).
 const WATERED_OILED_SEED = (g) => g.all(M.Seed).some((i) => {
   const [x, y] = g.xyOf(i);
@@ -503,11 +501,10 @@ export const CHECKS = [
   // pools in the first hollow it wears and then stops flowing — which is the rule working,
   // not failing, but it makes a poor exhibit for a clause about SUSTAINED water.
   { m: "Stone", covers: "stone.erodes", role: "erodes into sand under sustained water", w: 220, h: 140, seed: 6, ticks: 4000,
-    // The real board, because a spring's pool scales with the board. Since water stopped
-    // deleting itself (ROADMAP Phase 20) a spring in a 30x26 box fills the box to its own
-    // height inside 400 ticks and the rock is under a lake before it can wear — the old
-    // board had only ever worked because the move clobber kept the stream thin. A
-    // default-brush boulder with a spring pouring onto it is the scene a player makes.
+    // The real board, because a spring's pool scales with the board: in a 30x26 box a spring
+    // fills the box to its own height inside 400 ticks and the rock is under a lake before it
+    // can wear. A default-brush boulder with a spring pouring onto it is the scene a player
+    // makes.
     paint: (p) => {
       for (const [x, y] of [[110, 128], [104, 130], [116, 130], [110, 122]]) p(x, y, 4, M.Stone);
       p(110, 100, 1, M.Wellspring); p(110, 97, 1, M.Water);
@@ -587,7 +584,7 @@ export const CHECKS = [
     paint: (p) => { p(15, 20, 3, M.Wall); p(15, 16, 3, M.Water); p(15, 21, 2, M.Lava); },
     outcome: thermalSteam },
   { m: "Water", covers: "water.flows", role: "throws a faint mist where it moves", w: 40, h: 34, seed: 133, ticks: 600,
-    // The owner's call for ROADMAP Phase 20 was that the water sink be VISIBLE: moving water
+    // The water sink must be VISIBLE (`docs/decisions/0007-water-rebalance.md`): moving water
     // throws mist rather than silently vanishing. A pour into a walled basin with no heat
     // anywhere, so every wisp counted is spray — and it has to clear the same floors as any
     // other interaction, or "visible" is a claim nobody checked.
@@ -603,11 +600,10 @@ export const CHECKS = [
     // touching dry stone, and smoke rises straight up, so it blackens a face it climbs past:
     // a stone pillar dragged up beside a log fire, not a mound with a flame at its side.
     //
-    // The mound is what this used to be, with a one-cell dab of fire, and it sooted ONE stone
-    // cell at most — none at all on 4 seeds of 32, which failed. The witness then counted every
-    // wet stone cell once that speck was gone, so it scored the pour wetting the rock, not
-    // soot coming off it. The pillar soots 12 cells up its face on every seed, and the pour
-    // on its top runs down the face and rinses nearly all of them.
+    // A mound with a one-cell dab of fire soots one stone cell at most, and then a witness
+    // scores the pour wetting the rock, not soot coming off it. The pillar soots 12 cells up
+    // its face on every seed, and the pour on its top runs down the face and rinses nearly all
+    // of them.
     //
     // The witness is stone that was sooty and is now clean and wet, and it is measured against
     // the scene on the last tick before anything washed off, because black turning clean is
@@ -673,10 +669,10 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Stone, before) },
   { m: "Lava", covers: "lava.cools", role: "a poured pool sets into stone from within", w: 40, h: 30, seed: 167, ticks: 2000,
     // The water budget's basin, lava poured into it for 4.5 s at the default brush. Lava never
-    // deletes lava (2026-10-21), so the pour stays a pool, and lava deep in it cools too
-    // (LAVA_DEEP_COOLS). The witness is stone that was lava last tick with three or more hot
-    // neighbours, and no water or moonwater touching it, so it set from within rather than
-    // crusting at an edge or being quenched; counted while it stays stone.
+    // deletes lava, so the pour stays a pool, and lava deep in it cools too (LAVA_DEEP_COOLS).
+    // The witness is stone that was lava last tick with three or more hot neighbours, and no
+    // water or moonwater touching it, so it set from within rather than crusting at an edge or
+    // being quenched; counted while it stays stone.
     paint: (p) => {
       for (let x = 0; x < 40; x++) p(x, 28, 1, M.Wall);
       for (let y = 10; y <= 28; y++) { p(1, y, 1, M.Wall); p(38, y, 1, M.Wall); }
@@ -703,11 +699,10 @@ export const CHECKS = [
   { m: "Ice", covers: "ice.freezes", role: "never freezes water warmer than itself", w: 30, h: 26, seed: 141, ticks: 600,
     absent: true,
     // A slab of ice in a basin, a flame held to it for nine seconds, a dab every fourth tick.
-    // Water's energy is its heat, and since 2026-10-20 ice's energy is its warmth: water no
-    // warmer than the ice (ICE_TEMP, 40) freezes against it, and warmer water gives the ice its
-    // heat instead. Until then the line was 120, so the flame's meltwater, the warm water here,
-    // froze straight back. The witness is ice where water over ICE_TEMP stood last tick.
-    // It requires warm water touching ice, so it fails with the flame taken out.
+    // Water's energy is its heat, and ice's energy is its warmth: water no warmer than the ice
+    // (ICE_TEMP, 40) freezes against it, and warmer water gives the ice its heat instead. The
+    // witness is ice where water over ICE_TEMP stood last tick. It requires warm water touching
+    // ice, so it fails with the flame taken out.
     paint: (p) => {
       for (let x = 6; x <= 24; x++) p(x, 21, 1, M.Wall);
       for (let y = 12; y <= 21; y++) { p(6, y, 1, M.Wall); p(24, y, 1, M.Wall); }
@@ -723,11 +718,9 @@ export const CHECKS = [
     // turned to water with no flame, lava or meteor touching it last tick or now, which only
     // that warmth can do, counted while it stays water. "Now" is not a nicety: the brush lands
     // after last tick's view is taken, so a dab of flame beside the slab melts ice that view
-    // shows untouched, and without it the check passed with warmth never melting anything.
+    // shows untouched, and without it the check would pass with warmth never melting anything.
     // Nor is skipping any cell steam has ever touched: frost from steam brings its heat too,
-    // and counting it, the check passed with warm water giving the ice nothing. Before 2026-10-20 this was the owner's item
-    // 7: hot water melted ice on a coin flip into a melt the slab took straight back, and the
-    // flame left 78 of 86 cells of ice.
+    // and counting it, the check would pass with warm water giving the ice nothing.
     paint: (p) => {
       for (let x = 6; x <= 24; x++) p(x, 21, 1, M.Wall);
       for (let y = 12; y <= 21; y++) { p(6, y, 1, M.Wall); p(24, y, 1, M.Wall); }
@@ -747,13 +740,12 @@ export const CHECKS = [
     paint: (p) => { p(13, 20, 3, M.Water); p(13, 21, 2, M.Lava); p(13, 10, 2, M.Ice); },
     outcome: (g, before) => g.appeared(M.Ice, before) },
   { m: "Ice", covers: "ice.condenses", role: "takes the steam's heat, so lava's steam melts it rather than growing it", w: 50, h: 30, seed: 165, ticks: 900,
-    // An ice block on a soil bed and lava poured four cells off: it runs to the ice and quenches
-    // into steam beside it. Frost from steam brings the steam's heat into the ice that catches
-    // it, so the flood melts the block. Until 2026-10-20 steam froze for nothing and lava grew
-    // the block toward itself, 52 cells to 68 by 20 s (the owner's item 6). The witness is ice
-    // that turned to water with no flame, lava or meteor touching it last tick or now, counted
-    // while it stays water. Since lava is thick (2026-10-28) it creeps the gap rather than
-    // running it, and reaches the block in time on 30 seeds of 32, against 32 before.
+    // An ice block on a soil bed and lava poured four cells off: it runs to the ice and
+    // quenches into steam beside it. Frost from steam brings the steam's heat into the ice that
+    // catches it, so the flood melts the block. The witness is ice that turned to water with no
+    // flame, lava or meteor touching it last tick or now, counted while it stays water. Lava is
+    // thick, so it creeps the gap rather than running it, and reaches the block in time on 30
+    // seeds of 32.
     paint: (p) => {
       for (let x = 4; x <= 46; x++) { p(x, 25, 0, M.Wall); p(x, 26, 0, M.Wall); }
       for (let x = 6; x <= 44; x++) { p(x, 23, 0, M.Soil); p(x, 24, 0, M.Soil); }
@@ -771,21 +763,16 @@ export const CHECKS = [
     // A rock, a pour over it, then ice against its flank — one gesture after another, at the
     // default brush and the app's own water density, the way a player switches materials.
     //
-    // The ice has to TOUCH the rock, and for a long time it did not. It was painted one cell
-    // clear of the flank, and frost reached the stone only because the pour froze into a bridge
-    // across the gap — so the scene passed only while the ice was already waiting for the water.
-    // Painted a second after the pour (water at tick 20, ice at 40), that layout froze nothing
-    // on 32 seeds of 32. Printing the board is what showed the gap; the comment here claimed the
-    // ice was against the flank.
+    // The ice has to TOUCH the rock: painted one cell clear of the flank, frost reaches the
+    // stone only if the pour freezes into a bridge across the gap, which it does only when the
+    // ice is already waiting for the water.
     //
-    // Painted touching, it no longer matters which comes first: pour then ice passes 32 of 32
+    // Painted touching, it does not matter which comes first: pour then ice passes 32 of 32
     // with at least 6 frosted cells, still 32 of 32 with the ice seven seconds late (stone
     // stays wet until its dampness drains), and ice then pour passes 32 of 32 with at least 4.
     //
-    // Only the pour makes it happen. Dry masonry used to frost just the same — it fell through
-    // to the generic freeze, whose energy the next tick read as dampness — so this scene passed
-    // 32 of 32 with no water at all, and "damp" in the clause meant nothing. The check below is
-    // this exact scene without the pour, and it must stay bare.
+    // Only the pour makes it happen: dry masonry must not frost. The check below is this exact
+    // scene without the pour, and it must stay bare.
     paint: (p) => { p(20, 21, 4, M.Stone); },
     act: (p, t) => { if (t === 20) p(20, 12, 4, M.Water, 55); if (t === 60) p(13, 21, 4, M.Ice); },
     outcome: (g, before) => g.gained(M.Stone, F.Frozen, before) },
@@ -828,9 +815,9 @@ export const CHECKS = [
     // A seed row on a soil bed the shipped board's width, watered with moonwater. A sprout's
     // height is fixed by its variant, and a cosmic one gets a segment more, so only a cosmic
     // variant-3 seed reaches eleven cells; a plain stalk stops at ten. The witness is a column
-    // of eleven stalk cells or more. 31 of 32 (the miss grew no cosmic variant-3 plant); 0 of 32
-    // with no cosmic segment in the JS mirror. Only one seed in four is variant 3: 60 cells
-    // wide, it passed 21 of 32. Before the taller stalk (2026-10-29) the bar was eight.
+    // of eleven stalk cells or more. 31 of 32 (the miss grew no cosmic variant-3 plant); 0 of
+    // 32 with no cosmic segment in the JS mirror. Only one seed in four is variant 3: 60 cells
+    // wide, it passed 21 of 32.
     paint: (p) => {
       for (let x = 8; x <= 212; x++) { p(x, 34, 1, M.Soil); p(x, 31, 0, M.Seed); }
       for (let x = 14; x <= 212; x += 12) p(x, 24, 2, M.Moonwater);
@@ -850,29 +837,28 @@ export const CHECKS = [
   { m: "Flower", covers: "flower.opens", role: "opens into a multi-cell head", w: 40, h: 34, seed: 23, ticks: 4000,
     paint: (p) => { p(20, 28, 4, M.Soil); p(20, 23, 3, M.Seed); p(20, 18, 3, M.Water); },
     outcome: (g) => (g.count(M.Flower) >= 4 ? g.all(M.Flower) : []) },
-  // The tulip cup and the nodding bluebell (the owner's pick from the design canvas,
-  // 2026-10-22), grown from painted soil, seeds and one watering on a bed as wide as the play
-  // board. A plant's species is its seed's variant, so which ones come up is dice; thirty
-  // plants make a meadow with no tulip or no bluebell rare. The witness is a WHOLE new head,
-  // and neither old head (a seven-wide notched crown, bells on an upright stalk) fits it: 0 of 8
-  // seeds on the old engine, and unreachable on every seed with the watering left out. Over 32
-  // seeds the tulip passes 30 and the bluebell 29, and every miss is a meadow where no plant of
-  // that species came up; wherever one did, it grew whole.
+  // The tulip cup and the nodding bluebell (`docs/decisions/0011-flowers.md`), grown from
+  // painted soil, seeds and one watering on a bed as wide as the play board. A plant's species
+  // is its seed's variant, so which ones come up is dice; thirty plants make a meadow with no
+  // tulip or no bluebell rare. The witness is a WHOLE new head, and neither a seven-wide
+  // notched crown nor bells on an upright stalk fits it; it is unreachable on every seed with
+  // the watering left out. Over 32 seeds the tulip passes 30 and the bluebell 29, and every
+  // miss is a meadow where no plant of that species came up; wherever one did, it grew whole.
   { m: "Flower", covers: "flower.opens", role: "opens a tulip into a cup", w: 220, h: 48, seed: 25, ticks: TWO_WAVES,
     paint: wideMeadow, outcome: (g) => wholeHeads(g, 4) },
   { m: "Flower", covers: "flower.opens", role: "nods a bluebell's bells off a bent scape", w: 220, h: 48, seed: 26, ticks: TWO_WAVES,
     paint: wideMeadow, outcome: (g) => wholeHeads(g, 6) },
   { m: "Flower", covers: "flower.opens", role: "opens a sunflower whole, the biggest head", w: 220, h: 48, seed: 29, ticks: TWO_WAVES,
-    // The budget check in play: 109 petals is the most a crown opens, and at a reserve of 100
-    // a lone sunflower stalled at 90 of 110 cells (2026-10-29). STAT_SUNFLOWER.
+    // The budget check in play: 109 petals is the most a crown opens, and at a reserve of 100 a
+    // lone sunflower stalls at 90 of 110 cells. STAT_SUNFLOWER.
     paint: wideMeadow, outcome: (g) => wholeHeads(g, 3) },
   { m: "Flower", covers: "flower.opens", role: "a bed watered once blooms again in a second wave", w: 220, h: 48, seed: 30, ticks: 7200,
-    // The owner's pick (2026-10-29): heads 13 across on plants seven apart take turns, so a
-    // bed blooms in two waves. A head's arc starts when it opens, so its crown's age says when:
-    // the witness is five heads of twenty cells or more, all opened after the third minute,
-    // open at once. Over 32 seeds 7 to 12 are; 4 at the most with any one part of taking turns
-    // taken out (buds that never wait, drain while they wait, puff pollen while they wait, or
-    // keep their bud's age), or with petals letting go at the old age.
+    // Heads 13 across on plants seven apart take turns, so a bed blooms in two waves. A head's
+    // arc starts when it opens, so its crown's age says when: the witness is five heads of
+    // twenty cells or more, all opened after the third minute, open at once. Over 32 seeds 7 to
+    // 12 are; 4 at the most with any one part of taking turns taken out (buds that never wait,
+    // drain while they wait, puff pollen while they wait, or keep their bud's age), or with
+    // petals letting go at 1200 ticks.
     paint: wideMeadow,
     outcome: (g, before, memo) => {
       memo.t = (memo.t ?? -1) + 1; // called once before the first tick, then once a tick
@@ -880,12 +866,11 @@ export const CHECKS = [
       return late.length >= 5 ? late.flatMap((pl) => pl.head) : [];
     } },
   { m: "Flower", covers: "flower.opens", role: "a watered bed stays in bloom for minutes", w: 220, h: 48, seed: 27, ticks: 3200,
-    // The owner's pick from a filmstrip (2026-10-29): a head holds its petals for
-    // PETAL_SHED_AGE, so a bed watered once is in full bloom for about three minutes, where it
-    // was about one and bare by two. The witness is six heads, each opened two minutes ago or
-    // more and still at least twenty cells. Over 32 seeds the bed holds 10 to 14 such heads at
-    // once (half the bed: heads take turns); with petals letting go at the old age (1200) it
-    // holds 1 at the most. Before the heads grew big it held 21 to 26 of five cells.
+    // A head holds its petals for PETAL_SHED_AGE, so a bed watered once is in full bloom for
+    // about three minutes. The witness is six heads, each opened two minutes ago or more and
+    // still at least twenty cells. Over 32 seeds the bed holds 10 to 14 such heads at once
+    // (half the bed: heads take turns); with petals letting go at 1200 ticks it holds 1 at the
+    // most.
     paint: wideMeadow,
     outcome: (g) => {
       const held = grownPlants(g).filter((pl) => pl.age >= 2400 && pl.head.length >= 20);
@@ -896,18 +881,17 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Pollen, before) },
   { m: "Stem", covers: "stem.climbs", role: "unfurls side leaves as it climbs", w: 60, h: 34, seed: 25, ticks: 3500,
     // A generous watering. A stalk's height is fixed by the seed's energy when it germinates,
-    // and since puddles on open ground dry as mist (ROADMAP Phase 20) a thin pour leaves the
-    // bed's top dry too soon: a short stalk and no leaves on 5 seeds of 8. Watering again
-    // later does not help — the height is already decided.
+    // and puddles on open ground dry as mist, so a thin pour leaves the bed's top dry too soon:
+    // a short stalk and no leaves on 5 seeds of 8. Watering again later does not help — the
+    // height is already decided.
     //
-    // A dragged BED, not one stamp — "paint a bed, not a plot" (docs/HARNESS.md). Leaves come
-    // one per stalk or none, plants keep six cells apart, and a single seed stamp holds two or
-    // three plants, so the old scene lived or died on whether one of them leafed: one leaf in
-    // the whole scene on 6 seeds of 32. Stamping the seeds at the default brush did not help
-    // (23 of 32), because a stamp is still one plot. A player's planter watered once grows a
-    // median of 13 plants and 12 leaves on the play board; this bed, at the app's density,
-    // passes 32 of 32 with at least 4 leaves. (The witness counts each leaf together with the
-    // stalk cell it clings to, so the audit reports that as 8 cells.)
+    // A dragged BED, not one stamp — "paint a bed, not a plot" (docs/HARNESS.md). Plants keep
+    // six cells apart, so a single seed stamp holds two or three plants and lives or dies on
+    // whether they leaf, even at the default brush: a stamp is still one plot. A player's
+    // planter watered once grows a median of 13 plants and 12 leaves on the play board; this
+    // bed, at the app's density, passes 32 of 32 with at least 4 leaves. (The witness counts
+    // each leaf together with the stalk cell it clings to, so the audit reports that as 8
+    // cells.)
     paint: (p) => {
       for (let x = 14; x <= 46; x++) p(x, 28, 4, M.Soil, 55);
       for (let x = 14; x <= 46; x++) p(x, 23, 4, M.Seed, 55);
@@ -918,12 +902,11 @@ export const CHECKS = [
       return g.kindAt(x - 1, y) === M.Stem || g.kindAt(x + 1, y) === M.Stem;
     }) },
   { m: "Stem", covers: "stem.climbs", role: "grows a tall stalk with long lower leaves", w: 220, h: 48, seed: 28, ticks: 1500,
-    // The owner's pick from the same filmstrip: a stalk of 7 to 10 cells, where it was 4 to
-    // 7. Its leaves are the owner's pick from a mock (2026-12-16): one at every third segment,
-    // the lower ones two cells long, where it was one on every segment and read as a zipper.
-    // The witness is fourteen plants at least seven cells tall carrying two leaves or more,
-    // one of them two cells long. Over 32 seeds 16 to 23 plants do (median 20); with
-    // one-cell leaves on every segment none, as no leaf reaches two cells.
+    // A stalk of 7 to 10 cells, its leaves one at every third segment, the lower ones two cells
+    // long (`docs/decisions/0025-garden-pacing.md`). The witness is fourteen plants at least
+    // seven cells tall carrying two leaves or more, one of them two cells long. Over 32 seeds
+    // 16 to 23 plants do (median 20); with one-cell leaves on every segment none, as no leaf
+    // reaches two cells.
     paint: wideMeadow,
     outcome: (g) => {
       const leafy = grownPlants(g).filter((pl) => pl.stalk.length >= 7 && pl.leafRows >= 2 && pl.longLeaves >= 1);
@@ -931,10 +914,9 @@ export const CHECKS = [
     } },
   { m: "Moss", covers: "moss.spreads", role: "bursts across a narrow gap when well watered", w: 40, h: 30, seed: 162, ticks: 1500,
     // Two wood planks with a one-cell gap (the brush paints a plus, so the left plank's centres
-    // stop at x=8 and the right's start at x=12), moss on the left, watered. The witness is moss
-    // on the right plank: nothing but a spore bridges the gap, so it fails with the burst taken
-    // out. Until 2026-10-17 the burst was a second patch beside the first in the same tick, and
-    // a creeping edge has only one cell to take, so it never showed.
+    // stop at x=8 and the right's start at x=12), moss on the left, watered. The witness is
+    // moss on the right plank: nothing but a spore bridges the gap, so it fails with the burst
+    // taken out.
     paint: (p) => {
       for (let x = 2; x <= 8; x++) p(x, 18, 0, M.Wood);
       for (let x = 12; x <= 30; x++) p(x, 18, 0, M.Wood);
@@ -958,10 +940,10 @@ export const CHECKS = [
     absent: true,
     // A seed on soil under oil, watered from above. It requires WATERED_OILED_SEED, so it fails
     // with the water taken out or the soil painted as wall. It never sprouts, on 32 of 32; with
-    // oil kept from drying what it touches in the JS mirror it sprouts on 32 of 32. Smothering is
-    // two rules, and the clause names both: oil drying what it touches does nearly all of it,
-    // and water refusing to feed an oiled cell (once `water.oilblocked`, folded in here by the
-    // owner, 2026-10-17) sprouts the seed on 5 to 7 of 32 when taken out alone.
+    // oil kept from drying what it touches in the JS mirror it sprouts on 32 of 32. Smothering
+    // is two rules, and the clause names both: oil drying what it touches does nearly all of
+    // it, and water refusing to feed an oiled cell (once its own clause, `water.oilblocked`)
+    // sprouts the seed on 5 to 7 of 32 when taken out alone.
     paint: (p) => { p(15, 20, 3, M.Soil); p(15, 17, 1, M.Seed); p(15, 15, 2, M.Oil); p(15, 12, 3, M.Water); },
     requires: WATERED_OILED_SEED,
     outcome: (g, before) => g.appeared(M.Stem, before) },
@@ -985,9 +967,9 @@ export const CHECKS = [
     outcome: driftingStardust(M.Meteor) },
   { m: "Meteor", covers: "meteor.trail", role: "sheds a spark trail as it falls", w: 40, h: 140, seed: 34, ticks: 250,
     // The real board's height, and a meteor at the default brush. On a 40-row board the rock
-    // hits bottom almost at once, so the trail was on screen 29 ticks on 1 seed of 32, and a
-    // default-brush meteor there sat at exactly the 30-tick floor. Falling the height of the
-    // tray it trails for at least 129 ticks on all 32. Only a meteor makes sparks here.
+    // hits bottom almost at once, and a default-brush meteor's trail sits at the 30-tick floor.
+    // Falling the height of the tray it trails for at least 129 ticks on all 32. Only a meteor
+    // makes sparks here.
     paint: (p) => { p(20, 6, 4, M.Meteor, 55); },
     outcome: (g) => g.all(M.Spark) },
   { m: "Meteor", covers: "meteor.trail", role: "its fanned trail lights a fuse it passes", w: 48, h: 140, seed: 175, ticks: 1020,
@@ -1025,13 +1007,12 @@ export const CHECKS = [
     paint: (p) => { p(15, 34, 2, M.Rocket); p(15, 32, 1, M.Fire); },
     outcome: (g) => g.all(M.Spark) },
   { m: "Rocket", covers: "rocket.lights", role: "a meteor lights it as star rockets whose shells rain stardust", w: 48, h: 80, seed: 161, ticks: 600,
-    // A meteor dropped on a charge. The witness is a STAR spark (a cosmic one), and the stardust
-    // each one burns out into, followed as it falls: only a rocket a meteor lit, or one a star
-    // rocket passed its star to, throws them, so a flame-lit charge, the meteor's own fire ring
-    // and the 1 in 6 plain sparks that leave stardust are never credited. The sparks alone are
-    // a volley under two seconds long, and were shown 25-28 ticks on 10 of 32 seeds. It also
-    // requires the rain itself, 9 in 10 star burnouts leaving stardust (below). Until
-    // 2026-10-17 a meteor lit powder exactly as a flame does, and its fire ring lit it anyway.
+    // A meteor dropped on a charge. The witness is a STAR spark (a cosmic one), and the
+    // stardust each one burns out into, followed as it falls: only a rocket a meteor lit, or
+    // one a star rocket passed its star to, throws them, so a flame-lit charge, the meteor's
+    // own fire ring and the 1 in 6 plain sparks that leave stardust are never credited. The
+    // sparks alone are a volley under two seconds long, under the floor on a third of seeds. It
+    // also requires the rain itself, 9 in 10 star burnouts leaving stardust (below).
     paint: (p) => {
       for (let x = 4; x <= 44; x++) p(x, 76, 0, M.Wall);
       for (let x = 18; x <= 30; x += 2) for (let y = 72; y <= 74; y += 2) p(x, y, 0, M.Rocket);
@@ -1152,14 +1133,13 @@ export const CHECKS = [
     }) },
   { m: "Wall", covers: "wall.resists", role: "resists casual moss crossing", w: 34, h: 26, seed: 52, ticks: 2500,
     absent: true,
-    // A watered soil bed with moss on it, running up to a wall column. The bed used to stop short
-    // of the wall with water pooled in the gap, and moss never touched the wall on 8 of 8, so the
-    // check passed with no crossing possible. Counting moss past the column also credited soil
-    // there greening by itself once water hopped it, so the far bed is gone and the witness is a
-    // brick of the column turning to moss. It requires plain moss over 150 touching a damp brick of
-    // the column, all the rule asks but the cosmic charge, so it fails with the water taken out.
-    // Never on 32 of 32; with plain moss let take a wall in the JS mirror it takes the column on 32
-    // of 32. The charged twin is under `moss.colonizes`.
+    // A watered soil bed with moss on it, running right up to a wall column, so moss can touch
+    // it. There is no far bed: moss past the column would credit soil there greening by itself
+    // once water hops it. The witness is a brick of the column turning to moss. It requires
+    // plain moss over 150 touching a damp brick of the column, all the rule asks but the cosmic
+    // charge, so it fails with the water taken out. Never on 32 of 32; with plain moss let take
+    // a wall in the JS mirror it takes the column on 32 of 32. The charged twin is under
+    // `moss.colonizes`.
     paint: (p) => { p(8, 20, 3, M.Soil); p(13, 20, 3, M.Soil); p(10, 15, 2, M.Water); p(8, 20, 1, M.Moss); for (let y = 14; y < 22; y += 2) p(17, y, 1, M.Wall); },
     requires: (g) => g.all(M.Moss).some((i) => g.energyAt(i) > 150 && !g.hasFlag(i, F.Cosmic) && touching(g, i, (k, j) =>
       k === M.Wall && inWallColumn(g, j) && (g.hasFlag(j, F.Wet) || g.energyAt(j) > 40))),
@@ -1177,11 +1157,11 @@ export const CHECKS = [
       p(14, 12, 2, M.Water);
     },
     act: (p, t) => { if (t % 30 === 1 && t < 2500) { p(18, 16, 1, M.Fire); p(18, 20, 1, M.Fire); } },
-    // Stone that lost the wet flag WHILE STILL HOLDING moisture. That qualifier is the
-    // whole check: wet flags also clear on their own once a cell's energy drains, so the
-    // previous predicate — "was wet, is dry now" — scored identically with the fire taken
-    // out of the scene entirely. It measured stone drying out, not masonry drying it.
-    // Only the hearth clears the flag without draining what is behind it.
+    // Stone that lost the wet flag WHILE STILL HOLDING moisture. That qualifier is the whole
+    // check: wet flags also clear on their own once a cell's energy drains, so "was wet, is dry
+    // now" scores identically with the fire taken out of the scene entirely: it measures stone
+    // drying out, not masonry drying it. Only the hearth clears the flag without draining what
+    // is behind it.
     outcome: (g, before, memo) => {
       memo.damp ??= new Set();
       for (const i of g.all(M.Stone)) if (g.hasFlag(i, F.Wet)) memo.damp.add(i);
@@ -1224,9 +1204,8 @@ export const CHECKS = [
     // A stone basin, so the pooling persists instead of the water sluicing off a slab. The
     // water starts clear of the stone: painted onto it, the check would be true before a tick.
     paint: (p) => { p(15, 19, 3, M.Stone); p(9, 16, 2, M.Stone); p(21, 16, 2, M.Stone); p(15, 8, 3, M.Water); },
-    // Water standing on stone NOW. It used to remember every cell that had ever held water over
-    // stone and count it while it held any water: 3% of what it counted over 32 seeds was water
-    // with no stone left under it.
+    // Water standing on stone NOW, not every cell that has ever held water over stone, which
+    // goes on counting water with no stone left under it.
     outcome: (g) => g.all(M.Water).filter((i) => {
       const [x, y] = g.xyOf(i);
       return g.kindAt(x, y + 1) === M.Stone;
@@ -1239,13 +1218,11 @@ export const CHECKS = [
     // Painted at row 6 with radius 1, so the lowest grain starts at row 7. The witness is sand
     // below row 7 + 1.5t after t ticks: a pour keeping up a pace no one-cell fall can.
     //
-    // It used to be any sand that had reached row 9, counted while it stayed sand. A fall of
-    // one cell a tick gets there two ticks later and stays, so with the two-cell drop taken
-    // out of the sim it still passed 32 of 32. Its first fix, sand below row 7 + t, was fooled
-    // the same way by review: a lead gained in the first ticks lasts the whole fall, and with
-    // the drop allowed only for three ticks it passed 32 of 32 too. At 1.5 a tick that is 0 of
-    // 32. The pace needs room to show, and 64 rows is under half the app's 140-row world; it
-    // is on screen at least 34 ticks, so this is a thin pass by nature, not by staging.
+    // Slower bars are fooled: a one-cell fall reaches row 9 too, and at row 7 + t a lead gained
+    // in the first ticks lasts the whole fall, so either passes with the two-cell drop
+    // sabotaged; at 1.5 a tick that is 0 of 32. The pace needs room to show, and 64 rows is
+    // under half the app's 140-row world; it is on screen at least 34 ticks, so this is a thin
+    // pass by nature, not by staging.
     paint: (p) => { p(13, 6, 1, M.Sand); },
     outcome: (g, before, memo) => {
       memo.t = (memo.t ?? -1) + 1; // called once before the first tick, then once a tick
@@ -1302,12 +1279,10 @@ export const CHECKS = [
     } },
   { m: "Steam", covers: "steam.rises", role: "billows into soft puffs over a held flame", w: 40, h: 34, seed: 171, ticks: 400,
     // A cup of water and a flame held to it for 15 s, as a player boils a kettle (fire at the
-    // app's brush density). Steam used to leave one cell at a time and rise as a dotted thread;
-    // it now billows the first time it meets open air. The witness is steam in a body of 8 or
-    // more touching cells. Over 16 seeds it shows for 118 ticks at the least; on the engine
-    // before billowing, which differs from this one here by nothing else, the most any seed
-    // showed was 19 ticks, under the floor on all 16. A radius-2 flame passed on 14 of 16 and
-    // this seed by one tick; at radius 4 the old engine's doused flame makes bodies too.
+    // app's brush density). Steam billows the first time it meets open air; without that it
+    // rises as a dotted thread. The witness is steam in a body of 8 or more touching cells.
+    // Over 16 seeds it shows for 118 ticks at the least; without billowing, 19 at the most,
+    // under the floor on all 16. A bigger flame (radius 4) makes bodies without billowing too.
     paint: (p) => {
       for (let x = 10; x <= 30; x++) p(x, 30, 0, M.Wall);
       for (let y = 23; y <= 29; y++) { p(10, y, 0, M.Wall); p(30, y, 0, M.Wall); }
@@ -1334,8 +1309,8 @@ export const CHECKS = [
     paint: (p) => { p(13, 8, 2, M.Soil); },
     outcome: (g, before) => g.appeared(M.Soil, before) },
   { m: "Soil", covers: "soil.greens", role: "ground under a rooted seed still germinates", w: 40, h: 34, seed: 71, ticks: 3000,
-    // The observable consequence of the claim: if moss took the claimed ground, this bed
-    // would carpet over and nothing would ever sprout — which is what it used to do.
+    // The observable consequence of the claim: if moss took the claimed ground, this bed would
+    // carpet over and nothing would ever sprout.
     paint: (p) => { p(20, 28, 4, M.Soil); p(20, 23, 3, M.Seed); p(20, 18, 3, M.Water); },
     outcome: (g, before) => g.appeared(M.Stem, before) },
   { m: "Soil", covers: "soil.breathes", role: "breathes a petrichor mist when watered after a dry spell", w: 30, h: 26, seed: 72, ticks: 2000,
@@ -1349,10 +1324,9 @@ export const CHECKS = [
     act: (p, t) => { if (t >= 800 && t < 860 && t % 6 === 0) p(15, 11, 5, M.Water, 12); },
     // Steam hotter than mist. Petrichor vents its wisp at energy 90 and moving water throws
     // spray at MIST_ENERGY, and nothing in this scene is hot, so nothing else makes steam.
-    // It used to count every steam cell, and the sprinkle's own spray was most of it: it
-    // passed 32 of 32 with the soil painted as stone, with no soil at all, and with the water
-    // arriving before the soil had a dry spell to break. Now 32 of 32 as staged, and 0 of 32
-    // for each of those.
+    // Counting every steam cell counts the sprinkle's own spray, and passes with the soil
+    // painted as stone, with no soil at all, or with the water arriving before the soil has a
+    // dry spell to break; this witness passes 0 of 32 in each of those, and 32 of 32 as staged.
     outcome: (g) => g.all(M.Steam).filter((i) => g.energyAt(i) > MIST_ENERGY) },
   { m: "Soil", covers: "soil.breathes", role: "vents from a side face under a downpour", w: 30, h: 26, seed: 165, ticks: 2000,
     // The bed above, watered with a downpour instead of a sprinkle: water landing on a cell's
@@ -1410,20 +1384,16 @@ export const CHECKS = [
     paint: (p) => { p(15, 20, 6, M.Wood); p(15, 13, 4, M.Water); },
     act: (p, t) => { if (t === 300) { p(22, 20, 1, M.Fire); p(8, 20, 1, M.Fire); } },
     // Wood that was wet last tick and is dry and scorched now, counted while it stays dry and
-    // scorched: water can wet it again without clearing the scorch, and that is not the outcome.
-    // Heat scorches only WET wood, so the transition is the drying itself; smoke soots only dry
-    // wood and cannot make it.
+    // scorched: water can wet it again without clearing the scorch, and that is not the
+    // outcome. Heat scorches only WET wood, so the transition is the drying itself; smoke soots
+    // only dry wood and cannot make it.
     //
-    // This used to count any wood ever scorched while it was wood or ember. It passed 32 of 32
-    // with the water left out, three quarters of its count was ember, and what scorch it found
-    // on dry wood was smoke. Honestly witnessed it failed this check's own seed, because only
-    // the flame dried wet wood: a burning log is mostly ember, and ember lit wet wood straight
-    // through (434 wet cells over 32 seeds, against 180 dried first). Since embers dry wet fuel
-    // too (2026-10-07, the owner's call after a filmstrip), none skip the step: 32 of 32 on the
-    // usual seeds (81 + k*1000), on screen at least 54 ticks, and 0 of 32 without the water or
-    // without the flame. Review tried seeds 1-32 as well: 29, the other three scorching fewer
-    // than 4 cells. Counting scorched wood the pool had wet again read 1,195 ticks; that was
-    // leftovers.
+    // Counting any wood ever scorched, while it is wood or ember, passes with the water left
+    // out: most of that count is ember, and the scorch it finds on dry wood is smoke. Embers
+    // dry wet fuel as a flame does, so none skip the step: 32 of 32 on the usual seeds (81 +
+    // k*1000), on screen at least 54 ticks, and 0 of 32 without the water or without the flame;
+    // seeds 1-32 give 29, the other three scorching fewer than 4 cells. Scorched wood the pool
+    // has wet again is leftovers, not this outcome.
     outcome: (g, before, memo, prev) => {
       memo.dried ??= new Set();
       for (const i of g.all(M.Wood)) {
@@ -1473,11 +1443,10 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Glass, before) },
 
   { m: "Lava", covers: "lava.flows", role: "pours into a pool instead of thinning to a film", w: 40, h: 30, seed: 168, ticks: 600,
-    // The same pour. Until 2026-10-21 lava moving into a cell another lava cell had just
-    // filled deleted it: 408 cells poured were about 70 ten seconds later, a film that lay
-    // three deep at most, in the pockets of the audit's floor. The witness is lava with three
-    // more stacked above it, a pool at least four deep, from 15 s on, so the pour itself (a
-    // falling column) is not counted: 0 cells on the old engine, about 300 now.
+    // The same pour. Lava never deletes lava, so the pour pools instead of thinning to a film.
+    // The witness is lava with three more stacked above it, a pool at least four deep, from 15
+    // s on, so the pour itself (a falling column) is not counted: about 300 cells, and none
+    // when lava may delete lava.
     paint: (p) => {
       for (let x = 0; x < 40; x++) p(x, 28, 1, M.Wall);
       for (let y = 10; y <= 28; y++) { p(1, y, 1, M.Wall); p(38, y, 1, M.Wall); }
@@ -1488,11 +1457,11 @@ export const CHECKS = [
       return [1, 2, 3].every((k) => g.kindAt(x, y - k) === M.Lava);
     })) },
   { m: "Lava", covers: "lava.flows", role: "heaps where it is poured on an open floor", w: 80, h: 40, seed: 172, ticks: 900,
-    // Lava is thick (2026-10-28). Until then it moved as water does, and a pour mid-floor
-    // levelled into a sheet one grain deep that set 15-25 cells left of the pour. The witness
-    // is lava four deep within six columns of the pour, from 10 s on, after the brush stopped,
-    // counting only lava standing clear of the floor's bumps: four deep counted from the bottom
-    // of the floor's pockets, the old engine passed it with 8 cells.
+    // Lava is thick: moving as water does, a pour mid-floor would level into a sheet one grain
+    // deep and set off to one side. The witness is lava four deep within six columns of the
+    // pour, from 10 s on, after the brush stopped, counting only lava standing clear of the
+    // floor's bumps: counted from the bottom of the floor's pockets, water-like lava passes
+    // with 8 cells.
     paint: (p) => p(40, 12, 3, M.Lava),
     act: (p, t) => { if (t <= 60 && t % 3 === 0) p(40, 12, 3, M.Lava); },
     outcome: (g, before, memo) => ((memo.t = (memo.t ?? -1) + 1) < 200 ? [] : g.all(M.Lava).filter((i) => {
@@ -1508,19 +1477,17 @@ export const CHECKS = [
     outcome: (g) => g.all(M.Stone).filter((i) => g.hasFlag(i, F.Scorched)) },
   { m: "Lava", covers: "lava.quenched", role: "water never deletes the lava it meets", w: 70, h: 44, seed: 169, ticks: 1200,
     absent: true,
-    // Lava poured beside a splash of water on a walled floor, the scene the 2026-10-22 design
-    // review found the leak in. Until then water flowing into a cell lava had entered that tick
-    // overwrote it, and a pour kept a median 76% of itself as rock over 32 seeds, 14% at the
-    // worst; now 100%, and every seed below that is lava still molten. Here lava becomes nothing
-    // but stone, and only where it stands, so the witness is lava that is gone without stone where
-    // it stood: last tick's lava, less this tick's, less the cells that set, counted as that
-    // many of the cells lava left. It requires lava touching water, so it fails with the water
-    // left out; it leaks on 32 of 32 with water let through the guard. Grains are kept off fresh
-    // lava by the same guard, but that half shows here on 1 seed of 32. It counts lava only:
-    // water sinking into a steam cell a falling grain took that tick still deletes the grain,
-    // one cell of quench stone or sand on 3 of 32 seeds. Since lava is thick (2026-10-28) it
-    // creeps toward the splash, which sits in the floor's pockets, rather than running to it,
-    // and the two meet on 31 seeds of 32.
+    // Lava poured beside a splash of water on a walled floor. Water flowing into a cell lava
+    // entered that tick must not overwrite it: the pour keeps all of itself, as rock or as lava
+    // still molten. Here lava becomes nothing but stone, and only where it stands, so the
+    // witness is lava that is gone without stone where it stood: last tick's lava, less this
+    // tick's, less the cells that set, counted as that many of the cells lava left. It requires
+    // lava touching water, so it fails with the water left out; it leaks on 32 of 32 with water
+    // let through the guard. Grains are kept off fresh lava by the same guard, but that half
+    // shows here on 1 seed of 32. It counts lava only: water sinking into a steam cell a
+    // falling grain took that tick still deletes the grain, one cell of quench stone or sand on
+    // 3 of 32 seeds. Lava is thick, so it creeps toward the splash, which sits in the floor's
+    // pockets, rather than running to it, and the two meet on 31 seeds of 32.
     paint: (p) => {
       for (const x of [1, 67]) for (let y = 20; y <= 39; y++) { p(x, y, 0, M.Wall); p(x + 1, y, 0, M.Wall); }
       p(22, 26, 4, M.Lava); p(47, 26, 3, M.Water);
@@ -1540,21 +1507,20 @@ export const CHECKS = [
     // PAINTED as wall and gained the scorch, never anything the lava itself became.
     //
     // Most of that scorch lands on the scene's wall FLOOR, not the slab: the pour runs off the
-    // slab and spreads thin across the floor, and the lava flows over the wet bricks. Review
-    // measured it: the slab alone gives 0-3 cells and passes no seed, the floor gives the rest.
-    // So this is lava meeting masonry that still has water spread on it, which is what scorches
-    // in play; a floor a player builds is that surface. A tray deep enough to hold a pool did
-    // worse (25-28 of 32), because a pool quenches the lava instead.
+    // slab and spreads thin across the floor, and the lava flows over the wet bricks. The slab
+    // alone gives 0-3 cells and passes no seed; the floor gives the rest. So this is lava
+    // meeting masonry that still has water spread on it, which is what scorches in play; a
+    // floor a player builds is that surface. A tray deep enough to hold a pool did worse (25-28
+    // of 32), because a pool quenches the lava instead.
     //
-    // This used to be a rock, a water splash and lava, counting any stone that gained the
-    // scorch. Over 32 seeds, 123 of the 205 cells it counted were lava quenched into scorched
-    // stone, which is lava.quenched; counting the painted rock alone it failed on every seed,
-    // at 2-3 cells. Lava rarely scorches stone in play: the water that wets the rock boils
-    // against the lava and crusts it into a stone wall between them, and once the pour has
-    // run off, a rock dries before the lava arrives. Here the scorch is plainly visible: a
-    // median of about 12 cells at contrast 130 or more, 31 of 32 seeds, and 31-32 with the
-    // lava at tick 60, 140 or 200, so the timing is not tuned. The low seed is real rather
-    // than staging: how much wet surface the lava reaches depends on where the pour ran.
+    // A rock, a water splash and lava is the wrong scene: counting any stone that gains the
+    // scorch counts lava quenched into scorched stone, which is lava.quenched, and the painted
+    // rock alone gets 2-3 cells. Lava rarely scorches stone in play: the water that wets the
+    // rock boils against the lava and crusts it into a stone wall between them, and once the
+    // pour has run off, a rock dries before the lava arrives. Here the scorch is plainly
+    // visible: a median of about 12 cells at contrast 130 or more, 31 of 32 seeds, and 31-32
+    // with the lava at tick 60, 140 or 200, so the timing is not tuned. The low seed is real
+    // rather than staging: how much wet surface the lava reaches depends on where the pour ran.
     paint: (p) => { p(25, 25, 4, M.Wall); },
     act: (p, t) => { if (t === 20) p(25, 16, 4, M.Water, 55); if (t === 100) p(16, 25, 4, M.Lava, 55); },
     outcome: (g, before) => g.gained(M.Wall, F.Scorched, before).filter((i) => before.kindOf(i) === M.Wall) },
@@ -1625,27 +1591,22 @@ export const CHECKS = [
     paint: (p) => { p(15, 20, 4, M.Moss); p(15, 16, 1, M.Fungus); p(15, 13, 2, M.Water); },
     outcome: matGrew },
   { m: "Moss", covers: "moss.dries", role: "dries and scorches before burning", w: 60, h: 30, seed: 92, ticks: 900,
-    // The moss has to be WET first: measured on a dry mat, fire skips straight to burning
-    // and the scorch step the docs describe never happens at all.
+    // The moss has to be WET first: on a dry mat, fire skips straight to burning and the scorch
+    // step the docs describe never happens at all.
     //
     // A soaked carpet lit from one end, soon after watering. The scorch is a moving front —
     // each cell holds it for only ~20 ticks before it burns — so it is seen on a strip the
     // fire has to travel, not on a mound it eats in thirty ticks.
     //
-    // Carpet and flame are painted at the DEFAULT brush, which is what a player does. The scene
-    // used a two-cell strip lit by a one-cell flame at its far edge, where the watering pools,
-    // and it was a coin flip: on 5 seeds of 32 the flame went out before the fire caught,
-    // leaving 2 scorched cells against a floor of 4. The rule was never in doubt — on the play
-    // board a watered default-brush carpet lit the same way scorches 124-129 cells on every
-    // seed — so the scene was measuring the fixture. At the default brush: 32 of 32, at least
-    // 52 cells each.
+    // Carpet and flame are painted at the DEFAULT brush, which is what a player does: a
+    // two-cell strip lit by a one-cell flame is a coin flip on whether the flame goes out
+    // before the fire catches, which measures the fixture, not the rule. At the default brush:
+    // 32 of 32, at least 52 cells each.
     paint: (p) => { for (let x = 10; x <= 50; x++) p(x, 22, 4, M.Moss); for (let x = 10; x <= 50; x += 2) p(x, 12, 1, M.Water); },
     act: (p, t) => { if (t === 150) p(10, 15, 4, M.Fire); },
-    // Moss that is scorched NOW. This used to remember every cell ever scorched and keep
-    // counting it while it held moss — and moss the fire did not finish recovers once the
-    // standing water re-wets it, so 25,546 of 33,543 counted cell-ticks over 32 seeds were
-    // moss that was no longer scorched, reported as a median of 744 ticks on screen. The
-    // moving front is what a player sees, and it is on screen 65-85 ticks.
+    // Moss that is scorched NOW, not every cell ever scorched: moss the fire did not finish
+    // recovers once the standing water re-wets it, and counting it reports a front long gone.
+    // The moving front is what a player sees, and it is on screen 65-85 ticks.
     outcome: (g) => g.all(M.Moss).filter((i) => g.hasFlag(i, F.Scorched)) },
   { m: "Seed", covers: "seed.roots", role: "roots on soil, and on other rooted seeds through a bed", w: 40, h: 34, seed: 93, ticks: 1500,
     paint: (p) => { p(20, 28, 4, M.Soil); p(20, 23, 3, M.Seed); p(20, 18, 3, M.Water); },
@@ -1653,12 +1614,10 @@ export const CHECKS = [
   { m: "Seed", covers: "seed.germinates", role: "never sprouts in the shadow of a neighbouring plant", w: 40, h: 34, seed: 94, ticks: 4000,
     absent: true,
     // Two plant BASES closer together than the spacing rule allows. A base is a rooted stalk
-    // cell, which is exactly what germination produces, so crowding shows up here and
-    // nowhere else. (This predicate used to end in `.slice(0, 0)` and could never fire —
-    // a check that always passes, in the one file whose whole purpose is catching those.)
-    // It requires a rooted seed with open sky within PLANT_SPACING of a stalk, the state the
-    // spacing rule refuses, so it fails with the water taken out. Never on 32 of 32; with the
-    // spacing rule taken out of the JS mirror two bases stand together on 32 of 32.
+    // cell, which is exactly what germination produces, so crowding shows up here and nowhere
+    // else. It requires a rooted seed with open sky within PLANT_SPACING of a stalk, the state
+    // the spacing rule refuses, so it fails with the water taken out. Never on 32 of 32; with
+    // the spacing rule taken out of the JS mirror two bases stand together on 32 of 32.
     paint: (p) => { p(20, 28, 4, M.Soil); p(20, 23, 3, M.Seed); p(20, 18, 3, M.Water); },
     requires: (g) => {
       const plants = [...g.all(M.Stem), ...g.all(M.Flower)].map((j) => g.xyOf(j));
@@ -1704,15 +1663,14 @@ export const CHECKS = [
   { m: "Flower", covers: "flower.pollen", role: "a moonlit garden puffs pollen more often than a plain one", w: 60, h: 34, seed: 99, ticks: 3000,
     // Two plantings a wall apart, one watered with water and one with moonwater, which grows a
     // moonlit plant. A single garden cannot see this rate: a bloom puffing more is as much its
-    // budget as its odds. A puff is pollen born this tick (a cell written this tick reads age 0)
-    // that is not a shed petal, counted per side against the head cells that could have puffed
-    // last tick: budget over POLLEN_RESERVE, past 24 ticks, an open face. The witness is the
-    // moonlit side's pollen once each side has puffed 20 times and its rate is 1.5 times the
-    // plain one. 30 of 32, at 1.75-3.4 times (the rule is 1 roll in 90 against 1 in 200); 0 of
-    // 32 with a moonlit head puffing at the plain odds, at 0.7-1.3. On the two misses (seeds
+    // budget as its odds. A puff is pollen born this tick (a cell written this tick reads age
+    // 0) that is not a shed petal, counted per side against the head cells that could have
+    // puffed last tick: budget over POLLEN_RESERVE, past 24 ticks, an open face. The witness is
+    // the moonlit side's pollen once each side has puffed 20 times and its rate is 1.5 times
+    // the plain one. 30 of 32, at 1.75-3.4 times (the rule is 1 roll in 90 against 1 in 200); 0
+    // of 32 with a moonlit head puffing at the plain odds, at 0.7-1.3. On the two misses (seeds
     // 22 and 26) the plain planting puffs 18 times, short of the 20 waited for, at 3.0-3.4
-    // times the rate; before the taller stalk (2026-10-29) the same two scraped past at 20 and
-    // 22.
+    // times the rate.
     paint: (p) => {
       for (let y = 6; y <= 29; y++) p(30, y, 0, M.Wall);
       p(15, 28, 4, M.Soil); p(15, 23, 3, M.Seed); p(15, 18, 3, M.Water);
@@ -1741,10 +1699,10 @@ export const CHECKS = [
     } },
   { m: "Flower", covers: "flower.wilts", role: "a shed petal falls and lies in its flower's colour, not as pollen", w: 40, h: 40, seed: 100, ticks: 6000,
     // The same planting. A shed petal is a pollen cell the sim marks with the rooted bit, of
-    // its flower's species; until 2026-10-28 it was a puff in every byte, so every fallen petal
-    // was drawn as pollen. The witness is a marked mote of the plant's own species, counted
-    // only once the plant has puffed plain pollen, so marking every mote cannot pass. Contrast
-    // is against the same cells drawn as plain pollen: how far a petal is from what it was.
+    // its flower's species, or the renderer would draw every fallen petal as pollen. The
+    // witness is a marked mote of the plant's own species, counted only once the plant has
+    // puffed plain pollen, so marking every mote cannot pass. Contrast is against the same
+    // cells drawn as plain pollen: how far a petal is from what it was.
     paint: (p) => { p(20, 34, 4, M.Soil); p(20, 29, 3, M.Seed); p(20, 24, 3, M.Water); },
     outcome: (g, before, memo) => {
       const species = new Set(g.all(M.Flower).map((i) => g.cells[i * STRIDE + 1] & 7));
@@ -1773,19 +1731,19 @@ export const CHECKS = [
   { m: "Pollen", covers: "pollen.seeds", role: "pollinates a flower of its kind, whose seed glides off and sows a new plant", w: 80, h: 40, seed: 102, ticks: 6000,
     // One plant on a wide bed, watered now and then like rain. Pollen is not a seed: the
     // witness is a stalk sprouting from a seed that came down after GLIDING (it carried the
-    // windborne flag in the frame before it landed), followed down if it sinks through a puddle,
-    // so a painted seed, which never glides, is never credited, and with pollination taken out
-    // there is nothing to count. Until
-    // 2026-10-17 pollen rooted straight into wet soil, and a garden's soil is moss by the time
-    // it blooms, so this clause had no witness at all (0 of 32 on that build). 30 of 32 now;
-    // on the other two no seed came down clear of a plant's shade within the 6,000 ticks.
+    // windborne flag in the frame before it landed), followed down if it sinks through a
+    // puddle, so a painted seed, which never glides, is never credited, and with pollination
+    // taken out there is nothing to count. Pollen does not root straight into wet soil: a
+    // garden's soil is moss by the time it blooms, so that would leave this clause no witness
+    // at all. 30 of 32; on the other two no seed came down clear of a plant's shade within the
+    // 6,000 ticks.
     paint: (p) => {
       for (let x = 4; x <= 76; x++) p(x, 36, 3, M.Soil, 55);
       p(40, 31, 1, M.Seed);
       p(40, 26, 3, M.Water);
     },
-    // The rain falls from above the tallest plant: at row 20 it was painted into a big head
-    // (2026-10-29), and the brush writes over whatever it covers.
+    // The rain falls from above the tallest plant: the brush writes over whatever it covers, so
+    // lower down it would paint into a big head.
     act: (p, t) => { if (t % 400 === 200) for (let x = 6; x <= 74; x += 3) p(x, 4, 1, M.Water, 30); },
     outcome: (g, before, memo, prev) => {
       memo.landed ??= new Set();
@@ -1830,20 +1788,16 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Flower, before) },
   { m: "Stem", covers: "stem.footing", role: "collapses whole when the stalk is severed", w: 40, h: 34, seed: 105, ticks: 5000,
     paint: (p) => { p(20, 28, 4, M.Soil); p(20, 23, 3, M.Seed); p(20, 18, 3, M.Water); },
-    // Cut across the whole column the stalk could be standing in, since where it grew is
-    // up to the sim, then watch the segments above the cut come down.
-    // Sever the BASE only. Clearing the whole band erased the stalk outright, and then the
-    // predicate had no fallen segments left to count — it measured a wipe, not a collapse.
+    // Cut across the whole column the stalk could be standing in, since where it grew is up to
+    // the sim, then watch the segments above the cut come down. Sever the BASE only: clearing
+    // the whole band erases the stalk outright and leaves no fallen segments to count, which
+    // measures a wipe, not a collapse.
     act: (p, t) => { if (t === 2500) for (let x = 16; x <= 24; x++) p(x, 22, 1, M.Empty); },
     // A segment DROPPING: stem in a cell that had none, with stem above it the tick before,
-    // counted while it lies where it landed. It used to count every stalk cell that appeared
-    // once any stem existed (its `memo.cut` turned true at the first sprout, not at the cut),
-    // so it measured the plant growing, and passed 32 of 32 with the cut left out. Now 0 of 32
-    // without the cut and 30 of 32 with it: on two seeds the stalk grows from the soil beside
-    // the seed pile and stands wholly below the cut, which takes its tip and leaves nothing
-    // above to fall. 27 of 32 since moss's spore roll (2026-10-17) reshuffled the dice: the
-    // same failure on five other seeds (2105 and 7105 inspected: a plant sprouted on the moss
-    // beside the pile, its crown at the cut row).
+    // counted while it lies where it landed, and only after the cut: counting every stalk cell
+    // that appears measures the plant growing. 0 of 32 without the cut and 27 of 32 with it: on
+    // the misses the stalk grows from the soil or moss beside the seed pile and stands wholly
+    // below the cut, which takes its tip and leaves nothing above to fall.
     outcome: (g, before, memo, prev) => {
       memo.fallen ??= new Set();
       for (const i of g.all(M.Stem)) if (i >= g.w && prev.kindOf(i) !== M.Stem && prev.kindOf(i - g.w) === M.Stem) memo.fallen.add(i);
@@ -1886,15 +1840,11 @@ export const CHECKS = [
     // swept over it at the default brush.
     //
     // Measured as a stalk CATCHING, not as the scorch flag: scorch is the step heat takes on
-    // WET growth, and a stalk standing a while is dry enough to skip it. And never a stalk
-    // the flame's own brush painted over: that is paint, not burning. The old scene dabbed
-    // small flames among one planter's plants for 700 ticks and counted those too; without
-    // them it passed 7 of 32. Honestly witnessed, with the garden at the app's density, this
-    // passed 32 of 32, on screen at least 33 ticks: a burning cell turns to smoke at 1 in 18 a
-    // tick, so fire here is a flare, and a stalk fire is about that long. Since a bloom falls
-    // with its burnt stalk (2026-10-08) it is 31 of 32: the falling heads change every roll
-    // after the burn, and seed #6's flare lasts 28 ticks. The rest did not weaken (median 114
-    // ticks on screen, against 111), so the scene is left as it is.
+    // WET growth, and a stalk standing a while is dry enough to skip it. And never a stalk the
+    // flame's own brush painted over: that is paint, not burning. 31 of 32, on screen at least
+    // 33 ticks: a burning cell turns to smoke at 1 in 18 a tick, so fire here is a flare, and a
+    // stalk fire is about that long. The miss, seed #6, flares 28 ticks; the rest hold a median
+    // of 114 ticks on screen.
     paint: (p) => {
       for (let x = 14; x <= 46; x++) p(x, 28, 4, M.Soil, 55);
       for (let x = 14; x <= 46; x++) p(x, 23, 4, M.Seed, 55);
@@ -2016,9 +1966,8 @@ export const CHECKS = [
     } },
   { m: "Ember", covers: "ember.quenched", role: "quenches wet under water", w: 30, h: 26, seed: 110, ticks: 4000,
     // Water poured on the log two seconds after it is lit, while it still burns. A log this
-    // size catches all at once and is cold char five to seven seconds later, and this used to
-    // pour at 75 seconds: it witnessed cold char getting wet, never a quench, and review found
-    // it passed 32 of 32 with the quench taken out of the sim.
+    // size catches all at once and is cold char five to seven seconds later, so a later pour
+    // witnesses cold char getting wet, never a quench.
     //
     // The witness is a live ember (energy at least the sim's COLD_CHAR_ENERGY, 30) that turned
     // wet and lost 20 or more energy in one tick, counted while it stays wet. The quench takes
@@ -2040,12 +1989,12 @@ export const CHECKS = [
       return [...memo.quenched].filter((i) => g.kindOf(i) === M.Ember && g.hasFlag(i, F.Wet));
     } },
   { m: "Ember", covers: "ember.quenched", role: "a burning log doused hisses up a cloud of steam", w: 30, h: 26, seed: 110, ticks: 600,
-    // The scene above, watched for its steam: a hot ember meeting water hisses (1 roll in 2) and
-    // each wisp billows. The witness is steam in a body of 80 or more cells. It was 24, which
-    // could not see the hiss's odds: at the old 1 in 6 that passed 15 of 16. Over 32 seeds the
-    // biggest cloud is 71-153 cells at 1 in 2 (one seed under 85) and 26-74 at 1 in 6, so 80
-    // is the hiss and not the dice: 31 of 32, shown 1.5-3 s; 0 of 32 at 1 in 6, with the hiss
-    // taken out (biggest 3), before billowing (9) and with the billow taken out (22).
+    // The scene above, watched for its steam: a hot ember meeting water hisses (1 roll in 2)
+    // and each wisp billows. The witness is steam in a body of 80 or more cells. A body of 24
+    // cannot see the hiss's odds: at 1 in 6 that passes 15 of 16. Over 32 seeds the biggest
+    // cloud is 71-153 cells at 1 in 2 (one seed under 85) and 26-74 at 1 in 6, so 80 is the
+    // hiss and not the dice: 31 of 32, shown 1.5-3 s; 0 of 32 at 1 in 6, with the hiss taken
+    // out (biggest 3) and with the billow taken out (22).
     paint: (p) => { p(15, 20, 4, M.Wood); p(15, 16, 1, M.Fire); },
     act: (p, t) => { if (t === 40) p(15, 13, 4, M.Water); },
     outcome: (g) => steamInBodies(g, 80) },
@@ -2068,10 +2017,10 @@ export const CHECKS = [
     } },
   { m: "Fungus", covers: "fungus.digests", role: "pushes up mushrooms while it feeds", w: 40, h: 34, seed: 154, ticks: 2400,
     // Fungus brushed at the app's density onto a wood log. The witness is a mushroom standing
-    // whole, every cell of its design, as the renderer draws it. 16 of 16 seeds (2026-12-16),
-    // the first whole by 2,020 ticks and most by 900; 10 of 16 while the sim checked room only
-    // in the stalk's column, and a dab's leftover bump could leave a stalk foot unopened for
-    // the mushroom's whole life; 0 of 4 with fruiting switched off.
+    // whole, every cell of its design, as the renderer draws it. 16 of 16 seeds, the first
+    // whole by 2,020 ticks and most by 900, and 0 of 4 with fruiting switched off. The sim
+    // checks room for the whole design, not only the stalk's column, or a dab's leftover bump
+    // leaves a stalk foot unopened for the mushroom's whole life.
     paint: (p) => {
       for (let x = 6; x <= 34; x++) for (let y = 24; y <= 27; y++) p(x, y, 0, M.Wood);
       p(20, 21, 3, M.Fungus, 55);
@@ -2083,11 +2032,11 @@ export const CHECKS = [
   { m: "Fungus", covers: "fungus.cosmic", role: "charges cosmic near stardust", seed: 152, ...STARDUST_ON_FUNGUS },
   { m: "Fungus", covers: "fungus.cosmic", role: "fruits the blue cone when moonwater feeds it", w: 48, h: 34, seed: 155, ticks: 3600,
     // Fungus brushed onto a soil bed and watered with moonwater a few drops at a time, as a
-    // player pouring would. The witness is a blue cone, the cosmic design, standing whole.
-    // 13 of 16 seeds in three minutes (2026-12-16): only the few surface cells the moonwater
-    // touches carry the charge, and a dab has room for about one mushroom, so now and then a
-    // plain cell wins the race. Fruiting the cone when a touching cell was charged changed no
-    // outcome on eight seeds, so the race is the rule, not a missed neighbour.
+    // player pouring would. The witness is a blue cone, the cosmic design, standing whole. 13
+    // of 16 seeds in three minutes: only the few surface cells the moonwater touches carry the
+    // charge, and a dab has room for about one mushroom, so now and then a plain cell wins the
+    // race. Fruiting the cone when a touching cell was charged changed no outcome on eight
+    // seeds, so the race is the rule, not a missed neighbour.
     paint: (p) => { for (let x = 8; x <= 40; x++) p(x, 27, 2, M.Soil); p(24, 21, 3, M.Fungus, 55); },
     act: (p, t) => { if (t < 1600 && t % 40 === 0) p(24, 14, 1, M.Moonwater); },
     outcome: (g) => wholeMushrooms(g).filter((i) => g.cells[i * STRIDE + 1] === COSMIC_DESIGN) },
@@ -2103,11 +2052,10 @@ export const CHECKS = [
     } },
 
   { m: "Oil", covers: "oil.floats", role: "sheets sideways when supported", w: 34, h: 26, seed: 115, ticks: 900,
-    // A dab on a flat wall shelf. This was a dab on a rounded pedestal, and once oil came to
-    // rest on anything but oil (2026-10-21) review found it passed with every sideways oil move
-    // taken out: oil dropping diagonally off the dome reached the witness. The witness is oil
-    // lying on the shelf more than six columns from the dab, which a heap this size cannot
-    // reach by dropping alone.
+    // A dab on a flat wall shelf, not a rounded pedestal: oil dropping diagonally off a dome
+    // reaches the witness with every sideways oil move taken out. The witness is oil lying on
+    // the shelf more than six columns from the dab, which a heap this size cannot reach by
+    // dropping alone.
     paint: (p) => { for (let x = 2; x <= 32; x++) p(x, 19, 1, M.Wall); p(17, 10, 3, M.Oil); },
     outcome: (g, before, memo) => {
       memo.sheet ??= new Set();
@@ -2115,10 +2063,9 @@ export const CHECKS = [
       return [...memo.sheet].filter((i) => g.kindOf(i) === M.Oil);
     } },
   { m: "Oil", covers: "oil.floats", role: "pours into a pool instead of thinning to a film", w: 40, h: 30, seed: 182, ticks: 600,
-    // The water budget's basin pour. Until 2026-10-21 oil moving into a cell another oil cell
-    // had just filled deleted it: 583 cells poured were 19 ten seconds later, a film. The
-    // witness is oil with three more stacked above it, a pool at least four deep, from 15 s on,
-    // so the falling pour is not counted.
+    // The water budget's basin pour. Oil never deletes oil, so the pour pools instead of
+    // thinning to a film. The witness is oil with three more stacked above it, a pool at least
+    // four deep, from 15 s on, so the falling pour is not counted.
     paint: (p) => {
       for (let x = 0; x < 40; x++) p(x, 28, 1, M.Wall);
       for (let y = 10; y <= 28; y++) { p(1, y, 1, M.Wall); p(38, y, 1, M.Wall); }
@@ -2130,11 +2077,11 @@ export const CHECKS = [
     })) },
   { m: "Oil", covers: "oil.floats", role: "runs out both ways from a dab and comes to rest", w: 100, h: 26, seed: 183, ticks: 600,
     // A dab on a flat wall floor (the audit's own floor is bumped, and a pocket holds oil still
-    // whatever it does). Until 2026-10-21 oil moved only on the left-to-right pass, so its side
-    // never flipped: a slick slid right until something stopped it, thinning to dots on the
-    // way. The witness is oil that has lain still for 30 ticks between ten and thirty cells out
-    // from the dab, on whichever side has less of it, so a slick that runs one way, one that
-    // never stops shifting, or one that only stops against the board's edge shows nothing.
+    // whatever it does). Oil moving on one pass direction only would slide one way until
+    // something stopped it, thinning to dots on the way. The witness is oil that has lain still
+    // for 30 ticks between ten and thirty cells out from the dab, on whichever side has less of
+    // it, so a slick that runs one way, one that never stops shifting, or one that only stops
+    // against the board's edge shows nothing.
     paint: (p) => { for (let x = 0; x < 100; x++) p(x, 19, 1, M.Wall); p(50, 8, 4, M.Oil); },
     outcome: (g, before, memo, prev) => {
       memo.t = (memo.t ?? 0) + 1;
@@ -2148,12 +2095,11 @@ export const CHECKS = [
       return still[0].length <= still[1].length ? still[0] : still[1];
     } },
   { m: "Oil", covers: "oil.floats", role: "a spring's oil fades once the spring is gone", w: 64, h: 40, seed: 184, ticks: 1500,
-    // A spring taught oil pours for 15 s and is erased. Only oil a spring poured fades
-    // (2026-10-21): without that a spring had no sink once oil stopped deleting itself, and it
-    // flooded a third of the board. The witness is oil the spring left lying on the floor, gone
-    // since the erasing with no new oil beside it, against how it looked then. Only the bottom of
-    // its slick is counted, and only a cell no oil has moved in beside: oil that slid away is
-    // motion, not fading.
+    // A spring taught oil pours for 15 s and is erased. Only oil a spring poured fades: without
+    // that a spring has no sink and floods a third of the board. The witness is oil the spring
+    // left lying on the floor, gone since the erasing with no new oil beside it, against how it
+    // looked then. Only the bottom of its slick is counted, and only a cell no oil has moved in
+    // beside: oil that slid away is motion, not fading.
     paint: (p) => { p(16, 20, 1, M.Wellspring); p(16, 18, 1, M.Oil); },
     act: (p, t) => { if (t === 300) p(16, 20, 2, M.Empty); },
     outcome: (g, before, memo, prev) => {
@@ -2261,14 +2207,12 @@ export const CHECKS = [
     // each SHOCK makes: a meteor cell turning straight into scorched stone, which is what the
     // water does to it, followed as that stone sinks (it only moves down or diagonally down).
     //
-    // It used to count any scorched stone. With that witness, this scene without its pond
-    // passed 12 of 32 (the old one-cell meteor, 1 of 32): a meteor landing on something
-    // solid makes plain stone, and its own fire ring's smoke soots it. A first fix counted all
-    // new stone once any shock had happened, and review found that crediting stone the
-    // meteor's own cells made by landing on each other in mid-air, before any water. Now: 32
-    // of 32, at least 15 cells, and 0 of 32 with no pond. The scorch itself is brief: the
-    // stone sinks through water the impact has stirred, which rinses it, so it stays past the
-    // floor on 26 of 32 seeds and is gone within a second on the rest.
+    // Not any scorched stone, which passes without the pond: a meteor landing on something
+    // solid makes plain stone, and its own fire ring's smoke soots it. Nor all new stone once
+    // any shock has happened, which credits stone the meteor's own cells make by landing on
+    // each other in mid-air. 32 of 32, at least 15 cells, and 0 of 32 with no pond. The scorch
+    // itself is brief: the stone sinks through water the impact has stirred, which rinses it,
+    // so it stays past the floor on 26 of 32 seeds and is gone within a second on the rest.
     paint: (p) => { p(15, 28, 4, M.Water, 55); },
     act: (p, t) => { if (t === 20) p(15, 6, 4, M.Meteor, 55); },
     outcome: (g, before, memo, prev) => {
@@ -2297,10 +2241,9 @@ export const CHECKS = [
     outcome: (g, before) => g.appeared(M.Rocket, before) },
   { m: "Rocket", covers: "rocket.climbs", role: "a lit grain climbs fast with a glittering trail", w: 30, h: 44, seed: 123, ticks: 900,
     // The launch fixture this and the next two scenes share: a pile at the DEFAULT brush with a
-    // default-brush flame dropped on its top, which is what a player paints. It used to be a
-    // radius-2 pile of about nine grains with a one-cell flame, and on that `rocket.climbs`
-    // passed on 8 seeds of 32 before rockets could shove through their own charge and 23 after.
-    // At the default brush it is 11 and 32, so the size is not what makes it pass.
+    // default-brush flame dropped on its top, which is what a player paints. The size is not
+    // what makes `rocket.climbs` pass: 32 of 32 here, and 11 with rockets unable to shove
+    // through their own charge.
     paint: (p) => launchFixture(p),
     outcome: (g, before, memo) => {
       memo.high ??= new Set();
@@ -2319,13 +2262,14 @@ export const CHECKS = [
     // the left end for three seconds (one dab burnt out without catching on 4 of 64 seeds). The
     // witness is lit powder past the gap. It requires powder painted at the near line's end to
     // have left the ledge, which only a lit grain does: a lit grain merely flying through those
-    // columns satisfied an earlier guard with the line cut short of the gap (review). It holds
-    // on 128 of 128; with a lit grain lighting powder eight cells along its row in the JS mirror
-    // it leaks on 32 of 32. Grains never light across a gap, but one bursting low beside it
-    // chain-lights the far side (`rocket.bursts`): in open sky one cell of air was crossed on 11
-    // of 32 seeds, two on 5 of 32, three on 3 of 64, four on 2 of 128; and with a wall two rows
-    // over the line, which makes grains burst there, six cells on 8 of 8 (review). The owner
-    // chose to call the gap wide rather than change that, so no width is promised.
+    // columns would satisfy a looser guard with the line cut short of the gap. It holds on 128
+    // of 128; with a lit grain lighting powder eight cells along its row in the JS mirror it
+    // leaks on 32 of 32. Grains never light across a gap, but one bursting low beside it
+    // chain-lights the far side (`rocket.bursts`): in open sky one cell of air was crossed on
+    // 11 of 32 seeds, two on 5 of 32, three on 3 of 64, four on 2 of 128; and with a wall two
+    // rows over the line, which makes grains burst there, six cells on 8 of 8. The gap is
+    // called wide rather than that being changed, so no width is promised
+    // (`docs/decisions/0008-small-rulings.md`).
     paint: (p) => {
       for (let x = 6; x <= 36; x++) p(x, 58, 1, M.Rocket);
       for (let x = 45; x <= 78; x++) p(x, 58, 1, M.Rocket);
@@ -2383,12 +2327,10 @@ export const CHECKS = [
       p(30, 33, 2, M.Fire);
     },
     // A far charge that has caught, and once one has, the sparks thrown out over it — what is
-    // lit NOW, with no cell remembered. An earlier version remembered every cell a lit grain had
-    // touched and kept counting it while it held any rocket grain at all, so a far pile that
-    // caught and burst in place scored its leftover UNLIT powder for the rest of the run: 1,193
-    // ticks "on screen" on most seeds, where the honest reading was about 34. The sparks wait
-    // for the catch because the lit charge's own shell reaches this far too: adversarial review
-    // took both far piles out and still passed seed 8126 on sparks alone.
+    // lit NOW, with no cell remembered. Remembering every cell a lit grain touched would score
+    // a far pile's leftover UNLIT powder for the rest of the run. The sparks wait for the catch
+    // because the lit charge's own shell reaches this far too: with both far piles taken out,
+    // sparks alone can pass.
     outcome: (g, before, memo) => {
       const caught = g.all(M.Rocket).filter((i) => g.energyAt(i) > 0 && Math.abs(g.xyOf(i)[0] - 30) > 8);
       if (caught.length) memo.caught = true;
@@ -2402,12 +2344,11 @@ export const CHECKS = [
     outcome: (g) => g.all(M.Wellspring).filter((i) => g.energyAt(i) > 0) },
   { m: "Wellspring", covers: "wellspring.blocks", role: "blocks flow like sealed construction while dormant", w: 30, h: 26, seed: 127, ticks: 400,
     // Stone dropped on the springs, because a dormant spring drinks the first source that
-    // touches it, and sand, water, soil and oil are all sources. This used to drop sand, which
-    // woke both springs on the first grain: of what it counted over 32 seeds, 128 cell-ticks
-    // were sand on a dormant spring and 76,160 sand on one attuned to sand, which pushes its
-    // own sand up through the pile. Stone is no source, so the spring stays dormant under it.
-    // The witness is stone resting on a spring that is still dormant now. The next check is the
-    // clause's other half, an attuned spring between pours.
+    // touches it, and sand, water, soil and oil are all sources. Sand would wake both springs
+    // on the first grain, and a spring attuned to sand pushes its own sand up through the pile.
+    // Stone is no source, so the spring stays dormant under it. The witness is stone resting on
+    // a spring that is still dormant now. The next check is the clause's other half, an attuned
+    // spring between pours.
     paint: (p) => { p(13, 19, 1, M.Wellspring); p(17, 19, 1, M.Wellspring); p(9, 19, 2, M.Wall); p(21, 19, 2, M.Wall); p(15, 8, 4, M.Stone); },
     outcome: (g) => g.all(M.Stone).filter((i) => {
       const [x, y] = g.xyOf(i);
@@ -2458,10 +2399,9 @@ export const CHECKS = [
     // remembered water, measured against the last tick before any did: the listening frost
     // turning into the learned look, which is what a player sees.
     //
-    // The old witness was "sand that appeared", and the scene's own sand dabs appear: it passed
-    // 32 of 32 with the wellspring painted as plain Wall. Witnessed honestly it failed on every
-    // seed, because the rule itself failed in play — a chilled spring drank its own pool the
-    // tick after the sand, so the lesson faded. See `learn_or_adopt` in sim/src/lib.rs.
+    // "Sand that appeared" is no witness: the scene's own sand dabs appear, and it passes with
+    // the wellspring painted as plain Wall. A chilled spring must not drink its own pool the
+    // tick after the sand, or the lesson fades (`learn_or_adopt` in sim/src/lib.rs).
     paint: (p) => { p(30, 28, 4, M.Wellspring); },
     act: (p, t) => {
       if (t === 20) p(30, 18, 4, M.Water, 55);

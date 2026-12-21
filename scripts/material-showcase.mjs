@@ -3,13 +3,12 @@ import { compileApp } from "./compile-app.mjs";
 export const MATERIAL_SHOWCASE_QA_LABEL = "material-identity-showcase";
 export const MATERIAL_SHOWCASE_TITLE = "Material Identity Showcase";
 
-// The script below runs inside the page, where it cannot import anything. It used to carry
-// hand-typed copies of MATERIAL and CELL_FLAG for that reason, and a copy with a wrong value
-// sets a bit that means nothing — every exhibit carrying it is reviewed as something else.
-// The builder runs in Node, though, so it writes the real tables into the text it generates.
-// The mushroom designs are written in the same way, straight from the engine, so the exhibit
-// below has no copy of them to keep in step (the bloom heads further down do, and needed a
-// check to catch it going stale).
+// The script below runs inside the page, where it cannot import anything. A hand-typed copy of
+// MATERIAL or CELL_FLAG with a wrong value sets a bit that means nothing — every exhibit
+// carrying it is reviewed as something else. The builder runs in Node, though, so it writes the
+// real tables into the text it generates. The mushroom designs are written in the same way,
+// straight from the engine, so the exhibit below has no copy of them to keep in step (the bloom
+// heads further down do, and renderer:probe checks that copy).
 let sourceTables;
 export function showcaseTables() {
   if (!sourceTables) {
@@ -105,13 +104,12 @@ export function materialShowcaseScript() {
     line(80, 84, 65, material.Oil, 70, 20);
     for (const [x, y] of [[73, 59], [74, 58]]) setCell(x, y, material.Fire, 220, 12);
     for (const [x, y] of [[51, 61], [53, 60], [70, 59], [72, 60]]) setCell(x, y, material.Seed, 120, 24, flag.Wet | flag.Rooted, x);
-    // A lilac bloom showing the head's state cues: one flank smothered by oil, the other
-    // lit cosmic by moonwater. This used to be six loose rooted crowns at six variants,
-    // which now reads as six separate half-open buds in six different hues.
-    // On a stalk with a wall foot, and every petal at one of the tulip's own offsets: a bloom
-    // stands on its stalk and a petal hangs from its crown, so a crown on nothing falls while
-    // the page runs, and so does a petal off its shape. This one had both, and two petals
-    // under the crown at (+-1, +1) where no tulip grows any.
+    // A lilac bloom showing the head's state cues: one flank smothered by oil, the other lit
+    // cosmic by moonwater. One whole head, because loose rooted crowns at six variants read as
+    // six separate half-open buds in six different hues. On a stalk with a wall foot, and every
+    // petal at one of the tulip's own offsets: a bloom stands on its stalk and a petal hangs
+    // from its crown, so a crown on nothing falls while the page runs, and so does a petal off
+    // its shape.
     setCell(88, 57, material.Flower, 100, 48, flag.Rooted, 4);
     for (const [dx, dy] of [[0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0]]) {
       setCell(88 + dx, 57 + dy, material.Flower, 95, 44, 0, 4);
@@ -147,22 +145,19 @@ export function materialShowcaseScript() {
 
     // Heat family lineup: airy fire, crusted lava and a glowing ember bed, side by side.
     //
-    // THREE materials, not four, and the meteor below is deliberately not one of them. A
-    // meteor is the only material in the roster with NO RESTING STATE: update_meteor tries
-    // to fall, and the tick it cannot, it converts itself to stone or stardust and rings
-    // itself with fire. So it either drops out of frame or detonates in the middle of the
-    // exhibit — putting it on a pedestal to hold it still would have set the lineup alight.
-    // This board caught it wherever it had fallen to, nine rows below where it was painted,
-    // while the comment claimed a four-way comparison; that hole is exactly why the meteor
-    // reading 53 redmean from fire went unnoticed for so long. The pair that matters is gated
-    // in npm run renderer:probe instead, where a falling cell can be held still because the
-    // renderer is a pure function and nothing has to tick.
+    // THREE materials, not four, and the meteor below is deliberately not one of them. A meteor
+    // is the only material in the roster with NO RESTING STATE: update_meteor tries to fall,
+    // and the tick it cannot, it converts itself to stone or stardust and rings itself with
+    // fire. So it either drops out of frame or detonates in the middle of the exhibit — putting
+    // it on a pedestal to hold it still would set the lineup alight. The pair that matters is
+    // gated in npm run renderer:probe instead, where a falling cell can be held still because
+    // the renderer is a pure function and nothing has to tick.
     line(26, 62, 32, material.Wall, 0, 40);
     rect(27, 33, 27, 31, material.Fire, 230, 6);
     rect(39, 49, 28, 31, material.Lava, 250, 20);
     line(54, 61, 31, material.Ember, 220, 20);
-    // Caught in passing, not posed — see above. It is here so the board still exhibits
-    // every material, and it now falls wearing the cold core rather than fire's own colour.
+    // Caught in passing, not posed — see above. It is here so the board still exhibits every
+    // material, and it falls wearing the cold core rather than fire's own colour.
     setCell(67, 23, material.Meteor, 255, 4, 0, 2);
 
     // Ember arc: hot embers on a burning log end, cooled char, and a quenched wet char row.
@@ -179,16 +174,13 @@ export function materialShowcaseScript() {
     for (const [x, y] of [[22, 63], [22, 66], [22, 69]]) setCell(x, y, material.Ice, 90, 28);
     for (const [x, y] of [[34, 68], [34, 69]]) setCell(x, y, material.Fire, 230, 10);
 
-    // Grown plants: all eight bloom silhouettes, in the exact cell layout the sim produces —
-    // a head is a crown with its shape's petals opened above it, on a stalk leafed at every
-    // third segment. One specimen cannot show that shape AND hue are both chosen per plant, so the
-    // row is the only place a reviewer can check that a lavender is not a daisy.
-    // These offsets mirror BLOOM_SHAPES in sim/src/lib.rs. This is the THIRD copy of that
-    // table -- sim, engine, and here -- and a comment asking for it to be kept in step is
-    // not a check: it went stale the first time the shapes changed, and the showcase quietly
-    // exhibited heads the sim could no longer grow. npm run renderer:probe now parses all
-    // three and fails when they disagree, so this block is generated-from-truth rather than
-    // remembered.
+    // Grown plants: all eight bloom silhouettes, in the exact cell layout the sim produces — a
+    // head is a crown with its shape's petals opened above it, on a stalk leafed at every third
+    // segment. One specimen cannot show that shape AND hue are both chosen per plant, so the
+    // row is the only place a reviewer can check that a lavender is not a daisy. These offsets
+    // mirror BLOOM_SHAPES in sim/src/lib.rs, the THIRD copy of that table -- sim, engine, and
+    // here. A comment asking for it to be kept in step is not a check, so npm run
+    // renderer:probe parses all three and fails when they disagree.
     const BLOOM_SHAPES = [
       [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[-1,-8],[1,-8],[-2,-7],[2,-7],[-3,-6],[3,-6],[-4,-5],[4,-5],[-1,-9],[-2,-8],[1,-9],[2,-8],[-3,-7],[3,-7],[-4,-6],[4,-6],[-5,-5],[5,-5],[-3,-8],[3,-8],[-4,-7],[4,-7],[-3,-9],[-4,-8],[3,-9],[4,-8],[-5,-7],[5,-7]], // 0 cornflower
       [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[-2,0],[2,0],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[-3,0],[3,0],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[-3,-1],[3,-1],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[-3,-2],[3,-2],[-4,-1],[4,-1],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[-4,-2],[4,-2],[-3,-4],[3,-4],[-4,-3],[4,-3],[-5,-2],[5,-2],[-4,-4],[4,-4],[-5,-3],[5,-3],[-4,-5],[-5,-4],[4,-5],[5,-4],[-6,-3],[6,-3],[-5,-5],[-6,-4],[5,-5],[6,-4],[-5,-6],[-6,-5],[5,-6],[6,-5],[-6,-6],[6,-6]], // 1 poppy
@@ -199,14 +191,13 @@ export function materialShowcaseScript() {
       [[0,-1],[0,-2],[0,-3],[0,-4],[1,-3],[0,-5],[2,-3],[0,-6],[2,-2],[0,-7],[-1,-6],[3,-2],[2,-1],[0,-8],[-2,-6],[4,-2],[3,-1],[2,0],[0,-9],[-2,-5],[4,-1],[1,-9],[-3,-5],[-2,-4],[4,0],[1,-10],[-4,-5],[-3,-4],[-2,-3],[2,-10],[-4,-4],[3,-10],[-4,-3],[4,-10],[4,-9],[4,-8],[3,-8],[5,-8],[4,-7],[3,-7],[5,-7],[3,-6],[5,-6]], // 6 bluebell
       [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[-2,0],[2,0],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[0,-4],[-1,-3],[1,-3],[0,-5],[-1,-4],[1,-4],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[0,-9],[-1,-8],[1,-8],[-3,-6],[3,-6],[-4,-5],[4,-5],[-5,-4],[-4,-3],[5,-4],[4,-3],[0,-10],[-1,-9],[1,-9],[-4,-6],[4,-6],[-5,-5],[5,-5],[-6,-4],[-5,-3],[6,-4],[5,-3],[-1,-10],[1,-10],[-2,-9],[2,-9],[-4,-7],[-5,-6],[4,-7],[5,-6],[-6,-3],[-5,-2],[6,-3],[5,-2],[-2,-10],[2,-10],[-5,-7],[-6,-6],[5,-7],[6,-6],[-5,-8],[-6,-7],[5,-8],[6,-7]], // 7 cosmos
     ];
-    // The bed is Wall, not Stone and not bare soil: soil is a powder, so an unsupported
-    // planter falls the moment the capture's sim starts and takes the whole plant with it.
-    // The row lives in the empty bottom band because a head needs real room. Heads are 13
-    // wide since 2026-10-29, so eight no longer fit WEST of x=72, where they have to start:
-    // the sand pile and the stardust/pollen exhibits above that column fall to the floor once
-    // the capture's sim starts, and they buried the first attempt. Four stand there; the
-    // other four stand in two short beds further east, either side of x 150-184, where the
-    // wet wall above drips onto the floor.
+    // The bed is Wall, not Stone and not bare soil: soil is a powder, so an unsupported planter
+    // falls the moment the capture's sim starts and takes the whole plant with it. The row
+    // lives in the empty bottom band because a head needs real room. Heads are 13 wide, so
+    // eight do not fit WEST of x=72, and the row cannot run on past it: the sand pile and the
+    // stardust/pollen exhibits above that column fall to the floor once the capture's sim
+    // starts, and bury anything there. Four stand there; the other four stand in two short beds
+    // further east, either side of x 150-184, where the wet wall above drips onto the floor.
     line(0, 69, 135, material.Wall);
     line(114, 148, 135, material.Wall);
     line(185, 213, 135, material.Wall);
@@ -229,12 +220,11 @@ export function materialShowcaseScript() {
         setCell(bx + dx, cy + dy, material.Flower, Math.max(45, energy - 5), age - 20, 0, variant);
       }
     };
-    // The two ENDS of a plant's life, deliberately side by side and the same species, so
-    // the only thing that differs between them is the tip. Both are one lone rooted Flower
-    // cell on a stalk, and they used to render 52-66 redmean apart — barely over the
-    // distance the contrast gate demands between two different MATERIALS — with the spent
-    // one still wearing its species colour, so "wait for it" and "already over" were the
-    // same picture. A returning player reads a garden off exactly this pair.
+    // The two ENDS of a plant's life, deliberately side by side and the same species, so the
+    // only thing that differs between them is the tip. Both are one lone rooted Flower cell on
+    // a stalk, and the spent one must not wear its species colour, or "wait for it" and
+    // "already over" are the same picture. A returning player reads a garden off exactly this
+    // pair.
     //
     // A spent seed head, drawn under the sim's own test: rooted, past PETAL_SHED_AGE,
     // budget below POLLEN_RESERVE. Those three terms are also what makes it sow at wake.
@@ -315,8 +305,8 @@ export function materialShowcaseScript() {
     rect(96, 110, 100, 108, material.Glass, 0, 220);
     line(96, 110, 109, material.Sand, 0, 60);
     line(96, 110, 110, material.Wall);
-    // Dewed pane: a fogged, wet terrarium wall so the condensation film and droplet
-    // runs are reviewable over the new transparent base.
+    // Dewed pane: a fogged, wet terrarium wall so the condensation film and droplet runs are
+    // reviewable over the transparent base.
     rect(84, 90, 100, 108, material.Glass, 40, 90, flag.Wet);
     setCell(85, 99, material.Steam, 200, 20);
     line(84, 90, 109, material.Wall);
@@ -329,14 +319,11 @@ export function materialShowcaseScript() {
     line(178, 191, 71, material.Wall);
 
     // The rune states at the brush a player actually uses (four, since a spring can hold a
-    // lesson under ice). Every other wellspring
-    // exhibit on this board is one to three cells, and that is exactly the sampling bias
-    // that let this element be "fixed" four times: its identity used to be an edge
-    // treatment, edge cells are 80% of a five-cell stamp but 41% of the default 49-cell
-    // disc, and the state wash that replaced it lives in the block's BODY, which does not
-    // exist below radius 2. npm run renderer:probe sweeps four brush sizes now; without this the
-    // picture a human reviews still showed only specks, so a body-wash regression would
-    // pass every capture.
+    // lesson under ice). Every other wellspring exhibit on this board is one to three cells,
+    // and that sampling is biased: edge cells are 80% of a five-cell stamp but 41% of the
+    // default 49-cell disc, and the state wash lives in the block's BODY, which does not exist
+    // below radius 2. npm run renderer:probe sweeps four brush sizes; without this the picture
+    // a human reviews shows only specks, so a body-wash regression would pass every capture.
     //
     // Set into a wall slab on purpose, and sealed: an attuned spring at this size pours,
     // and an open one would flood the board before the shutter. The casing is scaffolding
@@ -414,10 +401,10 @@ export function materialShowcaseScript() {
     setCell(122, 96, material.Rocket, 235, 6, 0, 2);
 
     // Firework burst: a spark shell in festive hues (gold, rose, mint, sky) that reads apart
-    // from cool Stardust. The variant is the spark's BIRTH DIRECTION and is what picks its
-    // hue, so each cell here carries the SPARK_DIRS index for the arm it sits on — compass
-    // order, north at 0, clockwise. Getting that wrong (it used to be variant = x) meant
-    // the board could show four colours while proving nothing about which arms match.
+    // from cool Stardust. The variant is the spark's BIRTH DIRECTION and is what picks its hue,
+    // so each cell here carries the SPARK_DIRS index for the arm it sits on — compass order,
+    // north at 0, clockwise. Getting that wrong (variant = x, say) lets the board show four
+    // colours while proving nothing about which arms match.
     //
     // **This exhibit is partly a lie and cannot be fixed here.** A spark loses 10 energy a
     // tick and dies below COLD_CHAR_ENERGY, so 190 buys about 16 ticks; visual QA settles
@@ -430,14 +417,14 @@ export function materialShowcaseScript() {
       [130, 96, 4], [126, 94, 5], [125, 90, 6], [127, 88, 7],
     ]) setCell(x, y, material.Spark, 190, 8, 0, dir);
 
-    // Mushrooms (2026-12-16): the six designs a fungus mat pushes up, each standing whole on a
-    // one-row mat on a wall shelf, in the empty sky at the top. They are sim cells, not a
-    // drawing: the base sits on the mat with the fruit and base flags, every other cell carries
-    // the fruit flag at its offset from the base, and the design is the variant. The shapes are
-    // the engine's own, written in above. Steam and smoke rise into this strip from below within
-    // 40 ticks, so the shelf spans it; and the mat has nothing to eat and every mushroom is
-    // young, so nothing fruits, rots or crumbles before the shutter. The blue cone stands on a
-    // charged patch of mat, as it does in play.
+    // Mushrooms: the six designs a fungus mat pushes up, each standing whole on a one-row mat
+    // on a wall shelf, in the empty sky at the top. They are sim cells, not a drawing: the base
+    // sits on the mat with the fruit and base flags, every other cell carries the fruit flag at
+    // its offset from the base, and the design is the variant. The shapes are the engine's own,
+    // written in above. Steam and smoke rise into this strip from below within 40 ticks, so the
+    // shelf spans it; and the mat has nothing to eat and every mushroom is young, so nothing
+    // fruits, rots or crumbles before the shutter. The blue cone stands on a charged patch of
+    // mat, as it does in play.
     line(62, 136, 17, material.Wall);
     for (let x = 62; x <= 136; x++) setCell(x, 16, material.Fungus, 80, 300, x >= 125 ? flag.Cosmic : 0, x * 3 + 16);
     for (const [bx, design] of [[69, 0], [82, 1], [93, 2], [105, 3], [118, 4], [130, 5]]) {
