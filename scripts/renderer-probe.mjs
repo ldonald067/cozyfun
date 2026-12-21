@@ -203,8 +203,7 @@ const checks = [];
 }
 
 // The heads the sim grows, read ONCE out of the engine: the shape check just below holds
-// them to the sim and the showcase, and the flower checks further down build their heads
-// from them.
+// them to the sim, and the flower checks further down build their heads from them.
 const engineSrc = await readFile(resolve(root, "app/src/engine.ts"), "utf8");
 const ENGINE_BLOOM_SHAPES = (() => {
   const declAt = engineSrc.indexOf("const BLOOM_SHAPES");
@@ -214,10 +213,9 @@ const ENGINE_BLOOM_SHAPES = (() => {
     .map((m) => [...m[1].matchAll(/\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/g)].map((q) => [Number(q[1]), Number(q[2])]));
 })();
 
-// BLOOM_SHAPES exists in THREE places — sim/src/lib.rs, app/src/engine.ts, and the visual
-// showcase — and only the first two are covered by parity. A comment asking for a copy to be kept
-// in step is not a check: the showcase's went stale and exhibited heads the sim could no longer
-// grow. Parse all three and compare, the same way the mirrored constants above are compared.
+// BLOOM_SHAPES exists in sim/src/lib.rs and app/src/engine.ts, and parity compares only the species
+// its scenarios bloom. Parse both and compare all eight, the same way the mirrored constants above
+// are compared. The showcase reads the engine's table, so it has no copy to check.
 {
   const norm = (pairs) => pairs.map(([x, y]) => `${x},${y}`).sort().join(" ");
   const table = (text, open, pairRe, itemRe) => {
@@ -229,13 +227,11 @@ const ENGINE_BLOOM_SHAPES = (() => {
       norm([...m[1].matchAll(pairRe)].map((q) => [Number(q[1]), Number(q[2])])));
   };
   const rustSrc = await readFile(resolve(root, "sim/src/lib.rs"), "utf8");
-  const showSrc = await readFile(resolve(root, "scripts/material-showcase.mjs"), "utf8");
   const rustShapes = table(rustSrc, "= [", /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, /&\[([^\]]*(?:\][^\]]*)*?)\],/g);
   const engineShapes = ENGINE_BLOOM_SHAPES.length ? ENGINE_BLOOM_SHAPES.map(norm) : null;
-  const showShapes = table(showSrc, "= [", /\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/g, /^\s*\[((?:\[-?\d+,-?\d+\],?)+)\],/gm);
-  const counts = [rustShapes?.length, engineShapes?.length, showShapes?.length];
+  const counts = [rustShapes?.length, engineShapes?.length];
   if (counts.some((n) => n !== 8)) {
-    failures.push(`BLOOM_SHAPES: parsed ${counts.join("/")} shapes from sim/engine/showcase, expected 8 each. ` +
+    failures.push(`BLOOM_SHAPES: parsed ${counts.join("/")} shapes from sim/engine, expected 8 each. ` +
       `The tables moved and this check can no longer read them.`);
   } else {
     for (let i = 0; i < 8; i++) {
@@ -243,12 +239,8 @@ const ENGINE_BLOOM_SHAPES = (() => {
         failures.push(`BLOOM_SHAPES[${i}] differs between sim/src/lib.rs and app/src/engine.ts. ` +
           `The two engines would grow different flowers, which parity catches only if a scenario blooms that species.`);
       }
-      if (rustShapes[i] !== showShapes[i]) {
-        failures.push(`BLOOM_SHAPES[${i}] differs between sim/src/lib.rs and scripts/material-showcase.mjs. ` +
-          `The showcase would exhibit a head the sim cannot grow -- regenerate the showcase copy from the sim.`);
-      }
     }
-    checks.push({ label: "BLOOM_SHAPES agree across sim, engine and showcase", floor: 8, worst: 8, detail: "" });
+    checks.push({ label: "BLOOM_SHAPES agree across sim and engine", floor: 8, worst: 8, detail: "" });
   }
 }
 

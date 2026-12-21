@@ -6,22 +6,21 @@ export const MATERIAL_SHOWCASE_TITLE = "Material Identity Showcase";
 // The script below runs inside the page, where it cannot import anything. A hand-typed copy of
 // MATERIAL or CELL_FLAG with a wrong value sets a bit that means nothing — every exhibit
 // carrying it is reviewed as something else. The builder runs in Node, though, so it writes the
-// real tables into the text it generates. The mushroom designs are written in the same way,
-// straight from the engine, so the exhibit below has no copy of them to keep in step (the bloom
-// heads further down do, and renderer:probe checks that copy).
+// real tables into the text it generates. The mushroom designs and the flower heads are written in
+// the same way, straight from the engine, so no exhibit below has a copy to keep in step.
 let sourceTables;
 export function showcaseTables() {
   if (!sourceTables) {
     const app = compileApp("showcase-cjs", ["materials.ts", "engine.ts"]);
     const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
-    const { MUSHROOM_SHAPES } = app.load("engine");
-    sourceTables = { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES };
+    const { MUSHROOM_SHAPES, BLOOM_SHAPES } = app.load("engine");
+    sourceTables = { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES };
   }
   return sourceTables;
 }
 
 export function materialShowcaseScript() {
-  const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES } = showcaseTables();
+  const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES } = showcaseTables();
   return `(() => {
     const width = 220;
     const height = 140;
@@ -29,6 +28,7 @@ export function materialShowcaseScript() {
     const material = ${JSON.stringify(MATERIAL)};
     const flag = ${JSON.stringify(CELL_FLAG)};
     const mushroomShapes = ${JSON.stringify(MUSHROOM_SHAPES)};
+    const bloomShapes = ${JSON.stringify(BLOOM_SHAPES)};
     const mushroomFlag = ${JSON.stringify({ fruit: MUSHROOM_FRUIT, base: MUSHROOM_BASE })};
     const cells = new Uint8Array(width * height * stride);
     const writeU16 = (offset, value) => {
@@ -177,20 +177,8 @@ export function materialShowcaseScript() {
     // Grown plants: all eight bloom silhouettes, in the exact cell layout the sim produces — a
     // head is a crown with its shape's petals opened above it, on a stalk leafed at every third
     // segment. One specimen cannot show that shape AND hue are both chosen per plant, so the
-    // row is the only place a reviewer can check that a lavender is not a daisy. These offsets
-    // mirror BLOOM_SHAPES in sim/src/lib.rs, the THIRD copy of that table -- sim, engine, and
-    // here. A comment asking for it to be kept in step is not a check, so npm run
-    // renderer:probe parses all three and fails when they disagree.
-    const BLOOM_SHAPES = [
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[-1,-8],[1,-8],[-2,-7],[2,-7],[-3,-6],[3,-6],[-4,-5],[4,-5],[-1,-9],[-2,-8],[1,-9],[2,-8],[-3,-7],[3,-7],[-4,-6],[4,-6],[-5,-5],[5,-5],[-3,-8],[3,-8],[-4,-7],[4,-7],[-3,-9],[-4,-8],[3,-9],[4,-8],[-5,-7],[5,-7]], // 0 cornflower
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[-2,0],[2,0],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[-3,0],[3,0],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[-3,-1],[3,-1],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[-3,-2],[3,-2],[-4,-1],[4,-1],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[-4,-2],[4,-2],[-3,-4],[3,-4],[-4,-3],[4,-3],[-5,-2],[5,-2],[-4,-4],[4,-4],[-5,-3],[5,-3],[-4,-5],[-5,-4],[4,-5],[5,-4],[-6,-3],[6,-3],[-5,-5],[-6,-4],[5,-5],[6,-4],[-5,-6],[-6,-5],[5,-6],[6,-5],[-6,-6],[6,-6]], // 1 poppy
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[0,-4],[-1,-3],[1,-3],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[-4,-3],[-3,-2],[4,-3],[3,-2],[0,-8],[-1,-7],[1,-7],[-3,-5],[3,-5],[-4,-4],[4,-4],[-4,-2],[4,-2],[-1,-8],[1,-8],[-3,-6],[-4,-5],[3,-6],[4,-5],[-5,-4],[5,-4],[-5,-2],[-4,-1],[5,-2],[4,-1],[-4,-6],[4,-6],[-6,-4],[6,-4],[-4,-7],[-5,-6],[4,-7],[5,-6]], // 2 daisy
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[-3,-1],[3,-1],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[-3,-2],[3,-2],[-4,-1],[-3,0],[4,-1],[3,0],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[-4,-2],[4,-2],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[-4,-3],[4,-3],[-5,-2],[5,-2],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[-5,-3],[5,-3],[0,-9],[-1,-8],[1,-8],[-2,-7],[2,-7],[-3,-6],[3,-6],[-4,-5],[4,-5],[-5,-4],[5,-4],[-6,-3],[6,-3],[-1,-9],[1,-9],[-2,-8],[2,-8],[-3,-7],[3,-7],[-4,-6],[4,-6],[-5,-5],[5,-5],[-1,-10],[-2,-9],[1,-10],[2,-9],[-3,-8],[3,-8],[-4,-7],[4,-7],[-5,-6],[5,-6],[-6,-5],[6,-5],[-3,-9],[3,-9],[-4,-8],[4,-8],[-5,-7],[5,-7],[-3,-10],[-4,-9],[3,-10],[4,-9],[-5,-8],[5,-8],[-6,-7],[6,-7]], // 3 sunflower
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[0,-5],[-1,-4],[1,-4],[-2,-3],[2,-3],[-3,-2],[3,-2],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[-3,-3],[3,-3],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[-4,-3],[4,-3],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[-3,-6],[3,-6],[-4,-5],[4,-5],[-3,-7],[-4,-6],[3,-7],[4,-6],[-4,-7],[4,-7],[-4,-8],[4,-8]], // 4 tulip
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[0,-3],[-1,-2],[1,-2],[0,-4],[-1,-3],[1,-3],[-2,-2],[2,-2],[0,-5],[-1,-4],[1,-4],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[0,-7],[-1,-6],[1,-6],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[0,-9],[0,-10],[-1,-9],[1,-9]], // 5 lavender
-      [[0,-1],[0,-2],[0,-3],[0,-4],[1,-3],[0,-5],[2,-3],[0,-6],[2,-2],[0,-7],[-1,-6],[3,-2],[2,-1],[0,-8],[-2,-6],[4,-2],[3,-1],[2,0],[0,-9],[-2,-5],[4,-1],[1,-9],[-3,-5],[-2,-4],[4,0],[1,-10],[-4,-5],[-3,-4],[-2,-3],[2,-10],[-4,-4],[3,-10],[-4,-3],[4,-10],[4,-9],[4,-8],[3,-8],[5,-8],[4,-7],[3,-7],[5,-7],[3,-6],[5,-6]], // 6 bluebell
-      [[0,-1],[-1,0],[1,0],[0,-2],[-1,-1],[1,-1],[-2,0],[2,0],[0,-3],[-1,-2],[1,-2],[-2,-1],[2,-1],[0,-4],[-1,-3],[1,-3],[0,-5],[-1,-4],[1,-4],[0,-6],[-1,-5],[1,-5],[-2,-4],[2,-4],[0,-7],[-1,-6],[1,-6],[-2,-5],[2,-5],[-3,-4],[3,-4],[0,-8],[-1,-7],[1,-7],[-2,-6],[2,-6],[-3,-5],[3,-5],[-4,-4],[4,-4],[0,-9],[-1,-8],[1,-8],[-3,-6],[3,-6],[-4,-5],[4,-5],[-5,-4],[-4,-3],[5,-4],[4,-3],[0,-10],[-1,-9],[1,-9],[-4,-6],[4,-6],[-5,-5],[5,-5],[-6,-4],[-5,-3],[6,-4],[5,-3],[-1,-10],[1,-10],[-2,-9],[2,-9],[-4,-7],[-5,-6],[4,-7],[5,-6],[-6,-3],[-5,-2],[6,-3],[5,-2],[-2,-10],[2,-10],[-5,-7],[-6,-6],[5,-7],[6,-6],[-5,-8],[-6,-7],[5,-8],[6,-7]], // 7 cosmos
-    ];
+    // row is the only place a reviewer can check that a lavender is not a daisy. The shapes are the
+    // engine's own, written in above.
     // The bed is Wall, not Stone and not bare soil: soil is a powder, so an unsupported planter
     // falls the moment the capture's sim starts and takes the whole plant with it. The row
     // lives in the empty bottom band because a head needs real room. Heads are 13 wide, so
@@ -212,7 +200,7 @@ export function materialShowcaseScript() {
       plant(bx, by, variant, stalk, leaves);
       const cy = by - stalk - 1;
       setCell(bx, cy, material.Flower, energy, age, flag.Rooted, variant);
-      const shape = BLOOM_SHAPES[variant & 7];
+      const shape = bloomShapes[variant & 7];
       // skip drops the last petals, showing a head part way through shedding. Dropping
       // from the end keeps what is left attached: a petal stranded alone has no Flower
       // neighbours, so it correctly renders as a bud and reads as a stray blob here.
@@ -267,6 +255,22 @@ export function materialShowcaseScript() {
     // floor of 45 and hold — measured on a real garden, a head runs its budget to zero
     // by ~1200 ticks but almost always keeps a stubborn petal or two hanging on.
     bloom(206, 134, 7, 7, simLeaves(206, 7), 20, 3700, 2);   // cosmos, spent and shedding
+    // Frost on a big head, beside a plain tulip to read it against. The ice touches one side and
+    // only the petals it touches are frosted, as a painted dab leaves them: a whole head in the
+    // frost colour is a picture play does not make. There is no scorched head here on purpose. Only
+    // a wet head scorches, and it burns within about half a second.
+    line(160, 191, 60, material.Wall);
+    bloom(166, 59, 4, 7, simLeaves(166, 7), 95, 200);        // plain tulip
+    bloom(178, 59, 4, 7, simLeaves(178, 7), 95, 200);        // frosted tulip
+    const kindAt = (x, y) => cells[(y * width + x) * stride];
+    for (let y = 41; y <= 49; y++) for (let x = 182; x <= 190; x++) {
+      if ((x - 186) ** 2 + (y - 45) ** 2 <= 16 && !kindAt(x, y)) setCell(x, y, material.Ice, 90, 28);
+    }
+    for (let y = 41; y <= 51; y++) for (let x = 174; x <= 182; x++) {
+      if (kindAt(x, y) !== material.Flower) continue;
+      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => kindAt(x + dx, y + dy) === material.Ice)) continue;
+      cells[(y * width + x) * stride + 6] |= flag.Frozen;
+    }
     // A seed the sunflower set from pollen, sailing east off it on the breeze: it reads as a
     // plain seed, and the flags are what make it glide.
     setCell(67, 122, material.Seed, 40, 0, flag.Windborne | flag.DriftEast, 3);

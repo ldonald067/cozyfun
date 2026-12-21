@@ -293,8 +293,8 @@ Twenty checks are gated as of this writing: cold char against the empty tray and
 its hearth surround, wet against dry char, a bud against the seed head it becomes, a seed
 head against its own flower's hue, the wellspring's three rune states against each other at
 four brush sizes, a fourth (a lesson learned under ice) against listening and dormant for
-every material a spring can learn, again at four sizes, all 28 bloom-species pairs, **BLOOM_SHAPES agreeing across sim, engine
-and showcase**, **a meteor in flight against fire, its own sparks and stardust**, **soil and wood
+every material a spring can learn, again at four sizes, all 28 bloom-species pairs, **BLOOM_SHAPES agreeing across sim and
+engine**, **a meteor in flight against fire, its own sparks and stardust**, **soil and wood
 wearing different fabrics**, and three for **sandstone** — against the sand it forms from,
 against the ground around it, and whether it is actually laid in beds.
 
@@ -349,11 +349,10 @@ sits next to IN PLAY, and remember that for an effect the thing it sits next to 
 thing it spawns.
 
 **The BLOOM_SHAPES check** is a mirrored-table check rather than a colour pair, and it
-exists for the same reason the constants check does. `BLOOM_SHAPES` lives in THREE files and
-parity compares only two of them; the showcase carried a hand-copied third with a comment
-asking for it to be kept in step. That comment is not a check, and it went stale the first
-time the shapes changed — the review board quietly exhibited heads the sim could no longer
-grow. A single moved petal now fails the probe by name.
+exists for the same reason the constants check does. `BLOOM_SHAPES` lives in the sim and in the
+engine, and parity compares only the species its scenarios bloom. A single moved petal fails
+the probe by name. The showcase has no copy: `showcaseTables()` writes the engine's table into
+the page.
 
 #### Size the fixture to the thing being measured
 
