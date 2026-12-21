@@ -104,10 +104,10 @@ const SEED_SOAK_LOSS: u16 = 20;
 /// It keeps stalks at least seven apart. A head is wider than that (up to 13 cells), so
 /// neighbours take turns to open instead (`HEAD_REACH_X`).
 const PLANT_SPACING: i32 = 6;
-/// A bud waits while another head is open this close: a head reaches six cells either side
-/// of its stalk and stands 11 tall, so two heads open at once stand at least 13 apart. In a
-/// bed at the closest spacing every other plant opens, and the rest open as those shed (the
-/// owner's pick from a filmstrip, 2026-10-29): a garden in two waves, each of big heads.
+/// A bud waits while another head is open this close: a head reaches six cells either side of its
+/// stalk and stands 11 tall, so two heads open at once stand at least 13 apart. In a bed at the
+/// closest spacing every other plant opens, and the rest open as those shed: a garden in two waves,
+/// each of big heads (`docs/decisions/0024-big-heads.md`).
 const HEAD_REACH_X: i32 = 12;
 const HEAD_REACH_Y: i32 = 10;
 /// A sprouting stalk's height budget. Each segment costs 55, so 365 is seven cells; a
@@ -128,10 +128,9 @@ const LEAF_SCAN: i32 = 16;
 /// the stalk where leaves grow. Petals open breadth-first from the crown: a head opens outward and
 /// every petal touches one already open, so a half-open bloom is never a scatter of cells.
 ///
-/// Heads are up to 13 cells across and 11 tall, the owner's pick (2026-10-29) from a close-up
-/// against the old heads of 3 to 7 cells, which read as blobs of one colour: at this size a
-/// species has room for a rim, gaps and a centre. Lined up at the crown, no two outlines share
-/// more than 71% of their cells (cornflower and tulip); the old heads' worst pair was 75%.
+/// Heads are up to 13 cells across and 11 tall, because a head of 3 to 7 cells reads as a blob of
+/// one colour: at this size a species has room for a rim, gaps and a centre. Lined up at the crown,
+/// no two outlines share more than 71% of their cells (cornflower and tulip).
 const BLOOM_SHAPES: [&[(i32, i32)]; 8] = [
     // 0 Cornflower: a ragged ball of florets on a green scaly cup.
     &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (0, -3), (-1, -2), (1, -2), (0, -4), (-1, -3), (1, -3), (-2, -2), (2, -2), (0, -5), (-1, -4), (1, -4), (-2, -3), (2, -3), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-3, -3), (3, -3), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (-1, -8), (1, -8), (-2, -7), (2, -7), (-3, -6), (3, -6), (-4, -5), (4, -5), (-1, -9), (-2, -8), (1, -9), (2, -8), (-3, -7), (3, -7), (-4, -6), (4, -6), (-5, -5), (5, -5), (-3, -8), (3, -8), (-4, -7), (4, -7), (-3, -9), (-4, -8), (3, -9), (4, -8), (-5, -7), (5, -7)],
@@ -161,56 +160,50 @@ const BLOOM_SHAPES: [&[(i32, i32)]; 8] = [
 const BLOOM_CLOCK: u16 = 8;
 const BLOOM_ENERGY: u16 = 250;
 const BLOOM_ENERGY_COSMIC: u16 = 255;
-/// The crown only unfurls petals down to this reserve, so a head is bounded by
-/// budget as well as by its silhouette. The budget must cover the largest shape (the
-/// sunflower's 109 petals at `PETAL_COST`) *plus* what the crown drains while it opens (one
-/// every `BLOOM_CLOCK` ticks, and a petal opens about one tick in three) and any pollen it
-/// puffs meanwhile, or the biggest blooms stall half-open, as the old heads once did at a
-/// cost of 3. Measured on a lone stalk, the sunflower opened 90 of its 110 cells at a reserve
-/// of 100 and 108 at 60; at 40, the pollen reserve under which a bloom is spent anyway, every
-/// head opens whole, the sunflower in about 15 s. A bud waiting its turn drains nothing
-/// (`is_waiting_bud`).
+/// The crown only unfurls petals down to this reserve, so a head is bounded by budget as well as by
+/// its silhouette. The budget must cover the largest shape (the sunflower's 109 petals at
+/// `PETAL_COST`) *plus* what the crown drains while it opens (one every `BLOOM_CLOCK` ticks, and a
+/// petal opens about one tick in three) and any pollen it puffs meanwhile, or the biggest blooms
+/// stall half-open: on a lone stalk the sunflower opens 90 of its 110 cells at a reserve of 100. At
+/// 40, the pollen reserve under which a bloom is spent anyway, every head opens whole, the
+/// sunflower in about 15 s. A bud waiting its turn drains nothing (`is_waiting_bud`).
 const CROWN_RESERVE: u16 = 40;
 const PETAL_ENERGY: u16 = 150;
 const PETAL_COST: u16 = 1;
 /// Below this a bloom is spent: no more pollen, and petals may start to let go.
 const POLLEN_RESERVE: u16 = 40;
 const POLLEN_COST: u16 = 15;
-/// A head holds its petals this long. At 1200 a watered bed was in full bloom for about a
-/// minute and bare by two; at 3600 it is full for about three and bare by four (the owner's
-/// pick from a filmstrip, 2026-10-29). It is also when a crown counts as a spent seed head.
+/// A head holds its petals this long: a watered bed is in full bloom for about three minutes and
+/// bare by four (`docs/decisions/0025-garden-pacing.md`). It is also when a crown counts as a spent
+/// seed head.
 const PETAL_SHED_AGE: u16 = 3600;
-/// Heat that shows (the owner's items 6 and 7, 2026-10-20). Water's energy is its temperature
-/// and, since this batch, ice's energy is its warmth. Before it, a flame could not warm a pool
-/// (water lost 2 a tick, everywhere), ice froze any water under 120 within a second, and only
-/// water over 120 melted ice, on a coin flip, into a melt the slab took straight back: a flame
-/// held ten seconds to the audit's slab left 78 of 86 cells of ice. Now 17 (8 seeds). Each rule
-/// below, and steam's heat in the ice arm, was measured out against the others; lava radiating
-/// heat across a gap was built too and left out, because poured lava thins to a film and it
-/// moved nothing (85 cells of an ice wall left against 84).
+/// Heat that shows. Water's energy is its temperature and ice's energy is its warmth
+/// (`docs/decisions/0012-water-is-temperature.md`), so a flame warms a pool and melts the ice
+/// beside it. Each rule below, and steam's heat in the ice arm, was measured out against the
+/// others. Lava radiating heat across a gap is not one of them: poured lava thins to a film, and it
+/// moved nothing.
 ///
-/// What a water cell takes from each water neighbour each tick, `(theirs - its) / HEAT_SHARE`,
-/// in `share_heat`, so the flows cancel and heat is conserved. 8 is the fastest that cannot
-/// overshoot with eight neighbours; 16 halved the spread and the slab kept 56. Without it, 70.
+/// What a water cell takes from each water neighbour each tick, `(theirs - its) / HEAT_SHARE`, in
+/// `share_heat`, so the flows cancel and heat is conserved. 8 is the fastest that cannot overshoot
+/// with eight neighbours; 16 halves the spread.
 const HEAT_SHARE: i32 = 8;
 /// Water cools one tick in `WATER_CHILL`, so a warmed pool stays warm for a while; cooling every
 /// tick, the slab keeps 42. On the global clock, not cell age (see `age_and_decay`). Boiling
 /// barely moves: three pot sizes held under a flame for 40 s keep 18, 39 and 80 cells against
 /// 17, 41 and 75 before, and now simmer, 9-11 cells over 120 at 10 s where there were none.
 const WATER_CHILL: u32 = 16;
-/// A burnt log smoulders in glowing cracks. Ember drains as fast as ever while it can light
-/// its neighbours (above 90), so a fire spreads exactly as before, but cells on a crack then
-/// hold between `EMBER_CRACK_FLOOR` and 90, where they still read as heat, draining one tick
-/// in `EMBER_CRACK_CLOCK`. A painted log was dark 7 s after it lit; its cracks now glow to
-/// 26 s (8 seeds), then ash over at the old pace. Cracks run along the grain (`ember_crack`):
-/// a scattered quarter of cells was tried too and read as speckle. A power of two on the
-/// global clock, because `tick_count` wraps at 2^32 here and the JS mirror's does not.
+/// A burnt log smoulders in glowing cracks. Ember drains as fast as ever while it can light its
+/// neighbours (above 90), so a fire spreads at full pace, but cells on a crack then hold between
+/// `EMBER_CRACK_FLOOR` and 90, where they still read as heat, draining one tick in
+/// `EMBER_CRACK_CLOCK`. Without them a painted log is dark 7 s after it lit; its cracks glow to 26
+/// s (8 seeds), then ash over at the usual pace. Cracks run along the grain (`ember_crack`): a
+/// scattered quarter of cells was tried too and read as speckle. A power of two on the global
+/// clock, because `tick_count` wraps at 2^32 here and the JS mirror's does not.
 const EMBER_CRACK_CLOCK: u32 = 32;
 const EMBER_CRACK_FLOOR: u16 = 66;
-/// Ice's temperature. Water no warmer freezes against ice; warmer water gives the ice
-/// `(energy - ICE_TEMP) / MELT_SHARE` a tick instead and spends as much; giving nothing, the
-/// slab keeps 68. The line used to be 120 for freezing; set at 60, a flame-warmed puddle (50-80
-/// at its edges) froze anyway.
+/// Ice's temperature. Water no warmer freezes against ice; warmer water gives the ice `(energy -
+/// ICE_TEMP) / MELT_SHARE` a tick instead and spends as much, or ice beside a flame barely melts.
+/// Any higher, and a flame-warmed puddle, 50-80 at its edges, freezes anyway.
 const ICE_TEMP: u16 = 40;
 const MELT_SHARE: u16 = 8;
 /// Ice that has taken this much warmth melts, into water at 60. Ice above `ICE_COLD` re-chills
@@ -229,11 +222,11 @@ const STAR_SHELL_FLIGHT: u16 = 10;
 /// plank in 72-78 ticks with it and 67-80 without.
 const SPORE_ODDS: u32 = 6;
 const SPORE_JUMPS: [(i32, i32); 8] = [(2, 0), (-2, 0), (2, 2), (-2, 2), (0, 2), (2, -2), (-2, -2), (0, -2)];
-/// Pollination. Pollen is not a seed: a mote that brushes the side of a flower of its own
-/// kind is taken in, and that flower sets a seed, which glides off on the breeze away from it
-/// (`glide_seed`) and grows only where it lands on soil or moss and is watered. Before this,
-/// pollen rooted straight into wet soil, and a garden's soil is moss by the time it blooms, so
-/// no player saw it happen.
+/// Pollination. Pollen is not a seed: a mote that brushes the side of a flower of its own kind is
+/// taken in, and that flower sets a seed, which glides off on the breeze away from it
+/// (`glide_seed`) and grows only where it lands on soil or moss and is watered. Pollen does not
+/// root straight into wet soil: a garden's soil is moss by the time it blooms, so no player would
+/// see that happen.
 ///
 /// A mote must have drifted a while first (`POLLINATE_AGE`): it leaves its crown from a face
 /// beside it, and without the wait every mote would be a seed before it was seen as pollen.
@@ -244,16 +237,12 @@ const POLLINATE_ODDS: u32 = 30;
 /// Below the 70 that counts as wet: a set seed waits for water before it can sprout.
 const SET_SEED_ENERGY: u16 = 40;
 
-/// One open face in this many pours per tick. Tuned against a measurement, not taste:
-/// at 26 an attuned spring held a permanent 3-4 cells of standing water, because the water
-/// vanished about as fast as it arrived. That was read at the time as soil absorbing it; it
-/// was the move clobber — nothing in the game absorbs standing water (see ROADMAP Phase 20).
-/// Mushrooms (the owner's pick, 2026-12-15, from a mock of six standing on a fungus mat): a mat
-/// that is still feeding pushes one up into open air now and then. Each is drawn as a grid in
-/// `MUSHROOM_ART` (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from
-/// the base, the stalk's bottom cell, in the order they open: breadth-first from the base, so
-/// every cell opens touching one already open. `renderer:probe` holds the two together.
-/// Written by `.tmp/mushrooms/gen.py`.
+/// Mushrooms: a mat that is still feeding pushes one up into open air now and then
+/// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
+/// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
+/// stalk's bottom cell, in the order they open: breadth-first from the base, so every cell opens
+/// touching one already open. `renderer:probe` holds the two together. Written by
+/// `.tmp/mushrooms/gen.py`.
 const MUSHROOM_SHAPES: [&[(i32, i32)]; 6] = [
     // fly agaric, 66 cells
     &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (0, -3), (-1, -2), (1, -2), (0, -4), (-1, -3), (1, -3), (-2, -2), (2, -2), (0, -5), (-1, -4), (1, -4), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (0, -9), (-1, -8), (1, -8), (-2, -7), (2, -7), (-3, -6), (3, -6), (-4, -5), (4, -5), (-1, -9), (1, -9), (-2, -8), (2, -8), (-3, -7), (3, -7), (-4, -6), (4, -6), (-5, -5), (5, -5), (-3, -8), (3, -8), (-4, -7), (4, -7), (-5, -6), (5, -6)],
@@ -286,6 +275,7 @@ const MUSHROOM_LIFE: u16 = 1800;
 const MUSHROOM_WILT: u32 = 200;
 /// Odds a tick that a mushroom cell whose base has gone crumbles to soil.
 const MUSHROOM_CRUMBLES: u32 = 24;
+/// One open face in this many pours per tick.
 const WELLSPRING_POUR: u32 = 7;
 /// How far a spring will push through its own material to reach open space.
 const WELLSPRING_REACH: i32 = 4;
@@ -439,12 +429,12 @@ const FUNGUS_STARVES: u32 = 20;
 /// Mist is cool vapour — steam at the bottom of its energy range, so it reads as a faint
 /// sheen rather than as a kettle.
 const MIST_ENERGY: u16 = 30;
-/// A puff's energy, and so its life: steam drains 2 a tick and a puff goes when it reaches 0,
-/// about 3 s. The owner picked 3 s over 2 s from a filmstrip (2026-10-23).
+/// A puff's energy, and so its life: steam drains 2 a tick and a puff goes when it reaches 0, about
+/// 3 s. (`docs/decisions/0017-steam-billows.md`)
 const PUFF_ENERGY: u16 = 120;
-/// Where a billowing wisp puffs, around the cell it rose into: a diamond two cells across each
-/// way. A plus of four was measured first and is invisible at play size. Nearest first: a puff
-/// goes only where air joins it to the wisp (`billow`), so each cell's way in comes before it.
+/// Where a billowing wisp puffs, around the cell it rose into: a diamond two cells across each way.
+/// A plus of four is invisible at play size. Nearest first: a puff goes only where air joins it to
+/// the wisp (`billow`), so each cell's way in comes before it.
 const PUFF_SHAPE: [(i32, i32); 12] = [
     (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1), (-2, 0), (2, 0), (0, -2), (0, 2),
 ];
@@ -685,12 +675,12 @@ impl Universe {
     /// One step of the slow world: the changes a terrarium makes while nobody is
     /// watching it.
     ///
-    /// Runs only when the player returns, on a clock derived from how long they were
-    /// away, and **never during play**. A slow step is deliberately not a slow tick:
-    /// it is a small set of transformations each too consequential to fire while
-    /// watched, and none of them edits something the player BUILT — a scene of bare
-    /// walls, dry sand and glass comes back byte-identical. (This used to say "only what
-    /// the player left living"; a flooded lake bed is not alive, and nobody built it.)
+    /// Runs only when the player returns, on a clock derived from how long they were away, and
+    /// **never during play**. A slow step is deliberately not a slow tick: it is a small set of
+    /// transformations each too consequential to fire while watched, and none of them edits
+    /// something the player BUILT — a scene of bare walls, dry sand and glass comes back
+    /// byte-identical. ("Living" is not the line: a flooded lake bed is not alive, and nobody built
+    /// it.)
     ///
     /// Why absence needs a unit of its own, and the curve that converts hours into
     /// steps, both live in `app/src/slowWorld.ts`, which owns the absence policy for
@@ -719,18 +709,17 @@ impl Universe {
                 continue;
             }
 
-            // Sediment turns to rock, which closes the one loop the roster was missing.
-            // Lava cools to stone, running water wears stone to sand, heat fuses sand to
-            // glass and a meteor shatters glass back to sand — but nothing ever turned sand
-            // into stone, so the cycle had a hole in it. Sand lying under its own deposit
-            // at the bottom of standing water compacts into sandstone while you are away.
+            // Sediment turns to rock, closing the roster's loop: lava cools to stone, running water
+            // wears stone to sand, heat fuses sand to glass, a meteor shatters glass back to sand,
+            // and sand lying under its own deposit at the bottom of standing water compacts into
+            // sandstone while you are away.
             //
-            // "At the bottom of standing water", not "wet", and that is a measured choice:
-            // water does not soak down through a sand bed in this sim. On a real pond only
-            // the top two to five rows ever carry the wet flag and the deep bed stays dry,
-            // so a wetness test either fired on about nine cells (wet AND covered) or capped
-            // loose sand with a stone lid (wet at all). The deposit's position under the
-            // water is what matters, which is also the true geology: a lake bed, not a beach.
+            // "At the bottom of standing water", not "wet", and that is a measured choice: water
+            // does not soak down through a sand bed in this sim. On a real pond only the top two to
+            // five rows ever carry the wet flag and the deep bed stays dry, so a wetness test
+            // either fires on a handful of cells (wet AND covered) or caps loose sand with a stone
+            // lid (wet at all). The deposit's position under the water is what matters, which is
+            // also the true geology: a lake bed, not a beach.
             //
             // The cover requirement leaves the topmost layer loose, so a compacted bed keeps
             // a sand floor on top of it. And a dry dune can never qualify — the sand castle
@@ -749,11 +738,9 @@ impl Universe {
             // damp of the ground it lands in, which is what decides whether it comes
             // up: a garden you keep watered spreads, a dry one holds still.
             //
-            // "Spent" is age plus an empty budget, NOT the absence of petals. A
-            // measured garden showed why: crowns reliably run to energy 0 by ~1200
-            // ticks, but a head almost always keeps one stubborn petal that never
-            // meets the shed rule's own energy test, so a bare-crown check fired
-            // essentially never and the whole rule was dead on arrival.
+            // "Spent" is age plus an empty budget, NOT the absence of petals: crowns run to energy
+            // 0 by ~1200 ticks, but a head almost always keeps one stubborn petal that never meets
+            // the shed rule's own energy test, so a bare-crown check would almost never fire.
             if cell.kind == Material::Flower as u8
                 && cell.flags & FLAG_ROOTED != 0
                 && cell.age > PETAL_SHED_AGE
@@ -765,14 +752,12 @@ impl Universe {
                     let below = site + self.width as usize;
                     let ground = old[below];
                     let damp = ground.flags & FLAG_WET != 0 || ground.energy > SOIL_DAMP_ENERGY;
-                    // The seed works its way down to ground. A watered bed is a solid
-                    // moss carpet within about twenty seconds of play, and moss does
-                    // not root a seed — measured on a real garden, every seed a head
-                    // sowed landed on moss and sat there as an inert grain forever.
-                    // So the landing displaces that one patch of carpet back to the
-                    // soil under it, carrying the moss's moisture down with it. One
-                    // cell per seed: this opens a planting hole, it does not strip a
-                    // carpet the player grew.
+                    // The seed works its way down to ground. A watered bed is a solid moss carpet
+                    // within about twenty seconds of play, and moss does not root a seed, so a sown
+                    // seed landing on it would sit there as an inert grain forever. So the landing
+                    // displaces that one patch of carpet back to the soil under it, carrying the
+                    // moss's moisture down with it. One cell per seed: this opens a planting hole,
+                    // it does not strip a carpet the player grew.
                     if ground.kind == Material::Moss as u8 {
                         next[below] = Cell::new(Material::Soil as u8, ground.variant, ground.energy);
                         next[below].flags = ground.flags & (FLAG_WET | FLAG_COSMIC);
@@ -793,11 +778,10 @@ impl Universe {
     /// Reads `old` only, so a cell compacting this step cannot change what its neighbours
     /// see.
     ///
-    /// Plain stone ends the scan, and that is the construction guard rather than a detail.
-    /// Counting every stone as deposit let water resting on a painted stone lid petrify the
-    /// dry sand sealed under it — reproduced three separate ways by review, 88-124 cells of
-    /// sand that never touched water turned to rock in a day. A lid is something somebody
-    /// built; only rock the lake itself laid down is part of the lake bed.
+    /// Plain stone ends the scan, and that is the construction guard rather than a detail. Counting
+    /// every stone as deposit would let water resting on a painted stone lid petrify the dry sand
+    /// sealed under it, sand that never touched water. A lid is something somebody built; only rock
+    /// the lake itself laid down is part of the lake bed.
     fn under_standing_water(&self, idx: usize, old: &[Cell]) -> bool {
         let (x, y) = self.xy(idx);
         let mut cover = 0;
@@ -1154,12 +1138,10 @@ impl Universe {
                             next[idx].age = 0;
                         }
                     } else if is_wellspring_source(remembered as u8) {
-                        // A taught cell pours its lesson as soon as it is free, but keeps the
-                        // latch for LESSON_HOLD ticks more. Letting go the moment the ice left
-                        // was a relapse: a pool still freezing outward chilled the cell again,
-                        // its old water now counted as new, and it learned that back. Measured
-                        // with sand dropped a quarter-second after the ice, 2-4 seeds of 6 on
-                        // the real board ended mixed or back on water; one cell flipped 21 times.
+                        // A taught cell pours its lesson as soon as it is free, but keeps the latch
+                        // for LESSON_HOLD ticks more. Letting go the moment the ice leaves is a
+                        // relapse: a pool still freezing outward chills the cell again, its old
+                        // water now counts as new, and it learns that back.
                         if taught && cell.age >= LESSON_HOLD && next[idx].kind == Material::Wellspring as u8 {
                             next[idx].flags &= !FLAG_TAUGHT;
                         }
@@ -1167,13 +1149,11 @@ impl Universe {
                         // body rather than only into a bare face. The source guard rejects
                         // out-of-range ids from imported scenes.
                         //
-                        // A spring submerges itself within seconds, and an adjacent-empty
-                        // rule then blocks every face and stops the source dead. Measured
-                        // before this: a permanent 3-4 cells of standing water, so the only
-                        // endless source in the game watered its own footprint and nothing
-                        // else. Raising the rate alone changed nothing, because the faces
-                        // were the limit, not the odds — walking past its own material to
-                        // the edge of the pool is what lets it actually pump.
+                        // A spring submerges itself within seconds, and an adjacent-empty rule then
+                        // blocks every face and stops the source dead: it holds 3-4 cells of
+                        // standing water and waters nothing else. Raising the rate alone changes
+                        // nothing, because the faces are the limit, not the odds; walking past its
+                        // own material to the edge of the pool is what lets it pump.
                         //
                         // No output cap here: one that rested once a 5x5 held enough of its
                         // own material changed no scene's outcome. A spring is bounded by its
@@ -1219,26 +1199,20 @@ impl Universe {
                     if cell.flags & FLAG_FROZEN != 0 {
                         continue;
                     }
+                    // Warmth CONDUCTS along the masonry: a brick is warm if it touches the flame,
+                    // or if it touches a brick that does. That is one cell of reach past contact,
+                    // which is what the clause needs: with contact alone, at most one wall cell
+                    // ever touches both the flame and the damp, so the nook dries one cell however
+                    // eagerly the rule rolls. No amount of rolling fixes reach.
                     //
-                    // Warmth CONDUCTS along the masonry: a brick is warm if it touches the
-                    // flame, or if it touches a brick that does. That is one cell of reach
-                    // past contact, which is what the clause needs — measured across eight
-                    // geometries, exactly ONE wall cell was ever both touching the flame and
-                    // touching the damp, so the nook dried one cell however eagerly the rule
-                    // rolled. Adjacency was a reach problem and no amount of rolling fixes
-                    // reach.
+                    // Not a proximity scan: an isolated brick two cells diagonally from a flame,
+                    // across open air, would dry its neighbour like a chimney breast. Requiring the
+                    // intervening brick is both truthful and simpler than searching a square.
                     //
-                    // This was first written as a 5x5 proximity scan, which an adversarial
-                    // review correctly called out: an isolated brick two cells diagonally
-                    // from a flame, across open air, dried its neighbour exactly like a
-                    // chimney breast. The comment said conduction and the code said
-                    // proximity. Requiring the intervening brick is both truthful and
-                    // simpler than searching a square.
-                    //
-                    // THAWING deliberately keeps strict contact. Giving it the same reach
-                    // melted the ice around every wall near any flame, and four unrelated
-                    // frost interactions went too faint to see. Radiant warmth drying a damp
-                    // wall is not the same as heat enough to melt ice.
+                    // THAWING deliberately keeps strict contact. Giving it the same reach melts the
+                    // ice around every wall near any flame and fades four unrelated frost
+                    // interactions. Radiant warmth drying a damp wall is not the same as heat
+                    // enough to melt ice.
                     let is_flame = |other: Cell| {
                         is_hot(other.kind)
                             || (other.kind == Material::Ember as u8 && other.energy > 90)
@@ -1422,17 +1396,15 @@ impl Universe {
                     // pass has for it: water with somewhere to go. A stream falling over a lip
                     // always has open air around it; the still middle of a pond has none.
                     //
-                    // Without this the rule ate the player's build. Measured on a stone bowl
-                    // holding standing water, letting every touching cell erode took the basin
-                    // from 169 stone cells to 45-60 in 20,000 ticks — the pond dissolved into a
-                    // sand pit. With it, only the waterline wears, which is what a shoreline
-                    // does. A wall basin is untouched either way; wall never erodes, and that is
-                    // what makes Wall the material to build something permanent from.
+                    // Without it the rule eats the player's build: a stone bowl of standing water
+                    // dissolves into a sand pit. With it, only the waterline wears, which is what a
+                    // shoreline does. A wall basin is untouched either way; wall never erodes, and
+                    // that is what makes Wall the material to build something permanent from.
                     let water_can_move = neighbors.iter().any(|&nidx| old[nidx].is_empty());
                     // Stricter than `water_can_move`: somewhere this water could actually MOVE.
-                    // Rinsing soot and washing char claim RUNNING water, and open air above a
-                    // still pond's surface is not running — review measured a shallow open
-                    // pond rinsing a sunken stone on tick 1 with zero water moves.
+                    // Rinsing soot and washing char claim RUNNING water, and open air above a still
+                    // pond's surface is not running: a shallow open pond would rinse a sunken stone
+                    // on tick 1 with no water moving.
                     let (cx, cy) = self.xy(idx);
                     let water_can_flow = self.liquid_can_flow(cx, cy, old);
                     if !is_moonwater && cell.energy > 150 && self.chance(HOT_WATER_STEAMS) {
@@ -1477,13 +1449,11 @@ impl Universe {
                             && water_can_flow
                             && self.chance(CHAR_WASHES)
                         {
-                            // Charcoal wash: RUNNING water crumbles cold char away. The comment
-                            // always said running; the code took any touching water, so a hearth
-                            // doused under a still pond dissolved within ticks — contradicting the
-                            // slow world, which spares char under water because a quenched hearth
-                            // is a look somebody chose. Once ponds stopped draining (ROADMAP
-                            // Phase 20) that was every doused hearth. Same flow test as the rinse;
-                            // the roll comes after it.
+                            // Charcoal wash: RUNNING water crumbles cold char away. Any touching
+                            // water would dissolve a hearth doused under a still pond within ticks,
+                            // contradicting the slow world, which spares char under water because a
+                            // quenched hearth is a look somebody chose. Same flow test as the
+                            // rinse; the roll comes after it.
                             next[nidx] = Cell::empty();
                             continue;
                         }
@@ -1491,9 +1461,8 @@ impl Universe {
                             && is_hydratable(other.kind)
                             && self.neighbor_has_kind(old, nidx, Material::Oil as u8)
                         {
-                            // The oil arm itself strips the wet flag from everything it touches,
-                            // every tick; a second strip here changed no byte of a board but for
-                            // four cells for one tick each, over 32 runs (2026-10-14).
+                            // No wet-flag strip here: the oil arm already strips it from everything
+                            // it touches, every tick.
                             next[nidx].energy = next[nidx].energy.saturating_sub(16);
                             continue;
                         }
@@ -1552,12 +1521,10 @@ impl Universe {
                                 next[nidx].flags |= FLAG_COSMIC;
                             }
                             // Soot is rinsed off by RUNNING water — water that could actually move
-                            // (`liquid_can_flow`), not merely water with air above it. Unconditional, a stone at the bottom of a still pond was
-                            // scrubbed by every water cell around it at once — and once water
-                            // stopped vanishing (ROADMAP Phase 20) a meteor shocked into scorched
-                            // stone sank into the pond and lost its scorch within a tick or two,
-                            // so the shock was never seen. The roll comes after the flow test,
-                            // so still water takes no roll at all.
+                            // (`liquid_can_flow`), not merely water with air above it. Otherwise a
+                            // meteor shocked into scorched stone sinks into a still pond and loses
+                            // its scorch within a tick or two, so the shock is never seen. The roll
+                            // comes after the flow test, so still water takes no roll at all.
                             if next[nidx].flags & FLAG_SCORCHED != 0 && water_can_flow && self.chance(SOOT_RINSES) {
                                 next[nidx].flags &= !FLAG_SCORCHED;
                             }
@@ -1581,15 +1548,11 @@ impl Universe {
                                 // erodes, which is what keeps Wall the material to build a
                                 // permanent basin from.
                                 //
-                                // Leaving the grain where the stone was is what this used to do,
-                                // and it made the rule self-terminating: the new sand formed a
-                                // one-cell skin over the rock, the water never touched stone
-                                // again, the stone dried back below saturation and erosion was
-                                // over PERMANENTLY. Measured on a spring pouring across a stone
-                                // lip — 21 cells by tick 8,000 and then not one more in the next
-                                // 12,000, with zero stone cells left either saturated or in
-                                // contact with water. A stream that cannot deepen its own channel
-                                // is a stain, not erosion.
+                                // Leaving the grain where the stone was makes the rule
+                                // self-terminating: the new sand forms a one-cell skin over the
+                                // rock, the water never touches stone again, the stone dries back
+                                // below saturation and erosion is over for good. A stream that
+                                // cannot deepen its own channel is a stain, not erosion.
                                 next[nidx] = Cell::new(cell.kind, cell.variant, cell.energy);
                                 next[nidx].flags = cell.flags;
                                 next[idx] = Cell::new(Material::Sand as u8, other.variant, 60);
@@ -1645,23 +1608,21 @@ impl Universe {
                                 continue;
                             }
                             // Frost from steam brings the steam's heat into the ice, all of it
-                            // above ICE_TEMP: a wisp frosts it, a flood of quench steam beside
-                            // lava melts it. Steam used to freeze for nothing, so lava poured by
-                            // an ice block grew it from 52 cells to 68 by 20 s; now it holds at
-                            // 53 (8 seeds). A gate keeping hot steam from freezing at all took
-                            // the frost out of `ice.condenses` and `steam.frosts` (8 seeds of 8
-                            // to 0 and 1). Only the first ice to catch a cell takes its heat,
-                            // so none is doubled.
+                            // above ICE_TEMP: a wisp frosts it, a flood of quench steam beside lava
+                            // melts it. Frost that brought no heat would grow an ice block beside
+                            // poured lava. Keeping hot steam from freezing at all is not the fix:
+                            // it takes the frost out of `ice.condenses` and `steam.frosts`. Only
+                            // the first ice to catch a cell takes its heat, so none is doubled.
                             if next[nidx].kind == Material::Steam as u8 {
                                 next[idx].energy = next[idx].energy.saturating_add(other.energy.saturating_sub(ICE_TEMP)).min(255);
                             }
                             next[nidx] = Cell::new(Material::Ice as u8, other.variant, 70);
                         } else if other.kind == Material::Stone as u8 || other.kind == Material::Wall as u8 {
-                            // Frost gets into masonry only through the water it holds, so a
-                            // dry rock beside ice stays bare and a wet one frosts. Dry masonry
-                            // used to fall through to the generic 1-in-4 freeze below, and the
-                            // 72 energy that wrote was read as dampness the next tick: dry and
-                            // damp ended identically frosted, and "damp" meant nothing.
+                            // Frost gets into masonry only through the water it holds, so a dry
+                            // rock beside ice stays bare and a wet one frosts. Dry masonry must not
+                            // fall through to the generic freeze below: the 72 energy it writes
+                            // reads as dampness the next tick, and dry and damp would end
+                            // identically frosted.
                             if other.flags & FLAG_WET != 0 || other.energy > 40 {
                                 next[nidx].flags = (next[nidx].flags | FLAG_FROZEN) & !FLAG_SCORCHED;
                                 next[nidx].energy = next[nidx].energy.max(88);
@@ -1674,13 +1635,12 @@ impl Universe {
                 }
                 x if x == Material::Steam as u8 => {
                     let ice_nearby = neighbors.iter().any(|&nidx| old[nidx].kind == Material::Ice as u8);
-                    // A puff is vapour a wisp spread into, never water: one water cell's wisp
-                    // puffs into a dozen, so it neither turns back into water or ice nor wets what
-                    // it touches (heat vents a wet wall as ordinary steam, which condenses; review
-                    // made water from a puff that way). It skips those rolls. And a puff that
-                    // meets ice is gone, so it never crowds the ice's face: puffs lingering there
-                    // kept wisps from reaching it, and steam frosting a small ice dab passed the
-                    // audit on 29 of 32 seeds (32 before billowing); 31 now.
+                    // A puff is vapour a wisp spread into, never water: one water cell's wisp puffs
+                    // into a dozen, so it neither turns back into water or ice nor wets what it
+                    // touches (heat vents a wet wall as ordinary steam, which condenses, so a
+                    // wetting puff would make water). It skips those rolls. And a puff that meets
+                    // ice is gone, so it never crowds the ice's face: puffs lingering there keep
+                    // wisps from reaching it.
                     let puff = cell.flags & FLAG_PUFF != 0;
                     if puff {
                         if ice_nearby && next[idx].kind == Material::Steam as u8 {
@@ -1698,12 +1658,11 @@ impl Universe {
                             if other.kind == Material::Stone as u8 || other.kind == Material::Wall as u8 {
                                 let condensation = if other.kind == Material::Stone as u8 { 58 } else { 26 };
                                 next[nidx].energy = next[nidx].energy.saturating_add(condensation).min(255);
-                                // Condensation wets a surface; it does not wash soot off it —
-                                // that is running water's job (the rinse, gated on flow). It used
-                                // to clear the scorch too, and once moving water began throwing
-                                // mist (ROADMAP Phase 20) that mist condensed on every stone near a
-                                // pond: a meteor shocked into scorched stone lost its scorch within
-                                // 5-11 ticks on 7 seeds of 8, so the shock was never seen.
+                                // Condensation wets a surface; it does not wash soot off it — that
+                                // is running water's job (the rinse, gated on flow). Moving water
+                                // throws mist that condenses on every stone near a pond, so
+                                // condensation that cleared scorch would wipe a meteor's shock off
+                                // scorched stone before anyone saw it.
                                 next[nidx].flags |= FLAG_WET;
                                 if other.kind == Material::Stone as u8 && self.chance(STEAM_CONDENSES_ON_STONE) {
                                     next[idx] = Cell::new(Material::Water as u8, cell.variant, 50);
@@ -1734,8 +1693,8 @@ impl Universe {
                 x if x == Material::Ember as u8 => {
                     // Heat relights spent ember below 60, and a crack anywhere in the band it
                     // holds: a crack kept at 66-90 must catch again beside a new flame, or a
-                    // smouldering log would stop carrying a second fire through it (review,
-                    // 2026-10-28). `x` is the kind in this arm, so the crack is read from `idx`.
+                    // smouldering log would stop carrying a second fire through it. `x` is the kind
+                    // in this arm, so the crack is read from `idx`.
                     let relights = cell.energy < 60
                         || (cell.energy <= 90 && ember_crack(idx as u32 % self.width, idx as u32 / self.width));
                     for nidx in neighbors {
@@ -1761,14 +1720,13 @@ impl Universe {
                             && is_flammable(other.kind)
                             && self.chance(burn_chance(other.kind) * 3 / 2)
                         {
-                            // Dries before ignition, as a flame does: the roll that would light
-                            // a wet neighbour dries and scorches it instead, with the flame's
-                            // drying heat. A burning log is mostly ember, and it used to light
-                            // wet wood straight through, so a soaked log never showed it: over
-                            // 32 seeds of the fire.dries scene, 434 wet cells went straight to
-                            // ember and 180 were dried first; now none skip the step. It spends
-                            // the same roll, so a scene with no wet fuel beside an ember plays
-                            // out exactly as before. A frozen cell is left to the existing rules.
+                            // Dries before ignition, as a flame does: the roll that would light a
+                            // wet neighbour dries and scorches it instead, with the flame's drying
+                            // heat. A burning log is mostly ember, so without this a soaked log
+                            // lights straight through and never shows `fire.dries`. It spends the
+                            // same roll, so a scene with no wet fuel beside an ember plays out
+                            // exactly as it would without it. A frozen cell is left to the existing
+                            // rules.
                             if is_scorchable(other.kind)
                                 && other.flags & FLAG_WET != 0
                                 && other.flags & FLAG_FROZEN == 0
@@ -1856,10 +1814,9 @@ impl Universe {
     /// Re-teaching a wellspring, for an attuned cell that is not already holding a lesson.
     /// Returns true when it learned or took one up this tick.
     ///
-    /// Chilled, it drinks the first touching source that is NOT what it already pours. A
-    /// spring sits in its own pool or pile, and drinking that back is why a lesson used to
-    /// fade a tick after it was offered: measured on the real board, a water spring with sand
-    /// dropped on it poured only water again on 2 seeds of 3 once the ice was cleared.
+    /// Chilled, it drinks the first touching source that is NOT what it already pours: a spring
+    /// sits in its own pool or pile, and drinking that back would undo a lesson a tick after it was
+    /// offered.
     ///
     /// Chilled or not, it also takes up a different lesson that a taught neighbour holds, so
     /// the whole spring learns, not just the few cells the new material landed on. The
@@ -1876,10 +1833,10 @@ impl Universe {
         if next[idx].kind != Material::Wellspring as u8 {
             return false;
         }
-        // Drinking is only for a cell with no lesson beside it. Without this, a cell the lesson
-        // had reached and let go of could be chilled again by its own pool freezing outward, and
-        // the old pool water was now a "new" material to it: dropping sand a quarter-second after
-        // the ice flipped one cell 21 times between water and sand, and the spring ended water.
+        // Drinking is only for a cell with no lesson beside it. Without this, a cell the lesson had
+        // reached and let go of could be chilled again by its own pool freezing outward, and the
+        // old pool water is then a "new" material to it: with sand dropped a quarter-second after
+        // the ice, one cell flips back and forth between water and sand, and the spring ends water.
         // Next to a held lesson a cell can only take that lesson up.
         let lesson_beside = neighbors.iter().any(|&nidx| {
             old[nidx].kind == Material::Wellspring as u8 && old[nidx].flags & FLAG_TAUGHT != 0
@@ -1901,14 +1858,14 @@ impl Universe {
         // Taking up a lesson relays it, even for a cell that already remembers that material:
         // otherwise a spring partly attuned to it already (sand from an earlier offering, say)
         // stopped the lesson at its first matching cell. Only a FRESH lesson is taken up — one
-        // learned or taken up last tick, or held under ice right now (a chilled holder restarts
-        // its age every tick). Ageing latches beside each other would otherwise re-teach one
-        // another forever, and the latch would never clear once the ice was gone. A lesson that
-        // starts the natural way spreads both ways and its fronts cancel where they meet:
-        // measured on a closed 676-cell ring, every latch cleared within ~700 ticks of the ice
-        // going. Only a lesson staged by hand (in a loaded scene) to run ONE way round a ring
-        // longer than LESSON_HOLD keeps circling, and that spring still pours its lesson; it
-        // just cannot be taught again. Review found it; it is recorded rather than guarded.
+        // learned or taken up last tick, or held under ice right now (a chilled holder restarts its
+        // age every tick). Ageing latches beside each other would otherwise re-teach one another
+        // forever, and the latch would never clear once the ice was gone. A lesson that starts the
+        // natural way spreads both ways and its fronts cancel where they meet: on a closed 676-cell
+        // ring every latch clears within ~700 ticks of the ice going. Only a lesson staged by hand
+        // (in a loaded scene) to run ONE way round a ring longer than LESSON_HOLD keeps circling,
+        // and that spring still pours its lesson; it just cannot be taught again. This is recorded
+        // rather than guarded.
         for &nidx in neighbors {
             let other = old[nidx];
             if other.kind == Material::Wellspring as u8
@@ -1995,10 +1952,10 @@ impl Universe {
         if next[idx].flags & FLAG_FROZEN != 0 {
             return;
         }
-        // Soil that a rooted seed is standing on is spoken for. Without this a watered
-        // bed greens over long before anything can germinate — the seed needs Soil
-        // directly beneath it, and moss was reliably winning that race, which is why
-        // a watered garden used to end as a moss carpet and never as a flower.
+        // Soil that a rooted seed is standing on is spoken for. Without this a watered bed greens
+        // over long before anything can germinate — the seed needs Soil directly beneath it, and
+        // moss would win that race, so a watered garden would end as a moss carpet and never as a
+        // flower.
         let (x, y) = self.xy(idx);
         let claimed = self.soil_is_claimed(x, y, old);
         // Moss is a carpet on GROUND, so only soil that has come to rest greens. Once soil
@@ -2051,10 +2008,10 @@ impl Universe {
                 // water that cannot move — a settled pond — never draws on the RNG at all.
                 if is_water_like(cell.kind) && self.chance(MIST_ODDS) {
                     let landed = self.idx((x + dx) as u32, (y + dy) as u32);
-                    // An odd variant: expiring steam condenses back into a droplet when
-                    // `variant & 3 == 0`, and mist that kept the water's variant rained back
-                    // forever — review watched one droplet make 62 round trips, so a puddle
-                    // never quite dried. Mist disperses; steam from heat still condenses.
+                    // An odd variant: expiring steam condenses back into a droplet when `variant &
+                    // 3 == 0`, and mist that kept the water's variant would rain back forever, so a
+                    // puddle would never quite dry. Mist disperses; steam from heat still
+                    // condenses.
                     next[landed] = Cell::new(Material::Steam as u8, cell.variant | 1, MIST_ENERGY);
                 }
                 return;
@@ -2062,15 +2019,15 @@ impl Universe {
         }
     }
 
-    /// Lava is thick. It falls like any liquid, but on the level only lava with more lava on top
-    /// of it is pushed aside, one cell, by the weight above; lava at the surface creeps one roll
-    /// in `LAVA_CREEPS`. So a pour heaps into a dome that slumps as it crusts, and runs down a
-    /// slope as a tongue. It used to move as water does, hopping two cells, and a pour levelled
-    /// into a sheet one grain deep that ran the width of the floor.
+    /// Lava is thick. It falls like any liquid, but on the level only lava with more lava on top of
+    /// it is pushed aside, one cell, by the weight above; lava at the surface creeps one roll in
+    /// `LAVA_CREEPS`. So a pour heaps into a dome that slumps as it crusts, and runs down a slope
+    /// as a tongue. Moving as water does, hopping two cells, a pour would level into a sheet one
+    /// grain deep across the floor (`docs/decisions/0018-lava-is-thick.md`).
     ///
-    /// Two ticks in four, one of each pass direction, as oil. On even ticks only it always saw
-    /// the left-to-right pass, so its side never flipped and a pour mid-floor set 15-25 cells
-    /// left of where it was poured.
+    /// Two ticks in four, one of each pass direction, as oil: on even ticks only it would always
+    /// see the left-to-right pass, so its side would never flip and a pour would set off to one
+    /// side.
     fn update_lava(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
         if self.tick_count % 4 >= 2 {
             return;
@@ -2095,11 +2052,10 @@ impl Universe {
     }
 
     fn update_oil(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
-        // Two ticks in four, one of each pass direction. Oil used to move on even ticks only,
-        // which are always the left-to-right pass, so its side never flipped and every slick
-        // slid right: a dab poured mid-floor ended against the board's right edge. Moving
-        // against the pass also lets a whole run shift in one tick, so one direction alone
-        // drifts either way; one tick of each is what makes a pour spread evenly.
+        // Two ticks in four, one of each pass direction. Even ticks alone are always the
+        // left-to-right pass, so the side would never flip and every slick would slide one way to
+        // the board's edge. Moving against the pass also lets a whole run shift in one tick, so one
+        // direction alone drifts either way; one tick of each is what makes a pour spread evenly.
         if self.tick_count % 4 >= 2 {
             return;
         }
@@ -2181,19 +2137,19 @@ impl Universe {
     }
 
     /// Hot steam billows: the first time a wisp has open air around it, it puffs into the open
-    /// cells of `PUFF_SHAPE` around where it rose, and the puffs fade in about 3 s. Steam used
-    /// to leave every source one cell at a time and rise at once, so a kettle, a hot pond or a
-    /// doused fire drew a dotted thread: 82% of a held kettle's steam had no steam beside it.
-    /// The renderer already draws a body of steam as a soft cloud, and no shading can make
-    /// one out of cells that are not there (`docs/decisions/0017-steam-billows.md`).
+    /// cells of `PUFF_SHAPE` around where it rose, and the puffs fade in about 3 s. Steam leaves
+    /// every source one cell at a time and rises at once, so without this a kettle, a hot pond or a
+    /// doused fire draws a dotted thread. The renderer already draws a body of steam as a soft
+    /// cloud, and no shading can make one out of cells that are not there
+    /// (`docs/decisions/0017-steam-billows.md`).
     ///
-    /// It is a wisp's FIRST open air, not its first tick, because quench steam is born inside
-    /// the water it boiled and reaches the air only after bubbling up. Mist never billows, and
-    /// a puff never does, so one wisp puffs once. Puffs only fill empty cells that touch the
-    /// wisp or a puff placed before them, so none appears through a wall: checking emptiness
-    /// alone let a wisp sealed inside a one-cell wall puff out beyond it (review). They never
-    /// turn back into water or ice and wet nothing (the steam and ice arms), and vanish when
-    /// spent (`age_and_decay`), so they cost no water and carry no heat anywhere. No RNG.
+    /// It is a wisp's FIRST open air, not its first tick, because quench steam is born inside the
+    /// water it boiled and reaches the air only after bubbling up. Mist never billows, and a puff
+    /// never does, so one wisp puffs once. Puffs only fill empty cells that touch the wisp or a
+    /// puff placed before them, so none appears through a wall: checking emptiness alone would let
+    /// a wisp sealed inside a one-cell wall puff out beyond it. They never turn back into water or
+    /// ice and wet nothing (the steam and ice arms), and vanish when spent (`age_and_decay`), so
+    /// they cost no water and carry no heat anywhere. No RNG.
     fn billow(&self, idx: usize, at: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
         if cell.energy <= MIST_ENERGY || cell.flags & (FLAG_PUFF | FLAG_BILLOWED) != 0 {
             return;
@@ -2282,11 +2238,9 @@ impl Universe {
                 next[idx].flags = FLAG_WET;
                 return;
             }
-            // Water soaks down through a seed bed. Without this a painted bed never
-            // germinates at all: the seeds touching soil are buried at the bottom and
-            // never meet the water, while the seeds the water does reach are sitting on
-            // other seeds. Measured on a hand-painted planter, that combination produced
-            // zero rooted seeds in 3600 ticks.
+            // Water soaks down through a seed bed. Without this a painted bed never germinates at
+            // all: the seeds touching soil are buried at the bottom and never meet the water, while
+            // the seeds the water does reach are sitting on other seeds.
             if y > 0 {
                 let above = old[self.idx(x as u32, (y - 1) as u32)];
                 if above.kind == Material::Seed as u8 && above.energy > SEED_SOAK_LOSS {
@@ -2319,9 +2273,9 @@ impl Universe {
                     next[idx] = Cell::new(
                         Material::Stem as u8,
                         cell.variant,
-                        // Each segment costs 55, so this is a 7-to-10 cell stalk. At 200 it
-                        // was 4 to 7, and a watered bed read as a lawn with heads on it; the
-                        // owner picked the taller plant from a filmstrip (2026-10-29).
+                        // Each segment costs 55, so this is a 7-to-10 cell stalk: any shorter, and
+                        // a watered bed reads as a lawn with heads on it
+                        // (`docs/decisions/0025-garden-pacing.md`).
                         STEM_BUDGET + u16::from(cell.variant & 3) * 55 + if cosmic { 55 } else { 0 },
                     );
                     next[idx].flags = FLAG_ROOTED | if cosmic { FLAG_COSMIC } else { 0 };
@@ -2488,11 +2442,10 @@ impl Universe {
     /// cannot desynchronise the two engines. Leaf energy stays under the growth
     /// threshold, so a leaf never climbs a stalk of its own.
     fn unfurl_leaf(&self, x: i32, y: i32, cell: Cell, old: &[Cell], next: &mut [Cell]) {
-        // A leaf at every third segment counted from the plant's base, alternating sides, the
-        // lower ones two cells long (the owner's pick from a mock, 2026-12-16). A leaf on every
-        // segment, the pick of 2026-10-29, read as a zipper rather than a plant; a leaf on every
-        // other segment, before that, left a sixth of a bed leafless, which the longer lower
-        // leaves are there to make up for. The segment is the run of stalk under this cell.
+        // A leaf at every third segment counted from the plant's base, alternating sides, the lower
+        // ones two cells long (`docs/decisions/0025-garden-pacing.md`). A leaf on every segment
+        // reads as a zipper rather than a plant, and the longer lower leaves keep a short plant
+        // from going leafless. The segment is the run of stalk under this cell.
         let mut segment = 0;
         while segment < LEAF_SCAN
             && y + 1 + segment < self.height as i32
@@ -2518,13 +2471,13 @@ impl Universe {
         }
     }
 
-    /// Whether another head is open within reach of a crown at (x, y): a rooted crown with a
-    /// petal beside it, last tick or already this one, so two buds never open side by side on
-    /// the same tick. A neighbour of another species is open while any petal of its head is
-    /// still on: petals shed one at a time, and a bud that read it as done once the petals
-    /// round its crown had gone opened into cells its outer petals still held (a sunflower 106
-    /// of 109, 2026-10-29). Not for one of the same species, whose petals cannot be told from
-    /// the bud's own: two sunflowers read each other's heads as their own and stalled.
+    /// Whether another head is open within reach of a crown at (x, y): a rooted crown with a petal
+    /// beside it, last tick or already this one, so two buds never open side by side on the same
+    /// tick. A neighbour of another species is open while any petal of its head is still on: petals
+    /// shed one at a time, and a bud that read it as done once the petals round its crown had gone
+    /// would open into cells its outer petals still hold. Not for one of the same species, whose
+    /// petals cannot be told from the bud's own: two sunflowers would read each other's heads as
+    /// their own and stall.
     fn head_in_reach(&self, x: i32, y: i32, variant: u8, old: &[Cell], next: &[Cell]) -> bool {
         for cy in (y - HEAD_REACH_Y).max(0)..=(y + HEAD_REACH_Y).min(self.height as i32 - 1) {
             for cx in (x - HEAD_REACH_X).max(0)..=(x + HEAD_REACH_X).min(self.width as i32 - 1) {
@@ -2557,11 +2510,10 @@ impl Universe {
         })
     }
 
-    /// Whether the crown at (x, y) has a petal of its own beside it: one of its species, on a
-    /// face its head opens. Any Flower would do on level ground, but a neighbour's petal can
-    /// touch a bud on a taller stalk, and read as the bud's own it made the bud look open: the
-    /// neighbour stalled half-open waiting on it, and the bud, no longer waiting, drained to
-    /// nothing (review, 2026-10-29).
+    /// Whether the crown at (x, y) has a petal of its own beside it: one of its species, on a face
+    /// its head opens. Any Flower would do on level ground, but a neighbour's petal can touch a bud
+    /// on a taller stalk, and read as the bud's own it would make the bud look open: the neighbour
+    /// stalls half-open waiting on it, and the bud, no longer waiting, drains to nothing.
     fn own_petal_beside(&self, x: i32, y: i32, variant: u8, cells: &[Cell]) -> bool {
         let shape = BLOOM_SHAPES[usize::from(variant) & 7];
         [(0, -1), (-1, 0), (1, 0)].iter().any(|&(dx, dy)| {
@@ -2572,10 +2524,10 @@ impl Universe {
         })
     }
 
-    /// A bud waiting its turn: a rooted crown with no petal open yet and the budget to open.
-    /// A seed head watered back to a little energy is not one; it drains back to spent. Nor is
-    /// a frozen bud: frost lifts only when a cell's energy runs out, so one that drained
-    /// nothing stayed frozen for good (review, 2026-10-29).
+    /// A bud waiting its turn: a rooted crown with no petal open yet and the budget to open. A seed
+    /// head watered back to a little energy is not one; it drains back to spent. Nor is a frozen
+    /// bud: frost lifts only when a cell's energy runs out, so one that drains nothing would stay
+    /// frozen for good.
     fn is_waiting_bud(&self, idx: usize, cells: &[Cell]) -> bool {
         let cell = cells[idx];
         if cell.kind != Material::Flower as u8
@@ -2666,10 +2618,8 @@ impl Universe {
         if next[idx].kind != Material::Flower as u8 || next[idx].flags & FLAG_FROZEN != 0 {
             return;
         }
-        // Nothing used to ask whether a bloom was held up, so cutting a stalk dropped the
-        // stalk and left its head hanging in the air for about two minutes. A crown that has
-        // lost its stalk is no longer rooted: it falls as a loose petal, and cannot re-open on
-        // the ground or sow seed from there.
+        // A crown that has lost its stalk is no longer rooted: it falls as a loose petal rather
+        // than hang in the air, and cannot re-open on the ground or sow seed from there.
         let (x, y) = self.xy(idx);
         if !self.flower_has_footing(x, y, cell, old) {
             next[idx].flags &= !FLAG_ROOTED;
@@ -2781,12 +2731,9 @@ impl Universe {
                 && cell.flags & FLAG_COSMIC != 0
             {
                 // A wall is construction, and only moonwater's supercharged growth takes one.
-                // "Strongly fed" used to be enough, and it was rare while moving water deleted
-                // itself; once water was conserved (ROADMAP Phase 20) any moss beside a pond
-                // is fed past 150 every tick, and plain moss ate every wall a pond touched —
-                // wall to moss to fungus to soil, dissolving the one material the game
-                // promises is permanent. Ordinary growth stays grounded; the cosmic liquid
-                // keeps the special case.
+                // "Strongly fed" is not enough: any moss beside a pond is fed past 150 every tick,
+                // so plain moss would eat every wall a pond touches — wall to moss to fungus to
+                // soil, dissolving the one material the game promises is permanent.
                 next[nidx] = Cell::new(Material::Moss as u8, other.variant, 48);
                 next[nidx].flags = FLAG_WET;
                 spread = true;
@@ -3088,10 +3035,8 @@ impl Universe {
             } else if old[nidx].kind == Material::Sand as u8 && self.chance(METEOR_GLASSES_SAND) {
                 next[nidx] = Cell::new(Material::Glass as u8, old[nidx].variant, 0);
             } else if old[nidx].kind == Material::Glass as u8 {
-                // The crack runs one pane-width further than the strike. Converting only the
-                // cells the meteor physically touched turned a smashed pane into a two-cell
-                // chip — measured at 2 cells and a colour delta of 17 through the real
-                // renderer, which is nothing a player would ever notice happening.
+                // The crack runs one pane-width further than the strike: converting only the cells
+                // the meteor touched leaves a two-cell chip nobody would notice.
                 next[nidx] = Cell::new(Material::Sand as u8, old[nidx].variant, 0);
                 let (nx, ny) = self.xy(nidx);
                 for cracked in self.neighbor_indices(nx, ny) {
@@ -3118,9 +3063,9 @@ impl Universe {
     /// sparks age out fast, light only rocket fuses and oil (Spark is excluded from `is_hot`),
     /// and hiss to steam over water.
     ///
-    /// They used to fly straight down only, into the cell the meteor was about to strike, so
-    /// they met nothing its impact did not light the same tick: no powder lit before a meteor
-    /// stopped, on 32 of 32 seeds. Fanned, they reach a fuse or a slick the meteor only passes.
+    /// Flung straight down only, into the cell the meteor is about to strike, they would meet
+    /// nothing its impact does not light the same tick. Fanned, they reach a fuse or a slick the
+    /// meteor only passes.
     fn leave_meteor_trail(&mut self, vacated: usize, next: &mut [Cell]) {
         if next[vacated].is_empty() && self.chance(METEOR_TRAIL_SPARKS) {
             let dir = SPARK_DOWN - 1 + (self.rand() % 3) as u8;
@@ -3173,16 +3118,13 @@ impl Universe {
         }
     }
 
-    /// A lit grain lights the unlit powder it touches, the way a flame does. `try_thrust`
-    /// took away the ground bursts that used to relay the light through a charge, and with
-    /// them the fuse: a line of powder dragged at the default brush and lit at one end burned
-    /// its full length on 7 of 16 seeds before, and on none once grains flew — the ones at
-    /// the lit end left and the rest of the line sat there. This relays the light directly
-    /// instead, so a whole charge goes up and a line burns its length as a wave of launches:
-    /// 16 of 16. Four neighbours, no roll; the same 220 fuse a flame or a spark lights.
-    /// A star rocket passes its star to every grain it touches, lit or not, so the star runs
-    /// through the whole volley. Lighting only the unlit ones left it racing the meteor's own
-    /// fire ring for the charge, and about one spark in five was a star.
+    /// A lit grain lights the unlit powder it touches, the way a flame does. Grains fly
+    /// (`try_thrust`), so the ones at the lit end of a line leave and nothing else carries the
+    /// light: this relays it directly, so a whole charge goes up and a line burns its length as a
+    /// wave of launches. Four neighbours, no roll; the same 220 fuse a flame or a spark lights. A
+    /// star rocket passes its star to every grain it touches, lit or not, so the star runs through
+    /// the whole volley; passed only to unlit grains, it races the meteor's own fire ring for the
+    /// charge.
     fn light_touching_powder(&self, x: i32, y: i32, old: &[Cell], next: &mut [Cell], star: bool) {
         for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
             let (nx, ny) = (x + dx, y + dy);
@@ -3227,8 +3169,8 @@ impl Universe {
     }
 
     fn burst_rocket(&mut self, idx: usize, x: i32, y: i32, cell: Cell, old: &[Cell], next: &mut [Cell]) {
-        // The star as the rocket stands now: a grain handed the star this tick by the volley
-        // beside it bursts as a star shell (review: reading `cell` threw a plain one).
+        // The star as the rocket stands now: a grain handed the star this tick by the volley beside
+        // it bursts as a star shell (reading `cell` would throw a plain one).
         let star = next[idx].flags & FLAG_COSMIC;
         next[idx] = Cell::new(Material::Stardust as u8, cell.variant, 200);
         for (dir, (dx, dy)) in SPARK_DIRS.iter().enumerate() {
@@ -3333,55 +3275,49 @@ impl Universe {
         let target = self.idx(nx as u32, ny as u32);
         let target_old = old[target];
         let target_next = next[target];
-        // Water never deletes water. Two cells flowing into the same just-emptied cell used to
-        // overwrite each other, and that loss was the game's only water sink — the one thing
-        // bounding a spring. Mist (MIST_ODDS) is the deliberate sink that replaced it.
+        // Water never deletes water: two cells flowing into the same just-emptied cell would
+        // overwrite each other. Mist (MIST_ODDS) is the deliberate sink that bounds a spring
+        // instead.
         //
-        // Water and moonwater only, because conserving a liquid needs a sink and only those
-        // two mist. Oil was in this guard at first and review measured the result: an oil
-        // spring flooded 31.9% of the board (main: 1.2%), because the clobber had been its
-        // only sink too. Oil and lava have guards of their own below, each with its own sink.
+        // Water and moonwater only, because conserving a liquid needs a sink and only those two
+        // mist: without one, an oil spring floods a third of the board. Oil and lava have guards of
+        // their own below, each with its own sink.
         if is_water_like(moving_cell.kind) && is_water_like(target_next.kind) {
             return false;
         }
-        // Nothing that moves deletes lava. First lava lava (2026-10-21): a spreading pour lost
-        // most of itself to the clobber, 408 cells to 51 within 10 s, so lava never pooled. Its
-        // sink is its own: deep lava cools too (`LAVA_DEEP_COOLS`). Then everything else
-        // (2026-10-22): water flowing into a cell lava had just entered deleted it, so a pour
-        // beside a splash of water kept a median 76% of itself as rock and 14% at the worst. A
-        // falling grain did the same, far more rarely. A meteor's impact can still write fire
-        // over lava that moved this tick (`update_meteor`), as it always could; no mover can.
+        // Nothing that moves deletes lava, or a spreading pour loses most of itself to the clobber
+        // and never pools, and water flowing beside a pour eats it
+        // (`docs/decisions/0014-lava-is-never-overwritten.md`). Its sink is its own: deep lava
+        // cools (`LAVA_DEEP_COOLS`). A meteor's impact can still write fire over lava that moved
+        // this tick (`update_meteor`); no mover can.
         if target_next.kind == Material::Lava as u8 {
             return false;
         }
-        // Nor oil oil (2026-10-21): a 583-cell pour was 19 cells ten seconds later, and a dab
-        // on an open floor ten dots. Its sink spares a slick: only oil a spring poured fades
-        // (`OIL_SPRING_FADES`), and oil a player pours is kept.
+        // Nor oil oil, or a pour shrinks to a few dots within seconds. Its sink spares a slick:
+        // only oil a spring poured fades (`OIL_SPRING_FADES`), and oil a player pours is kept.
         if moving_cell.kind == Material::Oil as u8 && target_next.kind == Material::Oil as u8 {
             return false;
         }
-        // A gas never deletes a gas (ROADMAP Phase 20D). Unlike water, smoke and steam already
-        // have a sink of their own — they expire by age — so no new rule is needed to keep
-        // this from filling the tray.
+        // A gas never deletes a gas. Unlike water, smoke and steam already have a sink of their own
+        // — they expire by age — so no new rule is needed to keep this from filling the tray.
         if is_gas(moving_cell.kind) && is_gas(target_next.kind) {
             return false;
         }
-        // Nor does a gas delete water (ROADMAP Phase 20E): mist rising through its own stream
-        // used to overwrite the water that had just flowed into its path — the last leak of the
-        // old accidental sink. Water only, as above: oil still has no sink of its own.
+        // Nor does a gas delete water: mist rising through its own stream would overwrite the water
+        // that had just flowed into its path. Water only, as above.
         if is_gas(moving_cell.kind) && is_water_like(target_next.kind) {
             return false;
         }
-        // And water never deletes a gas that ARRIVED this tick — steam a quench or a boil has
-        // just vented into an empty cell, or mist just thrown (ROADMAP Phase 20E). Water may
-        // still sink through gas that sat there all tick; only the clobber is closed.
+        // And water never deletes a gas that ARRIVED this tick — steam a quench or a boil has just
+        // vented into an empty cell, or mist just thrown. Water may still sink through gas that sat
+        // there all tick; only the clobber is closed.
         if is_water_like(moving_cell.kind) && is_gas(target_next.kind) && target_old.is_empty() {
             return false;
         }
-        // Nor does a mote delete water (ROADMAP Phase 20E). Pollen and stardust are kept out of
-        // `try_fall` so they float on a pond rather than sinking, which left them the old move:
-        // one landing on water that had just flowed into its path overwrote it. Oil and lava
-        // over water are not included — the owner closed these two leaks and no others.
+        // Nor does a mote delete water. Pollen and stardust are kept out of `try_fall` so they
+        // float on a pond rather than sinking, which leaves them the plain move: one landing on
+        // water that had just flowed into its path would overwrite it. Oil and lava over water are
+        // not included (`docs/decisions/0007-water-rebalance.md`).
         if is_mote(moving_cell.kind) && is_water_like(target_next.kind) {
             return false;
         }
@@ -3434,14 +3370,14 @@ impl Universe {
     /// cut stalk. Into air it falls; into a liquid it sinks, trading places with it. And it
     /// never destroys a liquid — the one promise this adds over `try_move`.
     ///
-    /// That promise is needed because `try_move` counts a cell as free if it was empty at the
-    /// START of the tick, even when water has since moved into it, and overwrites it. That
-    /// clobber is load-bearing for reaction output and is deliberately left alone there (see
-    /// the note in docs/HARNESS.md). But sinking pushes water up into the path of whatever is
-    /// still falling, and measured on a sand pour into a pond, the clobber then deleted 213 of
-    /// 392 water cells. So for grains, a liquid in the target means sink or wait — never
-    /// overwrite. Pollen and stardust are not grains here: pollen floating on a pond is the
-    /// right picture, and stardust charges the water it touches rather than sinking in it.
+    /// That promise is needed because `try_move` counts a cell as free if it was empty at the START
+    /// of the tick, even when water has since moved into it, and overwrites it. That clobber is
+    /// load-bearing for reaction output and is deliberately left alone there (see the note in
+    /// docs/HARNESS.md). But sinking pushes water up into the path of whatever is still falling, so
+    /// on a sand pour into a pond the clobber would delete about half the water. So for grains, a
+    /// liquid in the target means sink or wait — never overwrite. Pollen and stardust are not
+    /// grains here: pollen floating on a pond is the right picture, and stardust charges the water
+    /// it touches rather than sinking in it.
     fn try_fall(&self, idx: usize, nx: i32, ny: i32, cell: Cell, old: &[Cell], next: &mut [Cell]) -> bool {
         if !self.in_bounds(nx, ny) {
             return false;
@@ -3549,10 +3485,9 @@ fn ignited_cell(fuel: Cell, energy: u16) -> Cell {
         // (energy > 0 marks a lit grain) and it launches skyward instead.
         Cell::new(Material::Rocket as u8, fuel.variant, 220)
     } else {
-        // A sheened slick's flame keeps its sheen whichever neighbour lights it. The oil arm
-        // writes cosmic fire itself, but a flame or lava cell processed after it in the same
-        // tick re-lit the cell here as plain fire, so the colour hung on traversal order
-        // (review, 2026-10-15: 16 of 32 seeds with the flame on the oil's right).
+        // A sheened slick's flame keeps its sheen whichever neighbour lights it. The oil arm writes
+        // cosmic fire itself, but a flame or lava cell processed after it in the same tick would
+        // re-light the cell here as plain fire, so the colour would hang on traversal order.
         let mut fire = Cell::new(Material::Fire as u8, fuel.variant, energy);
         if fuel.kind == Material::Oil as u8 {
             fire.flags = fuel.flags & FLAG_COSMIC;

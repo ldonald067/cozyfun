@@ -97,11 +97,11 @@ fn hot_steam_bubbles_up_through_water_but_mist_does_not() {
     assert_eq!(steam, 0, "and the mist should be gone, not bubbled up");
 }
 
-/// Dry sand falls two cells a tick, so it can bubble through two stacked gas cells at once.
-/// The second displaced cell lands where the first gas started the tick, so the gas pass
-/// moves it again — one extra cell of rise. That is accepted rather than prevented,
-/// because preventing it means deleting the gas, which is what bubbles exist to stop; what
-/// this pins is that both cells survive. (Found by adversarial review.)
+/// Dry sand falls two cells a tick, so it can bubble through two stacked gas cells at once. The
+/// second displaced cell lands where the first gas started the tick, so the gas pass moves it again
+/// — one extra cell of rise. That is accepted rather than prevented, because preventing it means
+/// deleting the gas, which is what bubbles exist to stop; what this pins is that both cells
+/// survive.
 #[test]
 fn dry_sand_falling_through_two_steam_cells_keeps_both() {
     let mut u = Universe::new(16, 16, 7);
@@ -178,12 +178,11 @@ fn pollen_stays_on_the_surface_of_a_pond() {
     }
 }
 
-/// The one promise `try_fall` adds over `try_move`: a grain never overwrites a liquid.
-/// `try_move` counts a cell as free if it was empty at the START of the tick, so water
-/// that flows into it first used to be deleted by a grain landing on the same cell —
-/// which sinking made common, because every grain that sinks pushes water up into the
-/// path of the next one. Here the only place the water can go is the cell the grain is
-/// about to fall into.
+/// The one promise `try_fall` adds over `try_move`: a grain never overwrites a liquid. `try_move`
+/// counts a cell as free if it was empty at the START of the tick, so water that flows into it
+/// first would be deleted by a grain landing on the same cell — which sinking made common, because
+/// every grain that sinks pushes water up into the path of the next one. Here the only place the
+/// water can go is the cell the grain is about to fall into.
 #[test]
 fn a_falling_grain_never_deletes_water_that_just_flowed_under_it() {
     for start in 0..6 {
@@ -418,10 +417,8 @@ fn hearth_warmth_carries_along_masonry_but_thawing_needs_contact() {
     assert!(!thawed, "thawing should still need a cell actually touching the flame");
 }
 
-/// The finding an adversarial review filed against the first version of this rule: it
-/// scanned a 5x5 square for flame, so a lone brick across an air gap warmed its
-/// neighbour exactly like a chimney breast. Warmth conducts through masonry or it is
-/// not masonry warmth.
+/// A lone brick across an air gap from a flame must not warm its neighbour like a chimney breast,
+/// as a proximity scan would: warmth conducts through masonry or it is not masonry warmth.
 #[test]
 fn hearth_warmth_does_not_jump_an_air_gap() {
     let mut u = Universe::new(16, 16, 11);
@@ -708,9 +705,9 @@ fn a_lit_grain_does_not_light_powder_it_is_not_touching() {
     assert_eq!(unlit, 24, "a grain that never touched the line should not have lit any of it");
 }
 
-/// The deliberate water sink (ROADMAP Phase 20): water throws mist only when it MOVES.
-/// A pond that fills its basin has nowhere to go, so it keeps every cell forever; a lone
-/// cell hopping about on open ground keeps moving, and turns to mist.
+/// The deliberate water sink: water throws mist only when it MOVES. A pond that fills its basin has
+/// nowhere to go, so it keeps every cell forever; a lone cell hopping about on open ground keeps
+/// moving, and turns to mist.
 #[test]
 fn moving_water_throws_mist_and_still_water_keeps_every_drop() {
     // Still: a basin filled to the brim, sealed two walls thick so nothing can move.
@@ -746,10 +743,10 @@ fn moving_water_throws_mist_and_still_water_keeps_every_drop() {
         }
     }
     assert!(misted, "water that keeps moving should throw mist within 4,000 ticks at 1-in-{MIST_ODDS}");
-    // And it is GONE, not recycled. Mist that kept the water's variant condensed back into
-    // a droplet whenever `variant & 3 == 0` — review watched one make 62 round trips — so
-    // a puddle never finished drying. The floor is wall, which takes condensation as a
-    // stain rather than giving water back, so nothing here can return it.
+    // And it is GONE, not recycled. Mist that kept the water's variant would condense back into a
+    // droplet whenever `variant & 3 == 0`, so a puddle would never finish drying. The floor is
+    // wall, which takes condensation as a stain rather than giving water back, so nothing here can
+    // return it.
     for _ in 0..400 {
         moving.tick();
     }
@@ -762,10 +759,10 @@ fn moving_water_throws_mist_and_still_water_keeps_every_drop() {
 
 #[test]
 fn a_gas_never_deletes_a_gas_and_still_fades_by_age() {
-    // A sealed chamber with a column of smoke on its floor: the smoke rises and spreads
-    // under the ceiling, which is exactly where one gas used to move into a cell another
-    // had just filled and delete it. Smoke is never consumed by a reaction (it only
-    // soots), so until it ages out every cell must still be there.
+    // A sealed chamber with a column of smoke on its floor: the smoke rises and spreads under the
+    // ceiling, which is exactly where one gas could move into a cell another had just filled and
+    // delete it. Smoke is never consumed by a reaction (it only soots), so until it ages out every
+    // cell must still be there.
     let mut u = Universe::new(20, 24, 7);
     for y in 2..=21 {
         for x in 2..=17 {
@@ -797,10 +794,10 @@ fn a_gas_never_deletes_a_gas_and_still_fades_by_age() {
 
 #[test]
 fn water_never_deletes_steam_vented_this_tick_but_still_sinks_through_it() {
-    // Lava beside a wet log vents steam into the empty cell above the log, in the
-    // reaction pass, with no dice. Water directly above that cell falls into it in the
-    // movement pass that follows — and because it was empty at the START of the tick, the
-    // water used to land on the fresh steam and delete it.
+    // Lava beside a wet log vents steam into the empty cell above the log, in the reaction pass,
+    // with no dice. Water directly above that cell falls into it in the movement pass that follows
+    // — and because it was empty at the START of the tick, the water could land on the fresh steam
+    // and delete it.
     let mut u = Universe::new(16, 16, 3);
     for x in 0..16 {
         set_cell(&mut u, x, 12, Material::Wall);
@@ -829,15 +826,14 @@ fn water_never_deletes_steam_vented_this_tick_but_still_sinks_through_it() {
 
 #[test]
 fn drifting_motes_never_delete_water() {
-    // Pollen and stardust drifting down through a pour, in a sealed Wall chamber. They
-    // float rather than sink, so they move with try_move, and one landing on water that had
-    // just flowed into its path used to delete it. Nothing here is hot, cold or soil, and
-    // stardust charging water into moonwater swaps one water-like cell for another, so water
-    // should leave only as mist born this tick — with one exception that makes this a bound
-    // rather than an identity. A mote may still land on mist thrown earlier the SAME tick
-    // (the "pollen over steam" class Phase 20 left open), deleting the only evidence of the
-    // water that made it. Measured on the JS mirror over six seeds: 0-2 such cells per 400
-    // ticks with the guard, 238-297 with it removed.
+    // Pollen and stardust drifting down through a pour, in a sealed Wall chamber. They float rather
+    // than sink, so they move with try_move, and one landing on water that had just flowed into its
+    // path could delete it. Nothing here is hot, cold or soil, and stardust charging water into
+    // moonwater swaps one water-like cell for another, so water should leave only as mist born this
+    // tick — with one exception that makes this a bound rather than an identity. A mote may still
+    // land on mist thrown earlier the SAME tick (the "pollen over steam" class, left open),
+    // deleting the only evidence of the water that made it. Measured on the JS mirror over six
+    // seeds: 0-2 such cells per 400 ticks with the guard, 238-297 with it removed.
     let mut u = Universe::new(32, 32, 5);
     for y in 1..=30 {
         for x in 1..=30 {
@@ -878,13 +874,13 @@ fn drifting_motes_never_delete_water() {
 
 #[test]
 fn rising_steam_never_deletes_falling_water() {
-    // A sealed Wall chamber: water falling from the top, steam rising from the bottom,
-    // through each other. Liquids move before gases in a tick, so the only way steam can
-    // meet a cell water has just flowed into is by rising into it — which used to delete
-    // the water. Nothing here is hot or cold, nothing drinks water and Wall takes dew as a
-    // stain, so the ONLY way water may leave is as mist, born this tick at age 0 and
-    // MIST_ENERGY. Steam itself is not conserved here: hot steam bubbles up through water,
-    // but mist does not, and water sinking into mist deletes it (see try_move).
+    // A sealed Wall chamber: water falling from the top, steam rising from the bottom, through each
+    // other. Liquids move before gases in a tick, so the only way steam can meet a cell water has
+    // just flowed into is by rising into it — which could delete the water. Nothing here is hot or
+    // cold, nothing drinks water and Wall takes dew as a stain, so the ONLY way water may leave is
+    // as mist, born this tick at age 0 and MIST_ENERGY. Steam itself is not conserved here: hot
+    // steam bubbles up through water, but mist does not, and water sinking into mist deletes it
+    // (see try_move).
     let mut u = Universe::new(24, 30, 11);
     for y in 1..=28 {
         for x in 1..=22 {
@@ -1157,8 +1153,8 @@ fn moss_crosses_gap(energy: u16, gap: Material) -> bool {
     }
     if gap != Material::Empty {
         set_cell(&mut u, 10, 10, gap);
-        // Held in place, so the gap is still `gap` when the moss crosses it (review: loose
-        // water drained out on the first tick and the test proved an air crossing).
+        // Held in place, so the gap is still `gap` when the moss crosses it (loose water drains out
+        // on the first tick, and the test would prove an air crossing).
         set_cell(&mut u, 10, 11, Material::Wall);
     }
     set_cell_state(&mut u, 9, 10, Material::Moss, 10, energy, FLAG_WET);
@@ -1313,11 +1309,10 @@ fn a_climbing_stalk_unfurls_side_leaves() {
 
 #[test]
 fn a_watered_seed_grows_a_seven_to_ten_cell_stalk_leafed_every_third_segment() {
-    // The owner's pick (2026-10-29): each of the four budgets, a seed on soil with open sides,
-    // grows a stalk of seven cells plus one per budget step. The top row grows the crown
-    // instead of another segment. Leaves (the owner's pick from a mock, 2026-12-16): one at
-    // every third segment counted from the base (segment 0), alternating sides, two cells long
-    // up to segment 4, and nothing beside any other segment.
+    // Each of the four budgets, a seed on soil with open sides, grows a stalk of seven cells plus
+    // one per budget step (`docs/decisions/0025-garden-pacing.md`). The top row grows the crown
+    // instead of another segment. Leaves: one at every third segment counted from the base (segment
+    // 0), alternating sides, two cells long up to segment 4, and nothing beside any other segment.
     for variant in 0..4u8 {
         let mut u = Universe::new(16, 40, 7);
         set_cell_state(&mut u, 8, 30, Material::Seed, 40, 180, FLAG_WET);
@@ -1359,9 +1354,9 @@ fn a_watered_seed_grows_a_seven_to_ten_cell_stalk_leafed_every_third_segment() {
 
 #[test]
 fn a_stalk_saved_while_it_grows_reloads_its_whole_budget() {
-    // `load_cells` held every energy to 255, and a stalk sprouts with 365 to 585, so a stalk
-    // saved in the seconds it climbs came back five cells tall. Its budget now survives the
-    // load; anything else is still held to 255.
+    // A stalk sprouts with 365 to 585, more than the 255 `load_cells` holds everything else to, so
+    // a stalk saved in the seconds it climbs must keep its budget through the load, or it comes
+    // back five cells tall.
     let mut u = Universe::new(16, 24, 7);
     for x in 0..16 {
         set_cell(&mut u, x, 22, Material::Wall);
@@ -1394,8 +1389,8 @@ fn a_stalk_saved_while_it_grows_reloads_its_whole_budget() {
 #[test]
 fn a_head_still_holds_its_petals_two_minutes_after_opening() {
     // Pairs with `a_spent_petal_sheds_as_a_drifting_mote`. A spent petal (budget under
-    // POLLEN_RESERVE) two minutes old hangs on for the next minute: a head now holds its
-    // petals for PETAL_SHED_AGE, about three minutes. At 1200 it let go within seconds.
+    // POLLEN_RESERVE) two minutes old hangs on for the next minute: a head holds its petals for
+    // PETAL_SHED_AGE, about three minutes.
     let mut u = Universe::new(16, 16, 9);
     let (dx, dy) = BLOOM_SHAPES[0][0];
     set_cell_state(&mut u, 8, 6, Material::Flower, 30, 0, FLAG_ROOTED);
@@ -1481,9 +1476,8 @@ fn a_bud_opens_into_a_petal_crown() {
     // the whole point of the table, and a fixed threshold here would hide a regression
     // that collapsed every plant back to the same head.
     //
-    // Measured as a PEAK over the bloom's life rather than a reading at one tick: heads
-    // are seven cells wide now and take longer to finish opening than the old five-wide
-    // ones, so a fixed 400-tick sample caught some of them mid-open.
+    // Measured as a PEAK over the bloom's life rather than a reading at one tick: big heads take
+    // long enough to open that a reading at a fixed tick catches some of them mid-open.
     //
     // The tolerance of one petal is the pollen wedge, and it is documented behaviour
     // rather than slack: a mote that lands on top of a bloom cannot fall, so it can hold
@@ -1522,8 +1516,7 @@ fn a_bud_opens_into_a_petal_crown() {
              its budget runs out; a shape bigger than that is a promise the sim cannot keep."
         );
     }
-    // The cornflower against the lavender spike. This compared the sunflower once, and the
-    // two differed only by the sunflower's petal at (0, 1), which the stalk always fills.
+    // The cornflower against the lavender spike.
     assert_ne!(
         peak_of(0),
         peak_of(5),
@@ -1554,9 +1547,9 @@ fn has_petal(u: &Universe, (x, y): (u32, u32)) -> bool {
 
 #[test]
 fn neighbouring_heads_take_turns_to_open() {
-    // The owner's pick (2026-10-29): heads 13 across on plants seven apart open in turns, so
-    // a bed blooms in two waves of big heads. One opens; the other waits, keeping its budget
-    // and making no pollen, opens once the first has shed, and starts its own arc then.
+    // Heads 13 across on plants seven apart open in turns (`docs/decisions/0024-big-heads.md`), so
+    // a bed blooms in two waves of big heads. One opens; the other waits, keeping its budget and
+    // making no pollen, opens once the first has shed, and starts its own arc then.
     let (mut u, a, b) = two_buds(7);
     let mut both_open = 0;
     let mut first = None;
@@ -1599,9 +1592,9 @@ fn neighbouring_heads_take_turns_to_open() {
 
 #[test]
 fn a_neighbours_petal_touching_a_bud_does_not_open_it() {
-    // Review (2026-10-29): a poppy beside a moonlit sunflower bud a stalk taller. The poppy's
-    // petal touched the bud, which then read as open: the poppy stalled half-open, and the bud,
-    // no longer protected as waiting, drained to nothing without opening.
+    // A poppy beside a moonlit sunflower bud a stalk taller. The poppy's petal touches the bud,
+    // which must not then read as open: the poppy would stall half-open, and the bud, no longer
+    // protected as waiting, drain to nothing without opening.
     let mut u = Universe::new(40, 24, 2);
     for x in 0..40 {
         set_cell(&mut u, x, 22, Material::Wall);
@@ -1637,8 +1630,8 @@ fn a_neighbours_petal_touching_a_bud_does_not_open_it() {
 
 #[test]
 fn a_frozen_bud_thaws_once_the_ice_is_gone() {
-    // Review (2026-10-29): a waiting bud drains nothing, and frost only lifts when a cell's
-    // energy runs out, so a bud frozen and left alone stayed frozen for good.
+    // A waiting bud drains nothing, and frost only lifts when a cell's energy runs out, so a bud
+    // frozen and left alone could stay frozen for good.
     let mut u = Universe::new(16, 16, 9);
     for x in 0..16 {
         set_cell(&mut u, x, 14, Material::Wall);
@@ -1667,11 +1660,11 @@ fn heads_out_of_reach_open_together() {
 
 #[test]
 fn the_tulip_opens_a_cup_and_the_bluebell_nods() {
-    // The two reshapes chosen on the design canvas (2026-10-22), kept when the heads grew big
-    // (2026-10-29), grown from a rooted crown on its stalk and read at the head's fullest. Asserted as the shapes they are, not as
-    // offsets: a tulip is a CUP, wider at the body than at the base, lipped at the rim and
-    // with nothing below its crown; a bluebell LEANS, its top off the stalk's line and its
-    // bells hanging free. Either one drawn as a symmetric crown again fails here.
+    // The two reshapes chosen on the design canvas (`docs/decisions/0011-flowers.md`), grown from a
+    // rooted crown on its stalk and read at the head's fullest. Asserted as the shapes they are,
+    // not as offsets: a tulip is a CUP, wider at the body than at the base, lipped at the rim and
+    // with nothing below its crown; a bluebell LEANS, its top off the stalk's line and its bells
+    // hanging free. Either one drawn as a symmetric crown again fails here.
     let fullest = |variant: u8| -> Vec<(i32, i32)> {
         let mut u = Universe::new(20, 20, 3);
         set_cell_state(&mut u, 10, 10, Material::Flower, 20, BLOOM_ENERGY, FLAG_ROOTED);
@@ -1748,8 +1741,8 @@ fn a_lone_petal_never_opens_a_head_of_its_own() {
 
 #[test]
 fn a_capped_bloom_still_puffs_pollen_from_its_rim() {
-    // The regression this guards: pollen used to leave straight up only, so a petal
-    // with anything above it — which is every inner cell of a real head — was silent.
+    // The regression this guards: pollen leaving straight up only, so a petal with anything above
+    // it — which is every inner cell of a real head — is silent.
     let mut u = Universe::new(16, 16, 5);
     set_cell_state(&mut u, 8, 8, Material::Flower, 30, 100, 0);
     set_cell_state(&mut u, 8, 7, Material::Flower, 30, 100, 0);
@@ -1787,9 +1780,9 @@ fn a_spent_petal_sheds_as_a_drifting_mote() {
 
 #[test]
 fn a_shed_petal_is_marked_a_petal_of_its_species_while_it_drifts_and_after_it_lands() {
-    // A shed petal used to be a pollen cell exactly like a puff, so the renderer drew every
-    // fallen petal as pollen. A tulip petal high above a wall floor, so the mote has a long
-    // fall and then lies there until it ages out.
+    // A shed petal must be marked apart from a puff, or the renderer draws every fallen petal as
+    // pollen. A tulip petal high above a wall floor, so the mote has a long fall and then lies
+    // there until it ages out.
     let mut u = Universe::new(16, 16, 9);
     set_cell_state(&mut u, 8, 4, Material::Flower, PETAL_SHED_AGE + 40, 20, 0);
     let idx = u.idx(8, 4);
@@ -1936,8 +1929,8 @@ fn soil_under_a_rooted_seed_stays_soil() {
             break;
         }
     }
-    // The seed may germinate into a stalk; what must never happen is the soil
-    // greening out from under it, which is what used to strand every seed.
+    // The seed may germinate into a stalk; what must never happen is the soil greening out from
+    // under it, which would strand every seed.
     assert_ne!(
         kind_at(&u, 8, 9),
         Material::Moss as u8,
@@ -2407,11 +2400,10 @@ fn still_water_keeps_a_quenched_hearth() {
     assert_eq!(kind_at(&u, 7, 11), Material::Ember as u8, "still water must not wash the char away");
 }
 
-/// A stream: a wellspring attuned to water pouring onto a long floor, running past the
-/// cell at (8, 12) toward open ground. The rinse and the char wash need RUNNING water —
-/// water that could actually move — and these tests used to wall a single water cell in on
-/// every side it could go, which only counted as running because of the air above it:
-/// the exact loophole review found in the flow test they were certifying.
+/// A stream: a wellspring attuned to water pouring onto a long floor, running past the cell at (8,
+/// 12) toward open ground. The rinse and the char wash need RUNNING water — water that could
+/// actually move. A single water cell walled in on every side it could go counts as running only
+/// because of the air above it, which is the loophole the flow test closes.
 fn stream_past_the_middle(u: &mut Universe) {
     for x in 0..32 {
         set_cell(u, x, 13, Material::Wall);
@@ -2534,17 +2526,16 @@ fn well_watered_moss_spreads_in_a_burst() {
     assert_eq!(colonized, 1, "modestly watered moss should still spread one patch at a time");
 }
 
-/// A shaft open to the air: the water on the rock has somewhere to go, so it counts as
-/// flowing and wears the rock. The water TAKES the grain — it advances into the cell the
-/// stone gave up and the wet grain drops into the cell the water came from — which is the
-/// only shape of this rule that can deepen. Leaving the grain where the stone was built a
-/// one-cell sand skin over the rock, the water never touched stone again, the stone dried
-/// back under saturation, and erosion was over permanently: measured on a spring pouring
-/// across a stone lip, 21 cells by tick 8,000 and not one more in the next 12,000.
+/// A shaft open to the air: the water on the rock has somewhere to go, so it counts as flowing and
+/// wears the rock. The water TAKES the grain — it advances into the cell the stone gave up and the
+/// wet grain drops into the cell the water came from — which is the only shape of this rule that
+/// can deepen. Leaving the grain where the stone was builds a one-cell sand skin over the rock, the
+/// water never touches stone again, the stone dries back under saturation, and erosion is over for
+/// good.
 ///
-/// The shaft walls are TWO cells thick on purpose. Liquids side-hop up to two cells, so a
-/// one-thick walls does not contain them — the water simply hops the wall and the fixture
-/// tests nothing. That is `docs/HARNESS.md`'s warning, and it cost a debugging detour here.
+/// The shaft walls are TWO cells thick on purpose. Liquids side-hop up to two cells, so a one-thick
+/// wall does not contain them — the water simply hops the wall and the fixture tests nothing. That
+/// is `docs/HARNESS.md`'s warning.
 #[test]
 fn flowing_water_erodes_stone_and_carries_the_grain_off() {
     let mut u = Universe::new(16, 16, 7);
@@ -2614,12 +2605,10 @@ fn eroded_sandstone_comes_off_as_plain_sand() {
     );
 }
 
-/// The other half of the rule, and the half that protects what a player built: still water
-/// carves nothing. Water with nowhere to go is a pond, not a stream. Without this the rule
-/// ate the build — measured on a stone bowl holding standing water, eroding on contact
-/// alone took it from 169 stone cells to 45 in 20,000 ticks, a dissolved sand pit where
-/// the pond had been. Wall never erodes either way, which is what keeps it the material to
-/// build something permanent out of.
+/// The other half of the rule, and the half that protects what a player built: still water carves
+/// nothing. Water with nowhere to go is a pond, not a stream. Without this the rule eats the build:
+/// eroding on contact alone dissolves a stone bowl of standing water into a sand pit. Wall never
+/// erodes either way, which is what keeps it the material to build something permanent out of.
 #[test]
 fn still_water_with_nowhere_to_go_does_not_erode_stone() {
     let mut u = Universe::new(16, 16, 7);
@@ -2696,22 +2685,20 @@ fn an_open_stone_pond_wears_its_waterline_and_then_holds() {
 
 #[test]
 fn a_fed_stream_wears_a_trough_and_then_holds() {
-    // The pond test above pins STILL water. This one pins the case the matrix actually
-    // promises: water being poured, continuously, onto rock. The docs used to claim that
-    // cut "a channel that deepens", and it does not — the trough it wears fills with the
-    // water that made it, that water stops reading as flow, and the rule switches itself
-    // off. Measured on a player-scale boulder (1,169 stone cells, a wellspring pouring
-    // for 20,000 ticks) only 38 cells ever wear, and every one of the 41 stone cells
-    // still touching water at the end is fully saturated with ZERO passing the flow gate.
+    // The pond test above pins STILL water. This one pins the case the matrix actually promises:
+    // water being poured, continuously, onto rock. It does not cut a channel that deepens: the
+    // trough it wears fills with the water that made it, that water stops reading as flow, and the
+    // rule switches itself off. On a player-scale boulder (1,169 stone cells, a wellspring pouring
+    // for 20,000 ticks) only 38 cells ever wear, and every one of the 41 stone cells still touching
+    // water at the end is fully saturated with ZERO passing the flow gate.
     //
     // That equilibrium is the design — a stream should mark its bed, not eat the build —
     // so it is pinned here rather than left as prose nobody checks.
     //
-    // Since water stopped deleting itself (ROADMAP Phase 20) the rock is protected a second
-    // way as well: the spring's own lake rises over it. So the board is 180 wide. On the
-    // old 60-wide board the lake drowned the boulder after 4 cells had worn; the stream
-    // only runs — and wears — while the floor it spills onto is still filling, which is
-    // what the real 220-wide tray gives it (measured there: 26 cells, then the lake).
+    // The rock is protected a second way as well: the spring's own lake rises over it, and the
+    // stream only runs — and wears — while the floor it spills onto is still filling. So the board
+    // is 180 wide, near the real tray's 220: on a 60-wide board the lake drowns the boulder after 4
+    // cells have worn.
     let (w, cx) = (180, 90);
     let mut u = Universe::new(w, 40, 7);
     for x in 0..w {
@@ -2762,11 +2749,10 @@ fn a_fed_stream_wears_a_trough_and_then_holds() {
     );
 }
 
-/// The heat buffer -- thaw, then dry, then burn -- is what keeps fire from being a
-/// binary destroyer, and the steam it vents is the only part a player can actually see.
-/// That vent used to be tried in ONE cell, straight up, and dropped silently when
-/// something was there -- which is the usual case, since the flame doing the drying is
-/// often the thing sitting on top of it.
+/// The heat buffer -- thaw, then dry, then burn -- is what keeps fire from being a binary
+/// destroyer, and the steam it vents is the only part a player can actually see. Tried in ONE cell,
+/// straight up, the vent would be dropped silently when something is there -- which is the usual
+/// case, since the flame doing the drying is often the thing sitting on top of it.
 #[test]
 fn vapour_rises_diagonally_when_the_cell_overhead_is_blocked() {
     let mut u = Universe::new(16, 16, 7);
@@ -3112,9 +3098,9 @@ fn dropped_heap(material: Material, ticks: u32) -> (f32, u32, u32) {
 
 #[test]
 fn poured_lava_heaps_into_a_centred_dome_that_slumps() {
-    // Lava is thick (`update_lava`): it heaps where it lands and slumps outward as it crusts.
-    // It used to level as water does into a sheet one grain deep, and, moving on one pass
-    // direction only, set 15-25 cells left of where it was poured.
+    // Lava is thick (`update_lava`): it heaps where it lands and slumps outward as it crusts,
+    // centred on where it was poured, rather than levelling into a sheet one grain deep or setting
+    // off to one side.
     let (centre, width, height) = dropped_heap(Material::Lava, 150);
     assert!(centre.abs() <= 3.0, "a pour should set where it was poured, centre off by {centre}");
     assert!(height >= 4 && width <= 40, "a pour should heap: {width} wide, {height} tall");
@@ -3129,11 +3115,10 @@ fn poured_lava_heaps_into_a_centred_dome_that_slumps() {
 
 #[test]
 fn water_never_deletes_the_lava_it_meets() {
-    // A blob of lava and a splash of water dropped apart onto a wide floor, spreading into
-    // each other, as in the audit's scene. Water flowing into a cell lava had entered that
-    // tick used to overwrite it. Here lava becomes nothing but stone, and only where it
-    // stands, so lava gone without stone in its place was deleted. The quench itself still
-    // happens.
+    // A blob of lava and a splash of water dropped apart onto a wide floor, spreading into each
+    // other, as in the audit's scene. Water flowing into a cell lava had entered that tick must not
+    // overwrite it. Here lava becomes nothing but stone, and only where it stands, so lava gone
+    // without stone in its place was deleted. The quench itself still happens.
     let mut u = Universe::new(70, 34, 11);
     basin(&mut u, 70, 30, 12);
     let blobs = [(22i32, 16i32, 4i32, Material::Lava), (47, 16, 3, Material::Water)];
@@ -3166,8 +3151,8 @@ fn water_never_deletes_the_lava_it_meets() {
 
 #[test]
 fn a_deep_lava_pool_sets_into_stone_from_within() {
-    // A pool every cell of which has three hot neighbours or more: it used to stay molten
-    // for ever, and once lava stopped deleting itself a lava spring flooded the board.
+    // A pool every cell of which has three hot neighbours or more must still cool, or a lava spring
+    // floods the board.
     let mut u = Universe::new(24, 20, 7);
     basin(&mut u, 24, 16, 10);
     for y in 13..=16 {
@@ -3362,10 +3347,10 @@ fn water_rinses_soot_from_hard_surfaces() {
     assert_eq!(kind_at(&u, 8, 12), Material::Stone as u8);
 }
 
-/// A shallow pond, two rows deep, OPEN to the air above, in a basin walled two thick. None
-/// of its water can move — below is the floor or the stone, beside is more water or wall —
-/// but its surface has air above it. That is the case review found the first flow test
-/// getting wrong: it counted any empty neighbour, including the sky, as "running".
+/// A shallow pond, two rows deep, OPEN to the air above, in a basin walled two thick. None of its
+/// water can move — below is the floor or the stone, beside is more water or wall — but its surface
+/// has air above it. That is the case a flow test gets wrong if it counts any empty neighbour,
+/// including the sky, as "running".
 fn open_shallow_pond(u: &mut Universe) {
     for y in 4..=13 {
         for x in 3..=12 {
@@ -3385,10 +3370,10 @@ fn open_shallow_pond(u: &mut Universe) {
     }
 }
 
-/// The other half of the rinse: still water leaves soot alone. A scorched stone at the
-/// bottom of a shallow open pond, where no water cell has anywhere to go, keeps its scorch. Without
-/// the flow test every water cell around a sunken stone scrubbed it at once, and a meteor
-/// shocked into a pond lost its scorch within a tick or two of forming it.
+/// The other half of the rinse: still water leaves soot alone. A scorched stone at the bottom of a
+/// shallow open pond, where no water cell has anywhere to go, keeps its scorch. Without the flow
+/// test every water cell around a sunken stone would scrub it at once, and a meteor shocked into a
+/// pond would lose its scorch within a tick or two.
 #[test]
 fn still_water_leaves_soot_on_a_sunken_stone() {
     let mut u = Universe::new(16, 16, 7);
@@ -3485,10 +3470,9 @@ fn a_puff_never_condenses_frosts_or_wets_and_an_ordinary_wisp_does() {
     }
 }
 
-/// A puff goes only where air joins it to its wisp. A hot wisp sealed in a ring of single
-/// wall, with open air two cells out, puffs nothing; checking emptiness alone put puffs
-/// beyond the wall (review). Its twin in open air billows, so the test cannot pass by
-/// billowing never happening.
+/// A puff goes only where air joins it to its wisp. A hot wisp sealed in a ring of single wall,
+/// with open air two cells out, puffs nothing; checking emptiness alone would put puffs beyond the
+/// wall. Its twin in open air billows, so the test cannot pass by billowing never happening.
 #[test]
 fn a_wisp_never_puffs_through_a_wall() {
     let mut u = Universe::new(32, 16, 29);
@@ -3533,7 +3517,7 @@ fn only_moonwater_charged_moss_takes_a_wall() {
         kind_at(&u, 8, 8) == Material::Moss as u8
     };
     assert!(!crosses(130, FLAG_WET), "weak moss must not take a wall");
-    // The case a pond produces every tick now that water is conserved.
+    // The case a pond produces every tick, since water is conserved.
     assert!(!crosses(170, FLAG_WET), "strongly fed PLAIN moss must not take a wall");
     assert!(crosses(170, FLAG_WET | FLAG_COSMIC), "moonwater-charged moss takes a soaked wall");
 }
@@ -3668,7 +3652,7 @@ fn a_crack_ember_drains_at_full_pace_while_it_can_light_wood() {
 #[test]
 fn a_held_crack_relights_beside_a_new_flame_and_lights_fresh_wood() {
     // A crack holds at 66-90, above the 60 that heat relights spent ember from; it must still
-    // catch, or a second fire would stop at a smouldering log. Found by review, 2026-10-28.
+    // catch, or a second fire would stop at a smouldering log.
     let mut u = Universe::new(16, 16, 7);
     let ((cx, cy), _) = crack_and_plain_cells();
     set_cell_state(&mut u, cx, cy, Material::Ember, 10, 80, 0);
@@ -3702,7 +3686,7 @@ fn a_painted_log_burns_down_to_glowing_cracks() {
     for _ in 0..300 {
         u.tick();
     }
-    // 15 s after it lit, today's log was long dark; now only its cracks glow.
+    // 15 s after it lit, only the log's cracks still glow.
     let lit = glowing(&u);
     assert!(lit.len() >= 20, "a burnt log should keep glowing cracks, has {}", lit.len());
     assert!(lit.iter().all(|&i| ember_crack(i as u32 % 48, i as u32 / 48)), "only crack cells glow");
@@ -3976,11 +3960,10 @@ fn a_lesson_spreads_through_the_attuned_spring_but_not_its_dormant_core() {
     }
 }
 
-/// A spring attuned to a POWDER entombs itself: the grain piles up, nothing drinks it,
-/// and once no empty cell lies within WELLSPRING_REACH of any face the pour stops. That is
-/// the real bound on a powder spring, and it is worth pinning both halves of. (A water
-/// spring is bounded by something else entirely — the move clobber, not absorption; the
-/// old claim that "every substrate drinks standing water" was never true. ROADMAP Phase 20.)
+/// A spring attuned to a POWDER entombs itself: the grain piles up, nothing drinks it, and once no
+/// empty cell lies within WELLSPRING_REACH of any face the pour stops. That is the real bound on a
+/// powder spring, and it is worth pinning both halves of. (A water spring is bounded by its mist
+/// instead, `MIST_ODDS`: nothing drinks standing water.)
 ///
 /// Measured on the shipped 220x140 grid at the default brush, a sand spring fills 23% of
 /// the terrarium in about a minute and then halts for good. It is not dead, though, and
@@ -4236,8 +4219,8 @@ fn a_sheened_slick_burns_like_a_firework() {
     assert!(sparks, "a sheened slick should throw sparks as it catches");
 }
 
-/// Whichever side the flame is on, and whichever cell the tick reaches first, a sheened
-/// cell burns cosmic: lit through `ignited_cell` by a later flame it used to burn plain.
+/// Whichever side the flame is on, and whichever cell the tick reaches first, a sheened cell burns
+/// cosmic, including when a later flame lights it through `ignited_cell`.
 #[test]
 fn a_sheened_cell_burns_cosmic_whichever_side_lights_it() {
     for (flame_x, heat) in [(7, Material::Fire), (9, Material::Fire), (7, Material::Lava), (9, Material::Lava)] {
@@ -4266,15 +4249,13 @@ fn count_kind(u: &Universe, material: Material) -> usize {
     u.cells.iter().filter(|c| c.kind == material as u8).count()
 }
 
-/// A spring submerges itself within seconds. If it can only pour into a bare face it
-/// then chokes on its own output — measured at a permanent 3-4 cells of standing
-/// water, which is why the only endless source in the game watered nothing.
+/// A spring submerges itself within seconds. If it can only pour into a bare face it then chokes on
+/// its own output, holding 3-4 cells of standing water and watering nothing.
 ///
-/// The shaft is what makes this decisive. Sealed sides and floor mean the water above
-/// the spring CANNOT flow away, so every cardinal face stays blocked forever: under an
-/// adjacent-only rule the count can never rise. A first attempt at this test used an
-/// open basin and passed with the reach disabled, because the water simply drained off
-/// the faces and let the old rule pour normally — it proved nothing.
+/// The shaft is what makes this decisive. Sealed sides and floor mean the water above the spring
+/// CANNOT flow away, so every cardinal face stays blocked forever: under an adjacent-only rule the
+/// count can never rise. An open basin would pass with the reach disabled, because the water drains
+/// off the faces and lets an adjacent-only rule pour normally.
 #[test]
 fn a_submerged_spring_pumps_up_through_its_own_water() {
     let mut u = Universe::new(40, 30, 77);
@@ -4518,10 +4499,8 @@ fn water_beside_a_dune_does_not_petrify_it() {
     assert_eq!(stone, 0, "a dune next to a pond is not under it");
 }
 
-/// A painted stone LID is construction, not deposit. Water resting on top of it must
-/// not petrify the dry sand sealed underneath — the case adversarial review built three
-/// ways (88, 100 and 124 cells turned to rock) while the dune test passed, because that
-/// test only ever buried sand under sand.
+/// A painted stone LID is construction, not deposit. Water resting on top of it must not petrify
+/// the dry sand sealed underneath. The dune test cannot see this: it only buries sand under sand.
 #[test]
 fn water_on_a_stone_lid_does_not_petrify_the_sand_under_it() {
     let mut u = Universe::new(24, 24, 7);
@@ -4611,7 +4590,7 @@ fn a_bloom_still_in_its_prime_scatters_nothing() {
     );
 }
 
-// Mushrooms (2026-12-15). A fungus mat that is still feeding pushes them up.
+// Mushrooms. A fungus mat that is still feeding pushes them up.
 
 /// A wood block under a fungus mat old enough to fruit, on a wall floor, in a board tall enough
 /// for any mushroom. `food` false puts the mat straight on the wall instead, with nothing to eat.
