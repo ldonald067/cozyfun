@@ -4694,6 +4694,48 @@ fn a_mushroom_opens_its_whole_design_and_none_stands_near_another() {
     }
 }
 
+#[test]
+fn a_mushroom_near_a_charged_mat_cell_is_the_blue_cone_and_one_further_off_is_not() {
+    // The charge on the mat's top row, then buried three rows under it, the deepest that counts, then
+    // four, one too deep.
+    let (mut on_plain, mut far, mut just_under) = (0, 0, 0);
+    for (seed, row) in (1..=12).flat_map(|seed| [(seed, 26), (seed, 29), (seed, 30)]) {
+        let mut u = fungus_mat(seed, true);
+        for x in 26..30 {
+            set_cell_state(&mut u, x, row, Material::Fungus, 150, 80, FLAG_COSMIC);
+        }
+        for _ in 0..1500 {
+            let before = u.cells.clone();
+            let stood = mushroom_bases(&u);
+            u.tick();
+            for (x, y, design) in mushroom_bases(&u) {
+                if stood.contains(&(x, y, design)) {
+                    continue;
+                }
+                // The base stands on (x, y + 1), the mat cell that fruited it.
+                let charged = |dx: i32, dy: i32| {
+                    let (cx, cy) = (x + dx, y + 1 + dy);
+                    u.in_bounds(cx, cy) && {
+                        let c = before[u.idx(cx as u32, cy as u32)];
+                        c.kind == Material::Fungus as u8 && c.flags & (FLAG_COSMIC | FLAG_FRUIT) == FLAG_COSMIC
+                    }
+                };
+                let near = (-4..=4).any(|dx| (-3..=3).any(|dy| charged(dx, dy)));
+                assert_eq!(design == FRUIT_COSMIC_DESIGN, near, "seed {seed}: design {design} at ({x}, {y})");
+                let cosmic = u.cells[u.idx(x as u32, y as u32)].flags & FLAG_COSMIC != 0;
+                assert_eq!(cosmic, near, "seed {seed}: only the cone carries the charge");
+                on_plain += i32::from(near && !charged(0, 0));
+                far += i32::from(!near);
+                just_under += i32::from(!near && (-4..=4).any(|dx| charged(dx, 4)));
+            }
+        }
+    }
+    assert!(
+        on_plain > 0 && far > 0 && just_under > 0,
+        "saw {on_plain} cones on a plain cell, {far} mushrooms out of reach, {just_under} of them one row too high"
+    );
+}
+
 /// Grows a feeding mat until one mushroom stands whole, and returns where its base is.
 fn grown_mushroom(seed: u32) -> (Universe, i32, i32, u8) {
     let mut u = fungus_mat(seed, true);

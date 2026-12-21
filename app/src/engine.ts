@@ -1893,10 +1893,15 @@ class JsSandboxEngine implements SandboxEngine {
     }
     // Fruiting: a mat that is still feeding pushes up a mushroom. See update_fungus.
     if (hasFood && readU16(old, idx + 2) > FRUIT_AGE) {
-      const design = this.fruitDesign(x, y, old, next);
-      if (design >= 0 && this.chance(FRUIT_ODDS) && this.fruitFits(x, y - 1, design, old, next)) {
-        writeCellBytes(next, this.index(x, y - 1), MATERIAL.Fungus, design, 0, 0, MUSHROOM_FRUIT | MUSHROOM_BASE | (readU16(old, idx + 6) & CELL_FLAG.Cosmic));
-        return;
+      const own = this.fruitDesign(x, y, old, next);
+      if (own >= 0 && this.chance(FRUIT_ODDS)) {
+        // Looked up only on a winning roll, and rolls nothing itself.
+        const cone = this.matIsChargedNear(x, y, old);
+        const design = cone ? FRUIT_COSMIC_DESIGN : own;
+        if (this.fruitFits(x, y - 1, design, old, next)) {
+          writeCellBytes(next, this.index(x, y - 1), MATERIAL.Fungus, design, 0, 0, MUSHROOM_FRUIT | MUSHROOM_BASE | (cone ? CELL_FLAG.Cosmic : 0));
+          return;
+        }
       }
     }
     // Starvation collapse: an old fungus with nothing left to digest crumbles back
@@ -1916,6 +1921,17 @@ class JsSandboxEngine implements SandboxEngine {
       if (!petalSiteFree(old[site]) || !petalSiteFree(next[site])) return -1;
     }
     return design;
+  }
+
+  // Whether a charged cell of the mat, itself included, lies within reach. See mat_is_charged_near.
+  private matIsChargedNear(x: number, y: number, old: Uint8Array) {
+    for (let cy = Math.max(0, y - FRUIT_CHARGE_Y); cy <= Math.min(this.h - 1, y + FRUIT_CHARGE_Y); cy++) {
+      for (let cx = Math.max(0, x - FRUIT_CHARGE_X); cx <= Math.min(this.w - 1, x + FRUIT_CHARGE_X); cx++) {
+        const at = this.index(cx, cy);
+        if (old[at] === MATERIAL.Fungus && (readU16(old, at + 6) & (CELL_FLAG.Cosmic | MUSHROOM_FRUIT)) === CELL_FLAG.Cosmic) return true;
+      }
+    }
+    return false;
   }
 
   // Whether every cell of the design has room and no other mushroom is within reach. See fruit_fits.
@@ -2303,6 +2319,9 @@ const FRUIT_AGE = 60;
 const FRUIT_ODDS = 12;
 const MUSHROOM_REACH_X = 11;
 const MUSHROOM_REACH_Y = 12;
+// A mushroom rising this close to a charged mat cell is the blue cone. See lib.rs.
+const FRUIT_CHARGE_X = 4;
+const FRUIT_CHARGE_Y = 3;
 const MUSHROOM_GROWS = 2;
 const MUSHROOM_LIFE = 1800;
 const MUSHROOM_WILT = 200;

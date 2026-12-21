@@ -2141,16 +2141,18 @@ const scenarios = [
     },
   },
   (() => {
-    let lastFruit = new Set();
+    let lastFruit = new Set(), lastCharged = new Set();
     return {
     // Mushrooms (`docs/decisions/0030-moss-fungus-mushrooms.md`): fungus painted with the app's
     // brush on a wood log and on a soil bed, and a third patch fed moonwater. Each feeding mat
     // pushes up mushrooms that open whole, stand, rot and crumble back to soil; the
-    // moonwater-fed one fruits the blue cone. Seed 64 fruits the penny bun, inky cap,
-    // chanterelle and blue cone. The blue cone stands in this scene on 6 of 8 seeds, so a seed
-    // that loses it is the dice, not the rule: the interaction audit is what gates its reach.
+    // moonwater-fed one fruits the blue cone, from a plain cell beside the charge as well as
+    // from a charged one. Seed 60 fruits the fly agaric, penny bun, chanterelle and blue cone, two
+    // cones of them from plain cells. A cone stands on 13 of 16 seeds here and rises from a plain
+    // cell on 6, so a seed that loses it is the dice, not the rule: the interaction audit is what
+    // gates its reach.
     name: "fungus mats push up mushrooms that rot back to soil",
-    w: 96, h: 48, seed: 64, ticks: 3600,
+    w: 96, h: 48, seed: 60, ticks: 3600,
     paint(p) {
       for (let x = 0; x < 96; x += 2) p(x, 46, 1, M.Wall);
       for (let x = 4; x <= 40; x++) for (let y = 40; y <= 43; y++) p(x, y, 0, M.Wood);
@@ -2167,23 +2169,32 @@ const scenarios = [
       seen.designs ??= [];
       seen.whole ??= 0;
       seen.crumbled ??= 0;
-      const fruit = new Set();
+      seen.coneOnPlain ??= 0;
+      const fruit = new Set(), charged = new Set();
+      for (let i = 0; i < w * h; i++) if (cells[i * STRIDE] === M.Fungus && (cells[i * STRIDE + 6] & (CELL_FLAG.Cosmic | MUSHROOM_FRUIT)) === CELL_FLAG.Cosmic) charged.add(i);
       for (let i = 0; i < w * h; i++) {
         if (!fruitAt(i)) continue;
         fruit.add(i);
         if (!((cells[i * STRIDE + 6] | (cells[i * STRIDE + 7] << 8)) & MUSHROOM_BASE)) continue;
         const v = cells[i * STRIDE + 1], x = i % w, y = Math.floor(i / w), shape = MUSHROOM_SHAPES[v % MUSHROOM_SHAPES.length];
         if (!seen.designs.includes(v)) seen.designs.push(v);
+        if (v === 5 && !lastFruit.has(i) && !lastCharged.has(i + w)) {
+          // The charge that made it a cone: a mat cell, not a mushroom, within the rule's reach.
+          const beside = [...lastCharged].some((j) => Math.abs((j % w) - (i % w)) <= 4 && Math.abs(Math.floor(j / w) - Math.floor(i / w) - 1) <= 3);
+          if (beside) seen.coneOnPlain++;
+        }
         const open = shape.filter(([dx, dy]) => x + dx >= 0 && x + dx < w && y + dy >= 0 && fruitAt((y + dy) * w + x + dx) && cells[((y + dy) * w + x + dx) * STRIDE + 1] === v).length;
         if (open === shape.length) seen.whole++;
       }
       for (const i of lastFruit) if (!fruit.has(i) && cells[i * STRIDE] === M.Soil) seen.crumbled++;
       lastFruit = fruit;
+      lastCharged = charged;
     },
     expect(seen) {
       if (!seen.whole) return "no mushroom ever stood whole";
       if (seen.designs.length < 2) return `only ${seen.designs.length} design came up`;
       if (!seen.designs.includes(5)) return "the moonwater-fed mat fruited no blue cone";
+      if (!seen.coneOnPlain) return "no blue cone rose from a plain cell beside the charge";
       if (!seen.crumbled) return "no mushroom cell ever crumbled back to soil";
       return null;
     },

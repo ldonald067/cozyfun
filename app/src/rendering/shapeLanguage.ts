@@ -573,7 +573,9 @@ function lavaColor({ energy, time, cells, width, height, x, y }: ShapeContext) {
   while (inside < 6 && kindAt(cells, width, height, x, y - inside - 1) === MATERIAL.Lava) inside++;
   const churn = Math.sin(x * 0.35 + Math.sin(y * 0.5 + time * 0.0007) * 2 + time * 0.0009);
   const veins = Math.abs(Math.sin(x * 0.27 + y * 0.13 + time * 0.0005) + Math.sin(y * 0.41 - x * 0.09 - time * 0.0004));
-  // Lava's energy is how far it has cooled, and all of it dims on the way to stone, crust included.
+  // Lava's energy is how far it has cooled, and its heat dims on the way to stone: body, veins and the
+  // crust's cracks. The plates between them stay put, because they are already near black: cooling them
+  // too moves them 24 redmean, below what shows.
   const dimmed = 0.5 + (energy / 255) * 0.5;
   // Veins and cracks cross-fade as they move. A hard threshold made them flash on in a single frame.
   const vein = Math.max(0, Math.min(1, (0.42 - veins) / 0.24));

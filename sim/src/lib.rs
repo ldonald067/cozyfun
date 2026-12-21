@@ -258,7 +258,7 @@ const MUSHROOM_SHAPES: [&[(i32, i32)]; 6] = [
     &[(0, -1), (0, -2), (0, -3), (0, -4), (-1, -3), (1, -3), (0, -5), (-1, -4), (1, -4), (-2, -3), (2, -3), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (-3, -3), (3, -3), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4)],
 ];
 const MUSHROOM_HEADROOM: [i32; 6] = [9, 7, 8, 8, 7, 8];
-/// Which design a mat cell fruits, by its variant; a cosmic mat fruits the blue cone (5).
+/// Which design a mat cell fruits, by its variant; near a charged mat cell it is the blue cone (5).
 const FRUIT_DESIGNS: [u8; 8] = [0, 1, 2, 3, 4, 1, 3, 0];
 const FRUIT_COSMIC_DESIGN: u8 = 5;
 /// A mat cell fruits only once it is this old, so a fresh dab settles into a mat first.
@@ -268,6 +268,11 @@ const FRUIT_ODDS: u32 = 12;
 /// No mushroom stands this close to another: caps are up to 11 wide, so two never touch.
 const MUSHROOM_REACH_X: i32 = 11;
 const MUSHROOM_REACH_Y: i32 = 12;
+/// A mushroom rising this close to a charged mat cell is the blue cone. Moonwater charges only the
+/// few surface cells it touches, and a dab has room for about one mushroom, so without a reach a plain
+/// cell often wins the race. Two cells changed nothing; past four the audit's scene gains no more.
+const FRUIT_CHARGE_X: i32 = 4;
+const FRUIT_CHARGE_Y: i32 = 3;
 /// A base opens a cell on one tick in this many, so a mushroom rises over seconds, watched.
 const MUSHROOM_GROWS: u32 = 2;
 /// How long a mushroom stands, by its base's age (90 s), and then the odds a tick it rots.
@@ -2831,12 +2836,17 @@ impl Universe {
         // Fruiting: a mat that is still feeding pushes up a mushroom into the open air above
         // it, as long as there is room for one and none stands near.
         if has_food && cell.age > FRUIT_AGE {
-            if let Some(design) = self.fruit_design(x, y, cell, old, next) {
-                if self.chance(FRUIT_ODDS) && self.fruit_fits(x, y - 1, design, old, next) {
-                    let site = self.idx(x as u32, (y - 1) as u32);
-                    next[site] = Cell::new(Material::Fungus as u8, design, 0);
-                    next[site].flags = FLAG_FRUIT | FLAG_FRUIT_BASE | (cell.flags & FLAG_COSMIC);
-                    return;
+            if let Some(own) = self.fruit_design(x, y, cell, old, next) {
+                if self.chance(FRUIT_ODDS) {
+                    // Looked up only on a winning roll, and rolls nothing itself.
+                    let cone = self.mat_is_charged_near(x, y, old);
+                    let design = if cone { FRUIT_COSMIC_DESIGN } else { own };
+                    if self.fruit_fits(x, y - 1, design, old, next) {
+                        let site = self.idx(x as u32, (y - 1) as u32);
+                        next[site] = Cell::new(Material::Fungus as u8, design, 0);
+                        next[site].flags = FLAG_FRUIT | FLAG_FRUIT_BASE | if cone { FLAG_COSMIC } else { 0 };
+                        return;
+                    }
                 }
             }
         }
@@ -2865,6 +2875,19 @@ impl Universe {
             }
         }
         Some(design)
+    }
+
+    /// Whether a charged cell of the mat, itself included, lies within reach of the one at (x, y).
+    fn mat_is_charged_near(&self, x: i32, y: i32, old: &[Cell]) -> bool {
+        for cy in (y - FRUIT_CHARGE_Y).max(0)..=(y + FRUIT_CHARGE_Y).min(self.height as i32 - 1) {
+            for cx in (x - FRUIT_CHARGE_X).max(0)..=(x + FRUIT_CHARGE_X).min(self.width as i32 - 1) {
+                let other = old[self.idx(cx as u32, cy as u32)];
+                if other.kind == Material::Fungus as u8 && other.flags & (FLAG_COSMIC | FLAG_FRUIT) == FLAG_COSMIC {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Whether a mushroom of `design` standing on a base at (x, y) has room for every cell of

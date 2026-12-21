@@ -46,3 +46,4 @@ One rule stands over all of them:
 | [0029](0029-solids-break.md) | 2026-10-31; walls 2026-12-10 | Solids break the way solids break |
 | [0030](0030-moss-fungus-mushrooms.md) | 2026-12-15 and 2026-12-16 | Moss, fungus and mushrooms |
 | [0031](0031-sculpted-heads-seeds-pollen.md) | 2026-12-17 | Sculpted heads, species-true seeds, pollen tinted by its flower |
+| [0032](0032-blue-cone-reach.md) | 2026-12-21 | The blue cone rises near a charge, not only on one |

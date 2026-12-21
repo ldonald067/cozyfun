@@ -2032,11 +2032,10 @@ export const CHECKS = [
   { m: "Fungus", covers: "fungus.cosmic", role: "charges cosmic near stardust", seed: 152, ...STARDUST_ON_FUNGUS },
   { m: "Fungus", covers: "fungus.cosmic", role: "fruits the blue cone when moonwater feeds it", w: 48, h: 34, seed: 155, ticks: 3600,
     // Fungus brushed onto a soil bed and watered with moonwater a few drops at a time, as a
-    // player pouring would. The witness is a blue cone, the cosmic design, standing whole. 13
-    // of 16 seeds in three minutes: only the few surface cells the moonwater touches carry the
-    // charge, and a dab has room for about one mushroom, so now and then a plain cell wins the
-    // race. Fruiting the cone when a touching cell was charged changed no outcome on eight
-    // seeds, so the race is the rule, not a missed neighbour.
+    // player pouring would. The witness is a blue cone, the cosmic design, standing whole. 31
+    // of 32 seeds in three minutes: the moonwater charges only the few surface cells it touches,
+    // so a plain cell within FRUIT_CHARGE_X and FRUIT_CHARGE_Y of one fruits the cone too. On the
+    // one miss a fly agaric rises at the far end of the mat, with no charge near it.
     paint: (p) => { for (let x = 8; x <= 40; x++) p(x, 27, 2, M.Soil); p(24, 21, 3, M.Fungus, 55); },
     act: (p, t) => { if (t < 1600 && t % 40 === 0) p(24, 14, 1, M.Moonwater); },
     outcome: (g) => wholeMushrooms(g).filter((i) => g.cells[i * STRIDE + 1] === COSMIC_DESIGN) },
