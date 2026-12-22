@@ -1041,9 +1041,16 @@ class JsSandboxEngine implements SandboxEngine {
     if (next[idx] !== MATERIAL.Meteor) return;
     if (this.move(idx, x, y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
     if (this.move(idx, x + (this.ticks % 2 === 0 ? 1 : -1), y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
+    // Its own shower is not the ground: over a spark or another rock it hangs a tick, then follows.
+    // See update_meteor.
+    if (this.inBounds(x, y + 1)) {
+      const under = next[this.index(x, y + 1)];
+      if (under === MATERIAL.Spark || under === MATERIAL.Meteor) return;
+    }
     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
     for (const nidx of this.neighbors(x, y)) {
+      if (next[nidx] === MATERIAL.Meteor) continue; // The strike spares the rest of its shower.
       if (old[nidx] === MATERIAL.Moonwater) {
         writeCellBytes(next, nidx, MATERIAL.Stardust, old[nidx + 1], 190);
       } else if (old[nidx] === MATERIAL.Empty && this.chance(METEOR_SPLASHES_FIRE)) {
@@ -2004,6 +2011,8 @@ class JsSandboxEngine implements SandboxEngine {
     if (waterLike(movingCell[0]) && waterLike(next[target])) return false;
     // Nothing that moves deletes lava, nor oil oil — each has a sink of its own; see Universe::try_move.
     if (next[target] === MATERIAL.Lava) return false;
+    // Nor a falling rock — see Universe::try_move.
+    if (next[target] === MATERIAL.Meteor) return false;
     if (movingCell[0] === MATERIAL.Oil && next[target] === MATERIAL.Oil) return false;
     // A gas never deletes a gas — see Universe::try_move.
     if (isGas(movingCell[0]) && isGas(next[target])) return false;

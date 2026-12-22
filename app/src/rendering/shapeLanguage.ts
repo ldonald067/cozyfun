@@ -614,9 +614,10 @@ function meteorColor({ color, variant, time, cells, width, height, x, y }: Shape
   // it cannot move, but it is part of a falling mass, and a mass that renders a cold nose on
   // a warm body is two objects. At the default brush only 18% of a painted meteor has empty
   // space below it, so without this the fix covered less than a fifth of what a player makes.
+  // A rock over a spark is the fifth: it hangs there a tick until the spark is out of its way.
   const below = kindAt(cells, width, height, x, y + 1);
   const airborne = below === MATERIAL.Empty || below === MATERIAL.Smoke
-    || below === MATERIAL.Steam || below === MATERIAL.Meteor;
+    || below === MATERIAL.Steam || below === MATERIAL.Meteor || below === MATERIAL.Spark;
   let out = airborne ? color : mixRgb(color, [255, 214, 120], 0.35);
   if (airborne) {
     // No hot nose. A warm leading face (orange mixed into any cell with meteor above it) browns

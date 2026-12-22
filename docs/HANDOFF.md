@@ -1,11 +1,10 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-21.*
+carry each batch's measurements. Written 2026-12-22.*
 
-**Nothing is half done.** The last visual batch was stardust, meteor, rocket and spark (0033), renderer
-only, which the owner shipped from moving side-by-sides. One question is open with them: which meteor
-shower rule they want, if any ("What to do next", below). It is a sim change and nothing of it is built.
+**Nothing is half done.** The last batch was the meteor shower (0034), a rule change in both engines that
+the owner picked from three moving mocks: a dab of meteors now strings out and most of it lands.
 
 **What the cleanup changed about working here:**
 
@@ -40,20 +39,8 @@ The owner hits usage limits early.
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. What is next:
 
-1. **The meteor shower, on the owner's pick.** The look of these four is shipped: a calm amethyst drift, a burning tail
-   behind a dark rock, exhaust, rays, and hot-metal colour for shed sparks (0033, `rendering/wakes.ts`).
-   - **They have seen `.tmp/cosmic/show/shower-options.gif` and were recommended B.** Do not build it without
-     their answer. Of 27.3 rocks in a default dab, 2.4 reach
-     the ground today. Two things stop the rest: a rock bursts on a spark shed by the rock below it, and
-     `try_move` lets a spark or a second rock erase one that arrived in the same tick. Two scratch engines
-     fix both. **A** (`.tmp/cosmic/mockA`): rocks fall through sparks, and the dab comes down as one
-     fireball, 27.9 landing. **B** (`mockB`): a rock waits for the spark below it, so the dab strings out into a
-     shower, about 19 landing.
-   - Neither wrecks more: a wooden deck burns out under all three rules, and 1 to 3% of a sand bed goes. Both
-     leave about three times the stone (4 to 13), A twice the stardust and B three times.
-   - Building it: both engines, a cargo test, a parity scene, an interaction check from the brush, and
-     `audit:drift` on everything a meteor touches.
-2. **After that**, one shared idea: light that fades with distance, so fire lights nearby water and stone.
+1. **Light that fades with distance**, so fire lights nearby water and stone. One shared idea in the
+   renderer rather than one material at a time. Not started; show it moving before building it fully.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
@@ -138,19 +125,20 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 185 checks, bound to all 118 role ids, on the audit's seed. The last
+`npm run interaction:audit` passes 186 checks, bound to all 118 role ids, on the audit's seed. The last
 32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
 news:
 
 - **31:** `seed.germinates` grows taller fed cosmic (its bar is 11 cells now, the height only a
-  moonlit plant reaches), `meteor.impacts`, `meteor.trail`'s fanned trail, `moonwater.bursts`,
-  `fire.thaws`, `lava.quenched` "water never deletes the lava it meets", `ember.quenched`'s
+  moonlit plant reaches), `fire.thaws`, `lava.quenched` "water never deletes the lava it meets", `ember.quenched`'s
   doused-log cloud, both `oil.ignites` checks, and `stem.footing`'s stalk check (was 27).
 - **30:** `ice.condenses` "takes the steam's heat", `flower.opens` "opens a tulip into a cup"
-  and "opens a sunflower whole" (on each one's two misses no plant of that species grew), and
-  `meteor.shocked`.
+  and "opens a sunflower whole" (on each one's two misses no plant of that species grew).
 - **27:** `fire.dries`'s ember check.
-- **25:** `meteor.vitrifies`.
+- **26:** `meteor.trail`'s fanned trail. A shower is wider now, so on the other six a rock lands on the ledge
+  before a spark reaches the fuse.
+
+The other meteor checks pass 32 of 32 since the shower, taken 2026-12-22.
 
 The mushroom checks pass 32 of 32 (a feeding mat pushes them up) and 31 of 32 (the blue cone; on its one
 miss a fly agaric rises at the far end of the mat, with no charge near it), taken 2026-12-21. Each batch re-measures only the checks it moves, so
@@ -159,9 +147,9 @@ a number that differs from this list may be old rather than new.
 ## The design canvas
 
 **"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
-is up to date as of 2026-12-21. It has the eight species, a poppy's life and its weather, October beside
+is up to date as of 2026-12-22. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
-material; the closed October shortlist; and the next batch with its measurements. Every plant and scene
+material; the closed October shortlist; and stardust, meteor, rocket and spark, before and after. Every plant and scene
 on it was played by the engine, not drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
@@ -239,6 +227,11 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **The meteor shower:** `.tmp/shower/` — `fate.mjs` (where each rock of a dab ends up, today against the
+  build), `census.mjs <0|1|2>` (showers through every material, counting erased rocks), `who.mjs` (which rule
+  took each one, on an instrumented copy of the engine), `weather.mjs` (twenty minutes of the room that rains
+  meteors), `fuse.mjs`, `spring.mjs`, `sab.py` (the rule broken five ways, on copies), `film.mjs` + `film.py`,
+  `lanes.sh` (the gate in four lanes).
 - **Stardust, meteor, rocket and spark:** `.tmp/cosmic/` — `film.mjs` + `sheet.py` (today against the build,
   same dice, glow and streaks included), `reel.py` (the owner's GIFs; its palette is cut from distinct colours,
   or the oranges come out brown), `palette.mjs` (dust palettes against every neighbour in play), `shower.mjs`

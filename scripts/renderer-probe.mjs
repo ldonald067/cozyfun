@@ -773,6 +773,7 @@ function assertFloor(label, floor, worst, detail) {
     [MATERIAL.Smoke, false, "smoke"],
     [MATERIAL.Steam, false, "steam"],
     [MATERIAL.Meteor, true, "the interior of its own mass"],
+    [MATERIAL.Spark, false, "a spark it hangs over"],
     [MATERIAL.Empty, true, "the leading face of a mass"],
   ];
   const rocks = [];

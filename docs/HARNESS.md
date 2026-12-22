@@ -746,6 +746,11 @@ the end). Rendered at play zoom the two pours are nearly indistinguishable, sinc
 is a one-cell-wide thread either way and most of the difference is steam already high above
 the pool. The water budget is unchanged (spring 7.2%, pour 82%, pond 94%).
 
+**Nothing overwrites a falling meteor** (`docs/decisions/0034-meteor-shower.md`). It needs no new
+sink, because a rock always ends where it lands. Its witness counts rocks: each tick the number may
+fall only by the rocks that turned to new stone or stardust in their own cell. That catches a rock
+erased by any mover, and by the strike of a rock landing beside it, which is a reaction and not a move.
+
 **A mote never overwrites water** (20E, the last step). Pollen and stardust float rather
 than sink, so they move with `try_move`, and one landing on water that had just flowed into
 its path deleted it — 109 pollen over water and 86 stardust over moonwater. Both are 0 now; the

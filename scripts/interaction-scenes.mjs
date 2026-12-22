@@ -979,9 +979,10 @@ export const CHECKS = [
     // against the line as it settled, and only while no meteor has yet STOPPED beside the ledge
     // (turned to stone or stardust there): a meteor knocked sideways by earlier debris can land
     // on the ledge's end and light the fuse with its impact, which is not a trail passing. The
-    // real board's height keeps the debris pile far below the ledge. 31 of 32; on the other a
-    // meteor landed on the ledge first. 0 of 32 with trail sparks flying straight down only in
-    // the JS mirror. One meteor alone lights it on 2 of 32 at this distance.
+    // real board's height keeps the debris pile far below the ledge. 26 of 32; on the others a
+    // meteor landed on the ledge first, as a shower spreads while it falls. 0 of 32 with trail
+    // sparks flying straight down only in the JS mirror. One meteor alone lights it on 2 of 32 at
+    // this distance.
     paint: (p) => { for (let x = 26; x <= 38; x++) p(x, 60, 1, M.Rocket); for (let x = 24; x <= 40; x++) p(x, 62, 0, M.Wall); },
     act: (p, t) => { if (t % 30 === 1 && t <= 720) p(19, 8, 0, M.Meteor); },
     outcome: (g, before, memo, prev) => {
@@ -2200,6 +2201,22 @@ export const CHECKS = [
       memo.fell ??= new Set();
       for (const i of g.all(M.Meteor)) if (g.xyOf(i)[1] > 7) memo.fell.add(i);
       return [...memo.fell].filter((i) => g.kindOf(i) === M.Meteor);
+    } },
+  { m: "Meteor", covers: "meteor.falls", role: "a shower reaches the ground", w: 80, h: 140, seed: 176, ticks: 400,
+    // One dab at the default brush and the board's height. The witness is where rocks came down, and
+    // it counts only once a third of those painted have: a rock's own cell turned to new stone or
+    // stardust at the ground. 47 to 81% get there on 32 seeds; when a rock burst on its own shower's
+    // sparks, 4 to 24% did.
+    paint: (p) => { for (let x = 0; x < 80; x += 2) p(x, 138, 1, M.Wall); p(40, 10, 4, M.Meteor, 55); },
+    outcome: (g, before, memo, prev) => {
+      memo.sites ??= new Set();
+      memo.landed ??= 0;
+      memo.painted ??= g.all(M.Meteor).length;
+      for (let i = 130 * g.w; i < g.size; i++) {
+        const fresh = (g.cells[i * STRIDE + 2] | (g.cells[i * STRIDE + 3] << 8)) === 0;
+        if (prev?.kindOf(i) === M.Meteor && fresh && (g.kindOf(i) === M.Stone || g.kindOf(i) === M.Stardust)) { memo.sites.add(i); memo.landed++; }
+      }
+      return memo.landed * 3 < memo.painted ? [] : [...memo.sites].filter((i) => g.kindOf(i) !== M.Empty);
     } },
   { m: "Meteor", covers: "meteor.shocked", role: "is shocked into scorched stone by water", w: 30, h: 34, seed: 120, ticks: 900,
     // A pond, then a meteor dropped into it, at the default brush. The witness is the stone

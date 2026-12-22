@@ -1887,6 +1887,42 @@ const scenarios = [
     },
   },
   {
+    // A dab of meteors at the app's own density, falling the height of the board through its own
+    // sparks: rocks hang over a spark or another rock and follow, and none is erased on the way.
+    name: "a dab of meteors comes down as a shower",
+    w: 48, h: 110, seed: 71, ticks: 220,
+    paint(p) {
+      for (let x = 0; x < 48; x += 2) p(x, 107, 1, M.Wall);
+      p(24, 10, 4, M.Meteor, 55);
+    },
+    observe(seen, cells, w, h) {
+      seen.painted ??= 0; seen.hung ??= 0; seen.landed ??= 0; seen.erased ??= 0;
+      const rocks = (c) => { let n = 0; for (let i = 0; i < w * h; i++) if (c[i * STRIDE] === M.Meteor) n++; return n; };
+      const now = rocks(cells);
+      if (seen.was) {
+        let ended = 0;
+        for (let i = 0; i < w * h; i++) {
+          const o = i * STRIDE;
+          if (seen.was[o] !== M.Meteor) continue;
+          const age = cells[o + 2] | (cells[o + 3] << 8);
+          if (age === 0 && (cells[o] === M.Stone || cells[o] === M.Stardust)) { ended++; if (i / w >= 100) seen.landed++; }
+          // It held its place: no rock above it could have moved in after it left.
+          else if (cells[o] === M.Meteor && ![i - w - 1, i - w, i - w + 1].some((q) => q >= 0 && seen.was[q * STRIDE] === M.Meteor)
+            && [M.Spark, M.Meteor].includes(cells[(i + w) * STRIDE])) seen.hung++;
+        }
+        seen.erased += seen.count - ended - now;
+      } else seen.painted = now;
+      Object.defineProperty(seen, "was", { value: cells.slice(), configurable: true });
+      seen.count = now;
+    },
+    expect(seen) {
+      if (seen.erased) return `${seen.erased} rocks were erased in the air`;
+      if (seen.count) return `${seen.count} rocks never came down`;
+      if (seen.hung < 5) return `only ${seen.hung} rocks ever hung over a spark or a rock`;
+      return seen.landed * 2 > seen.painted ? null : `only ${seen.landed} of ${seen.painted} rocks reached the ground`;
+    },
+  },
+  {
     // A meteor falls past a fuse laid on a ledge two cells from its path. Its trail fans: each
     // spark is thrown down, down-left or down-right by a roll both engines must take in step,
     // and on this seed one reaches the fuse and lights it, far above where the meteor lands.

@@ -4128,6 +4128,95 @@ fn a_meteor_trail_fans_down_and_out() {
     );
 }
 
+/// Plays a shower to its end and returns (rocks painted, rocks that came down below `ground`),
+/// holding it to the rule on the way: a rock ends as the stone or stardust it makes of its own cell,
+/// so the count of rocks never drops by more than that.
+fn play_shower(u: &mut Universe, ground: u32, mut traffic: impl FnMut(&mut Universe, u32)) -> (usize, usize) {
+    let painted = count_kind(u, Material::Meteor);
+    let mut landed = 0;
+    for tick in 0..260 {
+        traffic(u, tick);
+        let before = u.cells.clone();
+        u.tick();
+        let mut ended = 0;
+        for (i, was) in before.iter().enumerate().filter(|(_, c)| c.kind == Material::Meteor as u8) {
+            let now = u.cells[i];
+            if now.age == 0 && (now.kind == Material::Stone as u8 || now.kind == Material::Stardust as u8) {
+                assert_eq!(now.variant, was.variant, "what a rock leaves is made of the rock");
+                let under = u.cells.get(i + u.width as usize).map_or(0, |c| c.kind);
+                assert_ne!(under, Material::Meteor as u8, "tick {tick}: a rock burst on a rock still falling");
+                ended += 1;
+                landed += usize::from(i as u32 / u.width >= ground);
+            }
+        }
+        let rocks = before.iter().filter(|c| c.kind == Material::Meteor as u8).count();
+        assert_eq!(count_kind(u, Material::Meteor), rocks - ended, "tick {tick}: a falling rock was erased");
+    }
+    assert_eq!(count_kind(u, Material::Meteor), 0, "every rock comes down in the end, none hangs");
+    (painted, landed)
+}
+
+/// A dab at the default brush comes down as a shower. Its rocks used to burst on the sparks shed by
+/// the rocks below them, and to erase each other: 3 of 28 reached the ground.
+#[test]
+fn a_meteor_shower_comes_down() {
+    let (mut painted, mut landed) = (0, 0);
+    for seed in 1..=8 {
+        let mut u = Universe::new(80, 140, seed);
+        for x in 0..80 {
+            set_cell(&mut u, x, 138, Material::Wall);
+        }
+        u.paint(40, 10, 4, Material::Meteor as u8, 55);
+        let (p, l) = play_shower(&mut u, 130, |_, _| ());
+        painted += p;
+        landed += l;
+    }
+    assert!(landed * 2 > painted, "most of a shower should reach the ground: {landed} of {painted}");
+}
+
+/// Falling through whatever else is in the air, a rock is still not erased by any of it.
+#[test]
+fn nothing_that_moves_erases_a_falling_rock() {
+    for (seed, stuff) in [Material::Sand, Material::Stardust, Material::Smoke, Material::Oil, Material::Seed]
+        .into_iter()
+        .enumerate()
+    {
+        let mut u = Universe::new(60, 100, seed as u32 + 1);
+        for x in 0..60 {
+            set_cell(&mut u, x, 98, Material::Wall);
+        }
+        u.paint(30, 10, 4, Material::Meteor as u8, 55);
+        play_shower(&mut u, 90, |u, tick| {
+            // Beside the shower and crossing it, never painted over a rock.
+            if tick < 60 {
+                for x in [22, 26, 34, 38] {
+                    let at = u.idx(x, 6 + tick);
+                    if u.cells[at].is_empty() {
+                        set_cell(u, x, 6 + tick, stuff);
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// Rocks falling among moonwater and sand drop into cells those have just left. A rock landing beside
+/// one must not strike what used to be there.
+#[test]
+fn a_landing_rock_spares_the_rocks_beside_it() {
+    for stuff in [Material::Moonwater, Material::Sand] {
+        for seed in 1..=10 {
+            let mut u = Universe::new(60, 70, seed);
+            for x in 0..60 {
+                set_cell(&mut u, x, 68, Material::Wall);
+            }
+            u.paint(30, 14, 9, stuff as u8, 55);
+            u.paint(30, 12, 7, Material::Meteor as u8, 55);
+            play_shower(&mut u, 60, |_, _| ());
+        }
+    }
+}
+
 /// A slick on a wall shelf, held in by walls at either end.
 fn oil_shelf(u: &mut Universe, flags: u16) {
     for y in 10..=17 {

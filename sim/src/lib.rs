@@ -3042,6 +3042,17 @@ impl Universe {
             self.leave_meteor_trail(idx, next);
             return;
         }
+        // Its own shower is not the ground. A rock with a spark or another rock under it hangs a tick
+        // and then follows, which is what strings a dab out into a shower. Taken for a landing, the
+        // sparks shed by the lowest rocks burst nearly all the rest in the air: 3 of 28 in a default
+        // dab came down (`docs/decisions/0034-meteor-shower.md`). It cannot hang for long: a spark
+        // burns out, and the lowest rock lands.
+        if self.in_bounds(x, y + 1) {
+            let under = next[self.idx(x as u32, (y + 1) as u32)].kind;
+            if under == Material::Spark as u8 || under == Material::Meteor as u8 {
+                return;
+            }
+        }
 
         next[idx] = if self.chance(METEOR_LEAVES_STARDUST) {
             Cell::new(Material::Stardust as u8, cell.variant, 180)
@@ -3049,6 +3060,11 @@ impl Universe {
             Cell::new(Material::Stone as u8, cell.variant, 0)
         };
         for nidx in self.neighbor_indices(x, y) {
+            // The strike spares the rest of its shower: a rock can have dropped this tick into a cell
+            // that `old` still shows as air, moonwater or sand.
+            if next[nidx].kind == Material::Meteor as u8 {
+                continue;
+            }
             if old[nidx].kind == Material::Moonwater as u8 {
                 next[nidx] = Cell::new(Material::Stardust as u8, old[nidx].variant, 190);
             } else if old[nidx].is_empty() && self.chance(METEOR_SPLASHES_FIRE) {
@@ -3314,6 +3330,11 @@ impl Universe {
         // cools (`LAVA_DEEP_COOLS`). A meteor's impact can still write fire over lava that moved
         // this tick (`update_meteor`); no mover can.
         if target_next.kind == Material::Lava as u8 {
+            return false;
+        }
+        // Nor a falling rock, or the rocks and sparks of one shower eat each other on the way down
+        // (`docs/decisions/0034-meteor-shower.md`). A rock ends where it lands.
+        if target_next.kind == Material::Meteor as u8 {
             return false;
         }
         // Nor oil oil, or a pour shrinks to a few dots within seconds. Its sink spares a slick:
