@@ -109,7 +109,9 @@ A dark basalt, rune-carved block with a chiselled rim whose lit and shadowed fac
 
 ### Nearby light
 
-Hot and cosmic materials (including flying sparks) can tint adjacent cells without changing simulation state.
+Three things, from closest to furthest. **Contact:** a cell touching heat or cosmic matter changes its own drawing, in `shapeLanguage.ts` (`HOT_LIGHT_KINDS`). **Cast light:** `rendering/castLight.ts` works out how much light reaches every cell and lays it on the surface there; it crosses air and clear things, fades, and stops at solids, so walls cast shadows. **Haze:** the blurred glow canvas over everything, which fogs the air and passes through walls.
+
+Cast light runs once in `renderer.ts`, after every cell is coloured and before the streaks, so `colorForCell` alone does not show it: a harness that wants the picture a player sees must go through `renderSandbox`, as gate "light that lands on things" in `renderer:probe` does. `burns` says how bright a material is, `takes` how much of the light shows on it, `clarity` what lets it through. A new glowing material needs a line in `burns`, and one told by its hue needs a share in `takes`. Why: [0035](decisions/0035-light-lands-on-things.md).
 
 ### Interaction cues
 

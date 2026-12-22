@@ -49,3 +49,4 @@ One rule stands over all of them:
 | [0032](0032-blue-cone-reach.md) | 2026-12-21 | The blue cone rises near a charge, not only on one |
 | [0033](0033-fast-lights-leave-streaks.md) | 2026-12-21 | Fast lights leave streaks, and stardust is calm amethyst |
 | [0034](0034-meteor-shower.md) | 2026-12-22 | A dab of meteors comes down as a shower |
+| [0035](0035-light-lands-on-things.md) | 2026-12-22 | Light lands on things, fades, and stops at walls |

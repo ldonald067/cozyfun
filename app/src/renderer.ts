@@ -1,5 +1,6 @@
 import type { SandboxEngine } from "./engine";
 import { CELL_STRIDE, MATERIAL } from "./materials";
+import { castLight, layLight } from "./rendering/castLight";
 import { readU16 } from "./rendering/cells";
 import { colorForCell, glowColorFor, glowIntensity, hasGlow } from "./rendering/materialColor";
 import { paintNightWash } from "./rendering/nightWash";
@@ -66,6 +67,8 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       glow.data[pixelOffset + 3] = intensity;
     }
   }
+
+  layLight(castLight(cells, width, height), cells, width, time, base.data);
 
   // Streaks go over open air only, once every cell is down. Where two cross, the stronger shows.
   for (const i of lights) {

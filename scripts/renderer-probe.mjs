@@ -2135,6 +2135,220 @@ function assertFloor(label, floor, worst, detail) {
     "The heat scale is for sparks that were shed; a shell keeps the festival's four hues.");
 }
 
+// ------------------------------------------------------------------ light that lands on things
+//
+// Judged on whole frames from `renderSandbox`, against the same cells through `colorForCell`, which
+// knows nothing of the light. Calling the light module alone would pass with the renderer no longer
+// calling it.
+{
+  const lit = compileApp("probe-cast-light", ["renderer.ts", "engine.ts", "materials.ts"]);
+  const { createFallbackEngine } = lit.load("engine");
+  const { renderSandbox } = lit.load("renderer");
+  const { airColor } = lit.load("rendering/shapeLanguage");
+  const W = 150, H = 80, BRUSH = 55, FLOOR = 76;
+  globalThis.window ??= { devicePixelRatio: 1 };
+  const canvas = () => {
+    const held = { width: 0, height: 0, clientWidth: 1, clientHeight: 1, frame: null };
+    const still = () => {};
+    const ctx = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: (image) => { held.frame = image.data; }, clearRect: still, save: still, restore: still, scale: still, fillRect: still };
+    held.getContext = () => ctx;
+    return held;
+  };
+  const targets = { base: canvas(), glow: canvas(), motes: canvas() };
+  /** What the app draws, and what each cell looks like with no light on it. */
+  const look = (e, time) => {
+    const c = e.getCellBytes().slice();
+    renderSandbox(e, targets, time);
+    const px = targets.base.frame, kind = (i) => c[i * 8];
+    const plain = (i) => { const o = i * 8; return colorForCell({ kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8), time, cells: c, width: W, height: H, x: i % W, y: Math.floor(i / W) }); };
+    const shown = (i) => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
+    const air = (i) => airColor(c, W, H, i % W, Math.floor(i / W), time).every((v, a) => Math.abs(v - px[i * 4 + a]) <= 1);
+    return { kind, plain, shown, air, by: (i) => redmean(shown(i), plain(i)) };
+  };
+  const median = (list) => (list.length ? [...list].sort((a, b) => a - b)[list.length >> 1] : 0);
+  const block = (e, kind, x0, x1, y0, y1) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) e.paint(x, y, 0, kind, 100); };
+  const floorOf = (e) => { for (let x = 0; x < W; x++) e.paint(x, FLOOR + 1, 1, MATERIAL.Wall, 100); };
+
+  // A campfire on a wide floor, with a tall wall to one side of it: the same floor at the same distance
+  // in the open and in the wall's shadow.
+  const FIRE = 75, at = { near: [10, 14], middle: [24, 30], far: [60, 70] }, open = { near: [], middle: [], far: [] }, shade = [];
+  let steadyCells = 0, moved = 0;
+  for (const seed of [1, 2, 3]) {
+    const e = createFallbackEngine(W, H, seed);
+    floorOf(e);
+    block(e, MATERIAL.Wall, FIRE + 17, FIRE + 19, 34, FLOOR - 1);
+    block(e, MATERIAL.Wood, FIRE - 6, FIRE + 6, FLOOR - 5, FLOOR - 1);
+    let was = null;
+    for (let t = 0; t < 64; t++) {
+      if (t % 4 === 0) e.paint(FIRE - 5 + (t * 5) % 11, FLOOR - 8, 2, MATERIAL.Fire, BRUSH);
+      e.tick();
+      if (t < 20) continue;
+      const seen = look(e, 1000 + t * 50), row = new Map();
+      for (const [name, [from, to]] of Object.entries(at)) {
+        for (let d = from; d <= to; d++) {
+          const left = FLOOR * W + FIRE - d, right = FLOOR * W + FIRE + d;
+          if (seen.kind(left) === MATERIAL.Wall) { open[name].push(seen.by(left)); row.set(left, seen.shown(left)); }
+          if (name === "middle" && seen.kind(right) === MATERIAL.Wall) shade.push(seen.by(right));
+        }
+      }
+      if (was) for (const [i, now] of row) { if (!was.has(i)) continue; steadyCells++; moved += redmeanDistance(now, was.get(i)); }
+      was = row;
+    }
+  }
+  const [near, middle, far, dark] = [open.near, open.middle, open.far, shade].map(median);
+  note(`\nLight on a floor beside a campfire: ${near.toFixed(0)} at 10-14 cells, ${middle.toFixed(0)} at 24-30, ${far.toFixed(0)} at 60-70, ${dark.toFixed(0)} at 24-30 behind a wall (${open.near.length + open.middle.length + open.far.length + shade.length} cells seen)`);
+  const shimmer = moved / Math.max(1, steadyCells);
+  note(`Lit floor moves ${shimmer.toFixed(2)} from one tick to the next, over ${steadyCells} cells`);
+  if (Math.min(open.near.length, open.middle.length, open.far.length, shade.length, steadyCells) < 600) failures.push("light: too few floor cells seen beside the campfire to prove anything");
+  assertFloor("firelight on a floor 10 to 14 cells away", 90, Math.round(near), "Below about 45 nobody sees that the fire lights anything.");
+  assertFloor("firelight fades: the floor near the fire, less the floor at 24 to 30 cells", 40, Math.round(near - middle), "A light that does not fade is a tint on the whole board.");
+  assertFloor("firelight is spent: 10 less what is left at 60 to 70 cells", 0, Math.round(10 - far), "One campfire must not light the far side of the board.");
+  assertFloor("a wall's shadow: floor in the open, less floor at the same distance behind it", 40, Math.round(middle - dark), "Light that comes through walls is the haze again.");
+  assertFloor("firelight holds steady: 40 less ten times what a lit floor moves in a tick", 0, Math.round(40 - 10 * shimmer), "Flames flicker. A yard that pulses with them is tiring to look at.");
+
+  // Lava beside a pond, and a moonwater pool on its own.
+  {
+    const e = createFallbackEngine(W, H, 4), warm = [], untouched = { air: 0, burning: 0 };
+    let water = 0, glints = 0, blue = 0;
+    floorOf(e);
+    for (const x of [30, 58, 60, 100]) block(e, MATERIAL.Wall, x, x + 1, 60, FLOOR - 1);
+    for (let x = 34; x < 57; x += 3) for (const y of [58, 62, 66, 70, 74]) e.paint(x, y, 2, MATERIAL.Lava, 100);
+    for (let x = 64; x < 98; x += 3) for (const y of [62, 66, 70, 74]) e.paint(x, y, 2, MATERIAL.Water, 100);
+    for (let t = 0; t < 120; t++) {
+      e.tick();
+      if (t < 60 || t % 10) continue;
+      const time = 1000 + t * 50, seen = look(e, time);
+      for (let i = 0; i < W * H; i++) {
+        const k = seen.kind(i), x = i % W;
+        if (k === MATERIAL.Lava && seen.by(i) > 3) untouched.burning++;
+        if (k === MATERIAL.Empty && !seen.air(i)) untouched.air++;
+        if (k === MATERIAL.Water && x < 85) {
+          water++;
+          const [r, , b] = seen.shown(i);
+          if (seen.by(i) >= 45 && r > seen.plain(i)[0] + 40) glints++;
+          if (b > r) blue++;
+        }
+      }
+    }
+    if (water < 1500) failures.push(`light on water: only ${water} water cells seen near the lava`);
+    note(`Light on a pond beside lava: ${water} cells, ${(100 * glints / water).toFixed(0)}% glint, ${(100 * blue / water).toFixed(0)}% still blue`);
+    assertFloor("lava's light glints on a pond beside it (% of its cells)", 5, Math.floor(100 * glints / Math.max(1, water)), "Water is what firelight shows on best.");
+    assertFloor("and the pond stays blue (%)", 88, Math.floor(100 * blue / Math.max(1, water)), "A pond lit all over reads as mud.");
+    if (untouched.air) failures.push(`light: ${untouched.air} cells of open air were painted. Air is the night showing through, and light lands on things.`);
+    if (untouched.burning) failures.push(`light: ${untouched.burning} lava cells were lit by their own light. What burns keeps its own colour.`);
+  }
+  {
+    const e = createFallbackEngine(W, H, 5), rim = [];
+    let own = 0, pool = 0;
+    floorOf(e);
+    for (const x of [30, 100]) block(e, MATERIAL.Wall, x, x + 2, 50, FLOOR - 1);
+    for (let x = 35; x < 98; x += 3) for (const y of [56, 62, 68, 73]) e.paint(x, y, 2, MATERIAL.Moonwater, 100);
+    for (let t = 0; t < 60; t++) e.tick();
+    const seen = look(e, 4000);
+    for (let i = 0; i < W * H; i++) {
+      if (seen.kind(i) === MATERIAL.Moonwater) { pool++; if (seen.by(i) > 3) own++; }
+      if (seen.kind(i) === MATERIAL.Wall && i % W >= 30 && i % W <= 32 && Math.floor(i / W) >= 60 && Math.floor(i / W) < FLOOR) rim.push(seen.by(i));
+    }
+    if (pool < 800 || rim.length < 40) failures.push(`light from moonwater: only ${pool} pool and ${rim.length} wall cells seen`);
+    if (own) failures.push(`light: ${own} moonwater cells were lit by their own light, which washes a pool white`);
+    note(`Moonwater lights the wall that holds it by ${median(rim).toFixed(0)}`);
+    assertFloor("moonwater is a glow and not a lamp: 45 less what it does to its own wall", 0, Math.round(45 - median(rim)), "Pools are large and always lit, so a bright one whitewashes the walls round it.");
+  }
+
+  // Paused, a frame is drawn with no tick between: the light must follow the brush, both ways.
+  {
+    const e = createFallbackEngine(W, H, 6), i = FLOOR * W + 60;
+    floorOf(e);
+    for (let t = 0; t < 5; t++) e.tick();
+    block(e, MATERIAL.Water, 100, 120, 60, 70);
+    const same = (seen, j) => (seen.kind(j) === MATERIAL.Empty ? seen.air(j) : seen.plain(j).every((v, a) => v === seen.shown(j)[a]));
+    const cells = () => { const seen = look(e, 2000); let n = 0; for (let j = 0; j < W * H; j++) if (!same(seen, j)) n++; return { n, there: seen.by(i) }; };
+    const before = cells();
+    e.paint(60, 66, 3, MATERIAL.Lava, 100);
+    const during = cells();
+    e.paint(60, 66, 5, MATERIAL.Empty, 100);
+    const after = cells();
+    if (before.n || after.n) failures.push(`light: ${before.n} cells were lit before anything burned and ${after.n} after it was erased. A board with no light must draw exactly as it does without this.`);
+    if (during.there < 45) failures.push(`light: lava painted while paused changed the floor under it by ${during.there.toFixed(0)}. The light must follow the brush, not the clock.`);
+  }
+
+  // One burning cell is a glimmer and a fire is a light, at the same height over the same floor.
+  {
+    const under = (radius, keep) => {
+      const e = createFallbackEngine(W, H, 8);
+      floorOf(e);
+      e.paint(60, FLOOR - 10, radius, MATERIAL.Fire, 100);
+      const c = e.getCellBytes().slice();
+      let burning = 0;
+      // The smallest brush lays a cross of five, so the lone flame is that with the other four put out.
+      for (let i = 0; i < W * H; i++) if (c[i * 8] === MATERIAL.Fire && ++burning > keep) c.fill(0, i * 8, i * 8 + 8);
+      if (burning < 5) failures.push(`light: ${burning} flames painted, so the lone flame proves nothing`);
+      return look({ width: () => W, height: () => H, getCellBytes: () => c }, 2000).by(FLOOR * W + 60);
+    };
+    const [one, many] = [under(0, 1), under(4, Infinity)];
+    note(`Ten cells under one burning cell the floor moves ${one.toFixed(0)}, under a fire ${many.toFixed(0)}`);
+    assertFloor("a lone flame is a glimmer: 45 less what it does to the floor under it", 0, Math.round(45 - one), "If every spark lit the yard, a shell would light it like day.");
+    assertFloor("a fire lights the floor under it", 90, Math.round(many), "Many flames together have to add up to more than one.");
+  }
+
+  // Everything below is about a look and not about play, so its boards are laid by hand, with the
+  // variants `paint` would give them.
+  const laid = (put) => {
+    const c = new Uint8Array(W * H * 8);
+    put((x, y, kind, energy = 0, age = 200, flags = 0) => { const o = (y * W + x) * 8; c.set([kind, ((x * 73856093) ^ (y * 19349663)) & 7, age & 255, age >> 8, energy & 255, energy >> 8, flags & 255, flags >> 8], o); });
+    return { width: () => W, height: () => H, getCellBytes: () => c };
+  };
+  const meanOf = (seen, x0, x1, y0, y1, how = "shown") => { const t = [0, 0, 0], n = (x1 - x0 + 1) * (y1 - y0 + 1); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) seen[how](y * W + x).forEach((v, a) => { t[a] += v / n; }); return t; };
+
+  // Every light there is, as a 9x5 block five cells over a floor, and each of them gone out.
+  {
+    const { WELLSPRING_TINTS } = lit.load("rendering/shapeLanguage");
+    const floorUnder = (kind, energy, age) => { const seen = look(laid((put) => { for (let x = 0; x < W; x++) put(x, FLOOR, MATERIAL.Wall); for (let x = 71; x < 80; x++) for (let y = FLOOR - 10; y < FLOOR - 5; y++) put(x, y, kind, energy, age); }), 2000); return median([72, 73, 74, 75, 76, 77, 78].map((x) => seen.by(FLOOR * W + x))); };
+    const LIGHTS = [["fire", MATERIAL.Fire, 200, 5, 90], ["lava", MATERIAL.Lava, 200, 40, 90], ["a meteor", MATERIAL.Meteor, 200, 5, 90], ["a lit rocket", MATERIAL.Rocket, 200, 5, 90], ["sparks", MATERIAL.Spark, 200, 2, 60], ["a hot ember", MATERIAL.Ember, 220, 40, 90], ["fresh glass", MATERIAL.Glass, 0, 5, 60], ["stardust", MATERIAL.Stardust, 100, 40, 45], ["an attuned spring", MATERIAL.Wellspring, MATERIAL.Lava, 200, 45], ["moonwater", MATERIAL.Moonwater, 100, 40, 8]];
+    const got = LIGHTS.map(([name, kind, energy, age, floor]) => { const by = floorUnder(kind, energy, age); assertFloor(`${name} lights the floor five cells under it`, floor, Math.round(by), "A glowing material that lights nothing is back to being a haze."); return `${name} ${by.toFixed(0)}`; });
+    note(`A floor five cells under each light: ${got.join(", ")}`);
+    if (!WELLSPRING_TINTS[MATERIAL.Lava]) failures.push("light: lava no longer attunes a spring, so the spring's own check proves nothing");
+    for (const [name, kind, energy, age] of [["a rocket nobody lit", MATERIAL.Rocket, 0, 200], ["cold char", MATERIAL.Ember, 0, 200], ["cooled glass", MATERIAL.Glass, 0, 200], ["a dormant spring", MATERIAL.Wellspring, 0, 200], ["a flower", MATERIAL.Flower, 200, 200]]) {
+      const by = floorUnder(kind, energy, age);
+      if (by > 0) failures.push(`light: ${name} lights the floor under it by ${by.toFixed(0)}`);
+    }
+  }
+
+  // Water's glints drift on a board that holds still, and nothing else on it moves with the clock.
+  {
+    const still = laid((put) => { for (let x = 0; x < W; x++) put(x, FLOOR, MATERIAL.Wall); for (let x = 40; x < 60; x++) for (let y = 60; y < FLOOR; y++) { put(x, y, MATERIAL.Lava, 200, 40); put(x + 24, y, MATERIAL.Water, 100); } });
+    const one = look(still, 2000), two = look(still, 2700), hot = (seen, i) => seen.shown(i)[0] > seen.plain(i)[0] + 40;
+    let came = 0, wall = 0;
+    for (let y = 60; y < FLOOR; y++) for (let x = 64; x < 84; x++) if (hot(one, y * W + x) !== hot(two, y * W + x)) came++;
+    for (let x = 0; x < W; x++) wall = Math.max(wall, redmean(one.shown(FLOOR * W + x), two.shown(FLOOR * W + x)));
+    assertFloor("the glints on a lit pond drift (cells changed in 0.7 s)", 8, came, "Glints that hold still are orange bricks.");
+    if (wall > 0) failures.push(`light: a lit wall changed by ${wall} with nothing on the board moving`);
+  }
+
+  // Ten cells over a floor of lava, every pair a player tells apart is still two things.
+  {
+    const lit10 = (kind, energy, flags, age = 200) => { const seen = look(laid((put) => { for (let x = 0; x < W; x++) for (let y = 60; y < 65; y++) put(x, y, MATERIAL.Lava, 200, 40); for (let x = 65; x < 85; x++) for (let y = 40; y < 50; y++) put(x, y, kind, energy, age, flags); }), 700); return { now: meanOf(seen, 65, 84, 40, 49), was: meanOf(seen, 65, 84, 40, 49, "plain") }; };
+    const M = MATERIAL, F = CELL_FLAG, PAIRS = [
+      ["dry and wet soil", [M.Soil, 0, 0], [M.Soil, 200, F.Wet]], ["dry and wet sand", [M.Sand, 0, 0], [M.Sand, 200, F.Wet]], ["dry and wet moss", [M.Moss, 0, 0], [M.Moss, 220, F.Wet]], ["dry and wet seed", [M.Seed, 0, 0], [M.Seed, 200, F.Wet]],
+      ["sand and sandstone", [M.Sand, 0, 0], [M.Stone, 0, F.Bedded]], ["stone and frozen stone", [M.Stone, 0, 0], [M.Stone, 0, F.Frozen]], ["soil and frozen soil", [M.Soil, 0, 0], [M.Soil, 0, F.Frozen]], ["stone and etched stone", [M.Stone, 0, 0], [M.Stone, 0, F.Cosmic]], ["moss and starlit moss", [M.Moss, 60, 0], [M.Moss, 60, F.Cosmic]],
+      ["soil and scorched soil", [M.Soil, 0, 0], [M.Soil, 0, F.Scorched]], ["wood and scorched wood", [M.Wood, 0, 0], [M.Wood, 0, F.Scorched]], ["wood and cold char", [M.Wood, 0, 0], [M.Ember, 0, 0]], ["wood and lava", [M.Wood, 0, 0], [M.Lava, 200, 0]], ["a rocket and lava", [M.Rocket, 0, 0], [M.Lava, 200, 0]],
+      ["a dormant spring and one holding lava", [M.Wellspring, 0, 0], [M.Wellspring, M.Lava, 0]], ["a dormant spring and one holding fire", [M.Wellspring, 0, 0], [M.Wellspring, M.Fire, 0]], ["a dormant spring and one holding water", [M.Wellspring, 0, 0], [M.Wellspring, M.Water, 0]],
+      ["water and moonwater", [M.Water, 100, 0], [M.Moonwater, 100, 0]], ["ice and water", [M.Ice, 0, 0], [M.Water, 100, 0]], ["smoke and soil", [M.Smoke, 60, 0, 20], [M.Soil, 0, 0]], ["moss and wood", [M.Moss, 60, 0], [M.Wood, 0, 0]]];
+    const read = PAIRS.map(([name, a, b]) => { const [p, q] = [lit10(...a), lit10(...b)]; return { name, now: redmean(p.now, q.now), was: redmean(p.was, q.was) }; }).sort((p, q) => p.now - q.now);
+    note(`Lit from ten cells, closest first (unlit in brackets): ${read.slice(0, 7).map((p) => `${p.name} ${p.now} (${p.was})`).join(", ")}`);
+    assertFloor("two states of one thing, both lit: closest pair", 42, read[0].now, `${read[0].name}. Light may not hide what a player reads a cell by.`);
+    // A coal starts at 230. On its way down it passes through wood's own brown, lit or not.
+    const coal = redmean(lit10(M.Wood, 0, 0).now, lit10(M.Ember, 230, 0).now);
+    note(`  a lit log is ${coal} from a fresh coal`);
+    assertFloor("a lit log against a fresh coal", 82, coal, "Which of the logs is burning has to show.");
+    assertFloor("lit steam against the flame that lights it", 130, redmean(lit10(M.Steam, 60, 0, 20).now, [255, 150, 70]), "Orange steam over a fire reads as more fire.");
+    const [ice, moss] = [lit10(M.Ice, 0, 0).now, lit10(M.Moss, 60, 0).now];
+    note(`  lit ice is ${(ice[2] - ice[0]).toFixed(0)} bluer than red, lit moss ${(moss[1] - moss[0]).toFixed(0)} greener than red`);
+    assertFloor("lit ice is still cold: its blue over its red", 0, Math.round(ice[2] - ice[0]), "In full firelight ice went beige.");
+    assertFloor("lit moss is still green: its green over its red", 8, Math.round(moss[1] - moss[0]), "In full firelight a lawn went mustard.");
+  }
+}
+
 if (!quiet) {
   console.log("\nRendered state pairs, worst case over a full energy/age/species/time sweep:");
   for (const c of checks) {

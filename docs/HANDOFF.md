@@ -3,8 +3,10 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-22.*
 
-**Nothing is half done.** The last batch was the meteor shower (0034), a rule change in both engines that
-the owner picked from three moving mocks: a dab of meteors now strings out and most of it lands.
+**Nothing is half done.** The last batch was light that lands on things (0035), renderer only, which the
+owner picked from three moving mocks: what burns lights the surfaces round it, fading with distance, and
+walls cast shadows. A look that must be judged with its light on goes through `renderSandbox`;
+`colorForCell` alone does not show it.
 
 **What the cleanup changed about working here:**
 
@@ -37,10 +39,8 @@ The owner hits usage limits early.
 ## What to do next
 
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
-time.** They decide from pictures that move. What is next:
-
-1. **Light that fades with distance**, so fire lights nearby water and stone. One shared idea in the
-   renderer rather than one material at a time. Not started; show it moving before building it fully.
+time.** They decide from pictures that move. Every batch agreed so far is done, every element has had its
+turn, and nothing is chosen next: ask, with two or three ideas and what each would change on screen.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
