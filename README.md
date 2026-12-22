@@ -27,3 +27,12 @@ git archive origin/scratch-tools .tmp | tar -x
 
 Then refresh a batch's base before filming against it, as the handoff says, for example:
 `rm -rf .tmp/solids/base && mkdir -p .tmp/solids/base && git archive HEAD app/src | tar -x -C .tmp/solids/base`.
+
+## `.tmp/light/` — light that lands on things (decision 0035)
+
+`lib.mjs` needs `.tmp/light/base`: `git archive 635407c app/src | tar -x -C .tmp/light/base`. Scripts that
+write a path use `<repo>` where the checkout's own path goes. `light.mjs` and `film.mjs` are the three mocks
+the owner chose from; `final.mjs` with `finalreel.py` films the built light over today's. `gate.mjs` runs only
+the light part of `renderer:probe`, and `sab.py` breaks the light 36 ways against it. `states.mjs`,
+`embers.mjs`, `swatch.mjs` and `steady.mjs` measure states, coals, the roster and flicker; `fps.mjs` and
+`real.mjs` time it. `lanes.sh` is the gate in four lanes, after `build` and the quick stages.

@@ -1,0 +1,3 @@
+import { load } from "./lib.mjs"; import { lightField, PARAMS as P } from "./light.mjs";
+const s = load("dbg"), M = s.M, W = 60, H = 40, e = s.make(W, H, 3); for (let x = 0; x < W; x += 2) e.paint(x, 38, 1, M.Wall, 100); for (let y = 20; y < 38; y++) for (let x = 40; x < 50; x++) e.paint(x, y, 0, M.Stone, 100); for (let y = 30; y < 37; y++) for (let x = 14; x < 26; x++) e.paint(x, y, 0, M.Lava, 100); for (let t = 0; t < 30; t++) e.tick();
+const c = e.getCellBytes(), y = 35; for (const m of ["soft", "shadow", "step"]) { const L = lightField(s, c, W, H, m, P); console.log(m, [20, 24, 26, 28, 30, 34, 38, 39, 40, 41, 42, 44, 47].map((x) => `${x}:${Object.keys(M).find((k) => M[k] === c[(y * W + x) * 8]).slice(0, 5)} ${L[0][y * W + x].toFixed(2)}`).join(" ")); }

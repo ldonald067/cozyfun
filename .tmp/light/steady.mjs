@@ -1,0 +1,17 @@
+// Scratch: does lit stone hold still? Scenes painted with the brush, sampled every tick; also a frame 16 ms later on the same board.
+import { load, frame, redmean } from "./lib.mjs"; import { built } from "./real.mjs";
+const s = load("steady"), M = s.M, W = 120, H = 80, lum = (a) => a[0] * .3 + a[1] * .59 + a[2] * .11;
+const ground = (e) => { for (let x = 0; x < W; x += 2) e.paint(x, 77, 1, M.Wall, 100); for (let y = 40; y < 77; y += 2) { e.paint(4, y, 2, M.Wall, 100); e.paint(W - 5, y, 2, M.Wall, 100); } };
+const scenes = {
+  campfire: [(e) => { ground(e); for (let x = 50; x < 66; x++) for (let y = 71; y < 76; y++) e.paint(x, y, 0, M.Wood, 100); for (let x = 28; x < 38; x++) for (let y = 55; y < 76; y++) e.paint(x, y, 0, M.Stone, 100); }, (e, t) => { if (t % 4 === 0) e.paint(52 + (t * 5) % 12, 68, 2, M.Fire, 55); }],
+  "fire left to burn": [(e) => { ground(e); for (let x = 46; x < 70; x++) for (let y = 68; y < 76; y++) e.paint(x, y, 0, M.Wood, 100); for (let x = 28; x < 38; x++) for (let y = 55; y < 76; y++) e.paint(x, y, 0, M.Stone, 100); }, (e, t) => { if (t < 3) e.paint(58, 65, 4, M.Fire, 55); }],
+  "one small flame": [(e) => { ground(e); for (let x = 28; x < 38; x++) for (let y = 55; y < 76; y++) e.paint(x, y, 0, M.Stone, 100); for (let x = 42; x < 48; x++) e.paint(x, 75, 0, M.Wood, 100); }, (e, t) => { if (t % 15 === 0) e.paint(45, 73, 1, M.Fire, 55); }],
+  "lava pool": [(e) => { ground(e); for (let x = 20; x < 100; x += 4) e.paint(x, 66, 2, M.Lava, 100); }, () => {}],
+  "meteor shower": [(e) => { ground(e); for (let x = 10; x < 110; x++) for (let y = 70; y < 76; y++) e.paint(x, y, 0, M.Stone, 100); }, (e, t) => { if (t % 40 === 0) e.paint(30 + t % 70, 8, 3, M.Meteor, 55); }],
+  "rocket volley": [(e) => { ground(e); for (let x = 20; x < 100; x += 8) e.paint(x, 74, 0, M.Rocket, 100); }, (e, t) => { if (t % 12 === 0) e.paint(20 + ((t / 12) % 10) * 8, 75, 1, M.Fire, 100); if (t % 12 === 6) e.paint(20 + ((t / 12) % 10 | 0) * 8, 73, 1, M.Rocket, 100); }],
+};
+for (const [n, [set, act]] of Object.entries(scenes)) { const e = s.make(W, H, 5); set(e); for (let t = 0; t < 8; t++) e.tick(); let was = null, wk = null, wasB = null; const st = { cells: 0, jump: 0, base: 0, move: 0, lit: 0, sub: 0, flash: 0, worst: 0 };
+  for (let t = 0; t < 160; t++) { act(e, t); e.tick(); const c = e.getCellBytes().slice(), time = t * 50, { base } = frame(s, c, W, H, time), px = built(c, W, H, time, base), later = t % 10 ? null : built(c, W, H, time + 16, base); let fl = 0, sf = 0;
+    if (was) for (let i = 0; i < W * H; i++) { const k = c[i * 8]; if (k !== M.Stone && k !== M.Wall || wk[i * 8] !== k) continue; const p = px.subarray(i * 4, i * 4 + 3), q = was.subarray(i * 4, i * 4 + 3), b = base.subarray(i * 3, i * 3 + 3), d = redmean(p, q); st.cells++; st.move += d; sf++; if (d > 45) st.jump++; if (redmean(b, wasB.subarray(i * 3, i * 3 + 3)) > 45) st.base++; if (redmean(p, b) > 45) st.lit++; if (Math.abs(lum(p) - lum(q)) > 25) fl++; if (later && redmean(p, later.subarray(i * 4, i * 4 + 3)) > 20) st.sub++; }
+    if (sf) st.worst = Math.max(st.worst, fl / sf); was = px; wk = c; wasB = base; }
+  const pc = (v) => (100 * v / st.cells).toFixed(2) + "%"; console.log(n.padEnd(18), "lit visibly", pc(st.lit), "| moves", (st.move / st.cells).toFixed(1), "a tick | jumps", pc(st.jump), "(today", pc(st.base) + ") | between frames", pc(st.sub), "| most of the stone to change brightness at once", (100 * st.worst).toFixed(0) + "%"); }
