@@ -1,0 +1,12 @@
+// Scratch: the candidate dust palettes side by side, falling into a moonwater pool beside a mushroomed log, glow on.
+import { resolve } from "node:path"; import { writeFileSync } from "node:fs"; import { compileApp } from "../../scripts/compile-app.mjs";
+const repo = resolve(import.meta.dirname, "../.."), names = ["now", "amethyst", "nebula", "orchid2", "deep"], W = 60, H = 70, out = Buffer.alloc(names.length * W * H * 3);
+names.forEach((n, p) => {
+  const a = compileApp(`cosmic-pal-${n}`, ["engine.ts", "materials.ts", "rendering/materialColor.ts", "rendering/nightWash.ts"], { root: resolve(repo, `.tmp/cosmic/pal-${n}`) }), M = a.load("materials").MATERIAL, R = a.load("rendering/materialColor"), e = a.load("engine").createFallbackEngine(W, H, 5);
+  for (let x = 0; x < W; x += 2) e.paint(x, 67, 2, M.Wall, 100); for (let y = 54; y < 67; y++) { e.paint(28, y, 0, M.Wall, 100); e.paint(57, y, 0, M.Wall, 100); } for (let x = 31; x < 56; x++) e.paint(x, 61, 3, M.Moonwater, 100); for (let x = 4; x < 25; x++) e.paint(x, 62, 2, M.Wood, 100); for (let x = 6; x < 24; x += 3) e.paint(x, 59, 1, M.Fungus, 100);
+  for (let t = 0; t < 84; t++) { if (t < 40 && t % 2 === 0) e.paint(43, 8, 4, M.Stardust, 55); if (t > 20 && t < 34) e.paint(15, 26, 3, M.Stardust, 55); e.tick(); }
+  const c = e.getCellBytes(), g = new Float32Array(W * H * 3), q = (i) => { const o = i * 8; return { kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8) }; };
+  for (let i = 0; i < W * H; i++) { const z = q(i); if (!z.kind || !R.hasGlow(z.kind, z.flags, z.energy, z.age)) continue; const k = 0.9 * R.glowIntensity(z.kind, z.energy, z.age, 4200) / 255, col = R.glowColorFor(z.kind, z.flags, z.energy, z.age); for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const X = i % W + dx, Y = ((i / W) | 0) + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = k * Math.exp(-(dx * dx + dy * dy) / 32) / (32 * Math.PI); for (let j = 0; j < 3; j++) g[(Y * W + X) * 3 + j] += v * col[j]; } }
+  for (let i = 0; i < W * H; i++) { const b = R.colorForCell({ ...q(i), time: 4200, cells: c, width: W, height: H, x: i % W, y: (i / W) | 0 }); for (let j = 0; j < 3; j++) out[(p * W * H + i) * 3 + j] = Math.round(255 * (1 - (1 - Math.min(1, Math.max(0, b[j] / 255))) * (1 - Math.min(1, g[i * 3 + j] / 255)))); }
+});
+writeFileSync(resolve(repo, ".tmp/cosmic/out/pal.raw"), out);

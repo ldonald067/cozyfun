@@ -1,0 +1,83 @@
+--- base/app/src/engine.ts	2026-12-21 16:00:16
++++ inst/app/src/engine.ts	2026-12-22 06:38:52
+@@ -184,14 +184,18 @@
+     }
+   }
+ 
++  rocksIn(next: Uint8Array, cx: number, cy: number, r: number) { const out: number[] = []; for (let y = Math.max(0, cy - r); y <= Math.min(this.h - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(this.w - 1, cx + r); x++) if (next[this.index(x, y)] === MATERIAL.Meteor) out.push(this.index(x, y)); return out; }
++  gone(op: unknown, before: number[], next: Uint8Array, self = -1) { const lost = before.filter((i) => next[i] !== MATERIAL.Meteor); if (!lost.length) return; if (op === MATERIAL.Meteor && lost.length === 1 && lost[0] === self) return; const log = ((globalThis as any).goneLog ??= []); for (const i of lost) log.push([op, next[i], this.old0?.[i], readU16(next, i + 2)]); }
++  old0: Uint8Array | null = null;
+   tick() {
++    this.old0 = this.cells.slice();
+     this.ticks++;
+     // Match the Rust sim's per-tick RNG perturbation so identical seeds stay in lockstep.
+     this.rng = (this.rng + 0x9e3779b9) | 0;
+     const old = this.cells.slice();
+     const next = this.cells.slice();
+     this.ageAndDecay(next);
+-    this.react(old, next);
++    const all0 = this.rocksIn(next, 0, 0, 999); this.react(old, next); this.gone('react', all0, next);
+ 
+     for (let y = this.h - 1; y >= 0; y--) {
+       const xs = this.ticks % 2 === 0 ? range(0, this.w) : range(this.w - 1, -1);
+@@ -199,6 +203,7 @@
+         const idx = this.index(x, y);
+         const kind = old[idx];
+         const cell = old.slice(idx, idx + CELL_STRIDE);
++        const near = this.rocksIn(next, x, y, 4);
+         if (kind === MATERIAL.Sand) this.sand(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Soil) this.soil(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Stone) this.stone(idx, x, y, cell, old, next);
+@@ -209,6 +214,7 @@
+         if (kind === MATERIAL.Pollen) this.pollen(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Meteor) this.meteor(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Rocket && readU16(cell, 4) === 0) this.powder(idx, x, y, cell, old, next);
++        this.gone(kind, near, next, idx);
+       }
+     }
+ 
+@@ -218,6 +224,7 @@
+         const idx = this.index(x, y);
+         const kind = old[idx];
+         const cell = old.slice(idx, idx + CELL_STRIDE);
++        const near = this.rocksIn(next, x, y, 4);
+         if (kind === MATERIAL.Smoke || kind === MATERIAL.Steam) this.gas(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Fire) this.fire(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Rocket && readU16(cell, 4) > 0) this.rocket(idx, x, y, cell, old, next);
+@@ -227,6 +234,7 @@
+         if (kind === MATERIAL.Flower) this.flower(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Moss) this.moss(idx, x, y, cell, old, next);
+         if (kind === MATERIAL.Fungus) this.fungus(x, y, old, next);
++        this.gone(kind, near, next, idx);
+       }
+     }
+ 
+@@ -1041,12 +1049,18 @@
+     if (next[idx] !== MATERIAL.Meteor) return;
+     if (this.move(idx, x, y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
+     if (this.move(idx, x + (this.ticks % 2 === 0 ? 1 : -1), y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
++    // Its own shower is not the ground: over a spark or another rock it hangs a tick, then follows.
++    // See update_meteor.
++    if (this.inBounds(x, y + 1)) {
++      const under = next[this.index(x, y + 1)];
++      if (under === MATERIAL.Spark || under === MATERIAL.Meteor) return;
++    }
+     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
+     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
+     for (const nidx of this.neighbors(x, y)) {
+       if (old[nidx] === MATERIAL.Moonwater) {
+         writeCellBytes(next, nidx, MATERIAL.Stardust, old[nidx + 1], 190);
+-      } else if (old[nidx] === MATERIAL.Empty && this.chance(METEOR_SPLASHES_FIRE)) {
++      } else if (old[nidx] === MATERIAL.Empty && next[nidx] !== MATERIAL.Meteor && this.chance(METEOR_SPLASHES_FIRE)) {
+         writeCellBytes(next, nidx, MATERIAL.Fire, cell[1], 190);
+       } else if (heatSoftens(next, nidx, old, 72)) continue;
+       else if (old[nidx] === MATERIAL.Sand && this.chance(METEOR_GLASSES_SAND)) {
+@@ -2004,6 +2018,8 @@
+     if (waterLike(movingCell[0]) && waterLike(next[target])) return false;
+     // Nothing that moves deletes lava, nor oil oil — each has a sink of its own; see Universe::try_move.
+     if (next[target] === MATERIAL.Lava) return false;
++    // Nor a falling rock — see Universe::try_move.
++    if (next[target] === MATERIAL.Meteor) return false;
+     if (movingCell[0] === MATERIAL.Oil && next[target] === MATERIAL.Oil) return false;
+     // A gas never deletes a gas — see Universe::try_move.
+     if (isGas(movingCell[0]) && isGas(next[target])) return false;

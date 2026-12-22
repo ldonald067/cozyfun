@@ -1,0 +1,13 @@
+// Scratch: showers through every material in the tray, painted from the brush, counting rocks erased (count drop not explained by a rock's own new stone/dust) and what stands in the last place each could have gone.
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs";
+const repo = resolve(import.meta.dirname, "../.."), part = +(process.argv[2] ?? 0), a = compileApp(`shower-census-${part}`, ["engine.ts", "materials.ts"], { root: repo }), M = a.load("materials").MATERIAL, name = Object.fromEntries(Object.entries(M).map(([k, v]) => [v, k])), make = a.load("engine").createFallbackEngine, W = 70, H = 110, N = 6;
+const kinds = Object.keys(M).filter((k) => !["Empty", "Meteor"].includes(k)).filter((_, i) => i % 3 === part);
+const scenes = kinds.map((k) => [k, (e, t) => { if (t === 0) { e.paint(35, 90, 8, M[k], 55); e.paint(35, 60, 4, M[k], 55); } if (t % 40 === 5 && t < 200) e.paint(35, 34, 4, M[k], 35); }]);
+if (part === 0) scenes.push(["lit rockets", (e, t) => { if (t % 30 === 0 && t < 240) { e.paint(35, 100, 3, M.Rocket, 80); e.paint(35, 104, 2, M.Fire, 80); } }], ["burning oil", (e, t) => { if (t === 0) { e.paint(35, 100, 9, M.Oil, 90); e.paint(35, 90, 3, M.Fire, 90); } }]);
+for (const [label, act] of scenes) { let rocks = 0, erased = 0; const by = {};
+  for (let seed = 1; seed <= N; seed++) { const e = make(W, H, seed); for (let x = 0; x < W; x += 2) e.paint(x, 107, 1, M.Wall, 100); act(e, 0); for (let t = 0; t < 12; t++) e.tick();
+    for (let t = 0; t < 260; t++) { if (t % 25 === 0 && t < 200) e.paint(35, 10, 4, M.Meteor, 55); if (t) act(e, t); const was = e.getCellBytes().slice(); e.tick(); const now = e.getCellBytes(); let n0 = 0, n1 = 0, ended = 0; const odd = [];
+      for (let i = 0; i < W * H; i++) { const o = i * 8; if (now[o] === M.Meteor) n1++; if (was[o] !== M.Meteor) continue; n0++; const age = now[o + 2] | (now[o + 3] << 8); if (age <= 1 && (now[o] === M.Stone || now[o] === M.Stardust)) ended++; }
+      rocks += t % 25 === 0 ? n0 : 0; const lost = n0 - ended - n1; if (lost > 0) { erased += lost;
+        for (let i = 0; i < W * H; i++) { const o = i * 8; if (now[o] === M.Meteor || was[o] === M.Meteor) continue; const x = i % W; if (was[o] !== 0 && was[o] !== M.Smoke && was[o] !== M.Steam) continue; if (now[o] === 0 || (now[o + 2] | (now[o + 3] << 8)) > 1) continue; if ([i - W, i - W - 1, i - W + 1].some((q) => q >= 0 && was[q * 8] === M.Meteor && now[q * 8] !== M.Meteor)) { const k = name[now[o]]; by[k] = (by[k] ?? 0) + 1; } } } } }
+  console.log(label.padEnd(12), `rocks ${rocks}, erased ${erased}`, erased ? JSON.stringify(by) : ""); }

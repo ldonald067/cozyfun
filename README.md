@@ -11,8 +11,11 @@ project.
 - Added 2026-12-21: `.tmp/living/`, `.tmp/heads/`, `.tmp/mushrooms/`, `.tmp/solids/walls*`, the comment
   audit's report and the design review's tools (`.tmp/review-1221/`).
 - `design-canvas/` — the source of the "Flowers and Interactions" design canvas on claude.ai, as of
-  2026-12-21: nine boards and the index. Its pictures are claude.ai uploads and are not here; the
+  2026-12-22: nine boards and the index. Its pictures are claude.ai uploads and are not here; the
   newer ones can be drawn again with `.tmp/canvas/` (`flowers.mjs`, `elements.mjs`).
+- Added 2026-12-22: `.tmp/cosmic/` (the stardust, meteor, rocket and spark look, with the two shower mocks as
+  diffs of `app/src/engine.ts` at `bdd3f1f`) and `.tmp/shower/` (the meteor shower rule, decision 0034). Run
+  them from the repo root.
 - `.tmp/bluecone/` — the sweep behind decision 0032 (how far a charge reaches for the blue cone).
 
 To use the tools again, copy them back into a checkout of `main`:

@@ -1,0 +1,5 @@
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs";
+const a = compileApp("cosmic-born", ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, "../..") }), M = a.load("materials").MATERIAL, W = 110, H = 90;
+const tally = (set, act, ticks) => { const o = {}; for (let s = 1; s <= 6; s++) { const e = a.load("engine").createFallbackEngine(W, H, s); for (let x = 0; x < W; x += 2) e.paint(x, 86, 2, M.Wall, 100); set(e); for (let t = 0; t < ticks; t++) { act(e, t); e.tick(); const c = e.getCellBytes(); for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Spark) { const b = (c[i * 8 + 4] | c[i * 8 + 5] << 8) + 10 * (c[i * 8 + 2] | c[i * 8 + 3] << 8); o[b] = (o[b] ?? 0) + 1; } } } return JSON.stringify(o); };
+console.log("meteor", tally(() => {}, (e, t) => { if (t === 0) e.paint(55, 8, 3, M.Meteor, 55); }, 60));
+console.log("rockets", tally((e) => { e.paint(55, 80, 3, M.Rocket, 55); for (let i = 0; i < 20; i++) e.tick(); }, (e, t) => { if (t === 0) e.paint(55, 83, 1, M.Fire, 100); }, 80));

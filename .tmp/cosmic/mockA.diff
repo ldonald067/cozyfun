@@ -1,0 +1,30 @@
+--- app/src/engine.ts	2026-12-21 16:00:16
++++ ../../cosmic/mockA/app/src/engine.ts	2026-12-21 15:48:33
+@@ -1039,14 +1039,17 @@
+ 
+   private meteor(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+     if (next[idx] !== MATERIAL.Meteor) return;
++    const b = y + 1 < this.h ? this.index(x, y + 1) : -1;
++    if (b >= 0 && next[b] === MATERIAL.Spark) { next.set(next.slice(idx, idx + 8), b); next.fill(0, idx, idx + 8); return this.leaveMeteorTrail(idx, next); }
+     if (this.move(idx, x, y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
+     if (this.move(idx, x + (this.ticks % 2 === 0 ? 1 : -1), y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
++    if (b >= 0 && next[b] === MATERIAL.Meteor) return;
+     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
+     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
+     for (const nidx of this.neighbors(x, y)) {
+       if (old[nidx] === MATERIAL.Moonwater) {
+         writeCellBytes(next, nidx, MATERIAL.Stardust, old[nidx + 1], 190);
+-      } else if (old[nidx] === MATERIAL.Empty && this.chance(METEOR_SPLASHES_FIRE)) {
++      } else if (old[nidx] === MATERIAL.Empty && next[nidx] !== MATERIAL.Meteor && this.chance(METEOR_SPLASHES_FIRE)) {
+         writeCellBytes(next, nidx, MATERIAL.Fire, cell[1], 190);
+       } else if (heatSoftens(next, nidx, old, 72)) continue;
+       else if (old[nidx] === MATERIAL.Sand && this.chance(METEOR_GLASSES_SAND)) {
+@@ -2013,6 +2016,8 @@
+     if (waterLike(movingCell[0]) && isGas(next[target]) && old[target] === MATERIAL.Empty) return false;
+     // Nor does a mote delete water — see Universe::try_move.
+     if (isMote(movingCell[0]) && waterLike(next[target])) return false;
++    // MOCK: nothing in flight deletes a falling rock.
++    if (next[target] === MATERIAL.Meteor && (movingCell[0] === MATERIAL.Meteor || movingCell[0] === MATERIAL.Spark || isMote(movingCell[0]) || isGas(movingCell[0]))) return false;
+     const canMove =
+       old[target] === MATERIAL.Empty ||
+       next[target] === MATERIAL.Empty ||
