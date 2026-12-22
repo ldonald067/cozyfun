@@ -149,12 +149,13 @@ a number that differs from this list may be old rather than new.
 **"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
 is up to date as of 2026-12-22. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
-material; the closed October shortlist; and stardust, meteor, rocket and spark, before and after. Every plant and scene
-on it was played by the engine, not drawn.
+material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; and light that lands on
+things, before and after. Every plant and scene on it was played by the engine, not drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell) and `boards.py` writes the boards. `boards.py` edits the
+`elements.mjs`; one PNG pixel is one cell; `light.py` cuts the light's from its films) and `boards.py`
+writes the boards. `boards.py` edits the
 boards as they were before this update, so start a new one from the live files rather than rerun it.
 
 ## How a witness gets checked
