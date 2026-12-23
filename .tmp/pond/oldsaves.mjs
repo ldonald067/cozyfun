@@ -1,0 +1,5 @@
+// Scratch: could a save from the released game hold moonwater that would now spread? Paint everything at random and look at its energy.
+import { compileApp } from "../../scripts/compile-app.mjs"; import { resolve } from "node:path";
+const a = compileApp("pond-old", ["engine.ts", "materials.ts"], { root: resolve(".tmp/pond/base") }), M = a.load("materials").MATERIAL, all = Object.entries(M).filter(([k]) => k !== "Empty").map(([, v]) => v); let top = 0, cells = 0;
+for (let seed = 1; seed <= 24; seed++) { let r = seed * 7919; const rnd = (n) => (r = (r * 1103515245 + 12345) & 0x7fffffff, (r >> 8) % n), e = a.load("engine").createFallbackEngine(100, 60, seed); for (let t = 0; t < 1200; t++) { if (t % 8 === 0) e.paint(rnd(100), rnd(50), 1 + rnd(4), rnd(3) === 0 ? M.Moonwater : rnd(3) === 0 ? M.Water : all[rnd(all.length)], 70); e.tick(); if (t % 4 === 0) { const c = e.getCellBytes(); for (let o = 0; o < c.length; o += 8) if (c[o] === M.Moonwater) { cells++; top = Math.max(top, c[o + 4] | (c[o + 5] << 8)); } } } }
+console.log("released game, everything painted at random: highest moonwater energy", top, "over", cells, "cell looks");

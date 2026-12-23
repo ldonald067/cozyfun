@@ -1,0 +1,7 @@
+// Scratch: the numbers for the record, on the built engine. 24 dabs, timing, and how much of a small pond one dab turns.
+import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const a = compileApp("pond-stats", ["engine.ts", "materials.ts"], {}), M = a.load("materials").MATERIAL, S = scenes(M), q = (l) => { const s = [...l].sort((x, y) => x - y); return `${s[0]}-${s[s.length >> 1]}-${s.at(-1)}`; };
+const n = [], when = [], deep = []; let ms = 0, msInk = 0;
+for (let seed = 1; seed <= 24; seed++) { const e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d), v = () => { const c = e.getCellBytes(); let k = 0, low = 0; for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Moonwater) { k++; low = (i / W | 0) - 42; } return [k, low]; };
+ S.pond.build(p); for (let t = 0; t < 40 + seed * 7; t++) e.tick(); let t0 = performance.now(); for (let t = 0; t < 40; t++) e.tick(); ms += performance.now() - t0; p(30 + seed * 4, 14, 4, M.Stardust, 55); const log = []; t0 = performance.now(); for (let t = 0; t < 700; t++) { e.tick(); if (t % 10 === 0) log.push(v()[0]); } msInk += performance.now() - t0; const [k, low] = v(); n.push(k); deep.push(low); when.push(Math.round(log.findIndex((x) => x >= k * 0.9) * 10 / 20)); }
+console.log(`violet ${q(n)} of ~3270 | seconds to 90% ${q(when)} | rows deep ${q(deep)} of 36 | ms a tick ${(ms / 24 / 40).toFixed(2)} before, ${(msInk / 24 / 700).toFixed(2)} with ink`);
