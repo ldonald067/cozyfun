@@ -1,0 +1,6 @@
+// Scratch: a contact sheet of one scene as today draws it. node look.mjs <scene> <from> <step>
+import { writeFileSync } from "node:fs"; import { load, frame, haze, screen } from "../light/lib.mjs"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const n = process.argv[2], from = +(process.argv[3] ?? 20), step = +(process.argv[4] ?? 15), s = load("crustlook-" + n), C = compileApp("crust-look-app-" + n, ["rendering/castLight.ts"]).load("rendering/castLight"), sc = scenes(s.M)[n], e = s.make(W, H, 7), p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d);
+sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick(); const N = 6, out = Buffer.alloc(N * W * H * 3); let k = 0;
+for (let t = 0; t <= from + step * (N - 1); t++) { sc.act(p, t); e.tick(); if (t < from || (t - from) % step) continue; const c = e.getCellBytes(), { base } = frame(s, c, W, H, t * 50), h = haze(s, c, W, H, t * 50), px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) for (let j = 0; j < 3; j++) px[i * 4 + j] = base[i * 3 + j]; C.layLight(C.castLight(c, W, H), c, W, t * 50, px); for (let i = 0; i < W * H; i++) for (let j = 0; j < 3; j++) out[k * W * H * 3 + i * 3 + j] = screen(px[i * 4 + j], h[i * 3 + j]); k++; }
+writeFileSync(`.tmp/crust/out/look-${n}.raw`, out);

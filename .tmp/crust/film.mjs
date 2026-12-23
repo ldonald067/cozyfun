@@ -1,0 +1,10 @@
+// Scratch: today and the three mocks on one run of the game. node film.mjs <scene> <from> <frames> -> out/<scene>.raw + json
+import { writeFileSync } from "node:fs"; import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { frame, haze, screen, repo } from "../light/lib.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const n = process.argv[2], from = +(process.argv[3] ?? 0), T = +(process.argv[4] ?? 170), modes = (process.argv[5] ?? "0,1,2,3").split(",").map(Number);
+const a = compileApp("crust-film-" + n, ["engine.ts", "materials.ts", "rendering/materialColor.ts", "rendering/shapeLanguage.ts", "rendering/nightWash.ts", "rendering/wakes.ts", "rendering/castLight.ts"], { root: resolve(repo, ".tmp/crust/mock") });
+const s = { M: a.load("materials").MATERIAL, make: a.load("engine").createFallbackEngine, R: a.load("rendering/materialColor"), K: a.load("rendering/wakes"), washAt: a.load("rendering/nightWash").washAt }, L = a.load("rendering/shapeLanguage"), C = a.load("rendering/castLight");
+const sc = scenes(s.M)[n], e = s.make(W, H, 7), p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d); sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick();
+const out = Buffer.alloc(T * modes.length * W * H * 3);
+for (let t = 0; t < from + T; t++) { sc.act(p, t); e.tick(); if (t < from) continue; const src = e.getCellBytes(), time = t * 50;
+  modes.forEach((m, k) => { L.CRUST.mode = m; const c = src.slice(), { base } = frame(s, c, W, H, time), h = haze(s, c, W, H, time), px = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) for (let j = 0; j < 3; j++) px[i * 4 + j] = base[i * 3 + j]; C.layLight(C.castLight(c, W, H), c, W, time, px); const at = ((t - from) * modes.length + k) * W * H * 3; for (let i = 0; i < W * H; i++) for (let j = 0; j < 3; j++) out[at + i * 3 + j] = Math.round(screen(px[i * 4 + j], h[i * 3 + j])); }); }
+writeFileSync(`${repo}/.tmp/crust/out/${n}.raw`, out); writeFileSync(`${repo}/.tmp/crust/out/${n}.json`, JSON.stringify({ W, H, T, n: modes.length, from }));
