@@ -236,8 +236,7 @@ class JsSandboxEngine implements SandboxEngine {
   }
 
   private inkFor(x: number, variant: number, energy: number) {
-    const block = (Math.floor(x / INK_APART) + Math.floor(this.ticks / 64)) % INK_APART;
-    const wisp = x % INK_APART === (block * block * 3 + block * 5) % INK_APART;
+    const wisp = x % INK_APART === ((Math.floor(x / INK_APART) + Math.floor(this.ticks / 64)) * 2) % INK_APART;
     return Math.min(energy, wisp ? INK_WISP - INK_VARIES * (variant & 7) : INK_FILM);
   }
 
@@ -2406,9 +2405,9 @@ const HEAT_SHARE = 8;
 // Ink: the violet stardust gives a pond, held in the energy of marked moonwater above MOONWATER_CHARGED. See lib.rs.
 const MOONWATER_CHARGED = 130;
 const INK_HOLDS = 125;
-const INK_APART = 7;
-const INK_WISP = 122;
-const INK_VARIES = 4;
+const INK_APART = 3;
+const INK_WISP = 125;
+const INK_VARIES = 6;
 const INK_FILM = 2;
 const INK_POOLS = 30;
 const INK_TRAIL = 2;

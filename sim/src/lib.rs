@@ -195,12 +195,14 @@ const MOONWATER_CHARGED: u16 = 130;
 /// Energy stops at 255 in a save, so ink stops here.
 const INK_HOLDS: u16 = 125;
 /// A wisp starts in one column of every `INK_APART`. Dust lands on a whole patch of water at once, and
-/// a wisp under every grain sinks as one solid block.
-const INK_APART: u32 = 7;
+/// a wisp under every grain sinks as one solid block. This sets how violet a dab turns a pond: a grain
+/// gives nothing more once the water round it is violet, so at 7 a dab started two or three wisps.
+const INK_APART: u32 = 3;
 /// Ink given to start a wisp, less `INK_VARIES` for each step of the water's variant, so that no two
-/// wisps reach the same depth. The columns between get `INK_FILM`, which stays at the surface.
-const INK_WISP: u16 = 122;
-const INK_VARIES: u16 = 4;
+/// wisps reach the same depth. Wisps this close run together, and at 2 they sank as a slab with a flat
+/// bottom. The columns between get `INK_FILM`, which stays at the surface.
+const INK_WISP: u16 = 125;
+const INK_VARIES: u16 = 6;
 const INK_FILM: u16 = 2;
 /// With this much or less a wisp has stopped sinking, and spreads out evenly instead.
 const INK_POOLS: u16 = 30;
@@ -680,9 +682,8 @@ impl Universe {
     /// out of the grain's own energy, so a grain can only ever give what it has: dust never expires, and
     /// one grain left floating on a pond would otherwise feed it for ever.
     fn ink_for(&self, x: u32, variant: u8, energy: u16) -> u16 {
-        // Which column moves on every few seconds. The remainder first, or the square overflows.
-        let block = (x / INK_APART + self.tick_count / 64) % INK_APART;
-        let wisp = x % INK_APART == (block * block * 3 + block * 5) % INK_APART;
+        // Which column of the three moves on every few seconds, and from one three to the next.
+        let wisp = x % INK_APART == (x / INK_APART + self.tick_count / 64) * 2 % INK_APART;
         let ink = if wisp { INK_WISP - INK_VARIES * (variant & 7) as u16 } else { INK_FILM };
         ink.min(energy)
     }
