@@ -1,10 +1,12 @@
 import type { SandboxEngine } from "./engine";
 import { CELL_STRIDE, MATERIAL } from "./materials";
-import { castLight, layLight } from "./rendering/castLight";
+import { castLight, layLight, type LightField } from "./rendering/castLight";
 import { readU16 } from "./rendering/cells";
+import type { Rgb } from "./rendering/color";
 import { colorForCell, glowColorFor, glowIntensity, hasGlow } from "./rendering/materialColor";
 import { paintNightWash } from "./rendering/nightWash";
 import { crustHeat } from "./rendering/freshCrust";
+import { drawDust, noteLandings } from "./rendering/landingDust";
 import { airColor } from "./rendering/shapeLanguage";
 import { drawWake, leavesWake } from "./rendering/wakes";
 
@@ -18,6 +20,9 @@ type RenderTargets = {
 
 // New rock hazes the water round it while it is hot, in the red of lava seen through steam.
 const CRUST_HAZE = [255, 96, 32];
+
+// Dust hangs in the light of the fire that threw it up. Unlit it is a little dim, so the light shows.
+const litDust = (value: number, light: number) => Math.min(255, value * (0.86 + light * 0.5) + light * 26);
 
 export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, time: number) {
   const width = engine.width();
@@ -79,20 +84,9 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
     }
   }
 
-  layLight(castLight(cells, width, height), cells, width, time, base.data);
-
-  // Streaks go over open air only, once every cell is down. Where two cross, the stronger shows.
-  for (const i of lights) {
-    drawWake(cells, width, height, i % width, Math.floor(i / width), time, (x, y, color, opacity) => {
-      const at = (y * width + x) * 4;
-      const alpha = Math.round(opacity * 255);
-      if (alpha <= base.data[at + 3]) return;
-      base.data[at] = color[0];
-      base.data[at + 1] = color[1];
-      base.data[at + 2] = color[2];
-      base.data[at + 3] = alpha;
-    });
-  }
+  const field = castLight(cells, width, height);
+  layLight(field, cells, width, time, base.data);
+  drawInAir(engine, cells, width, height, lights, field, time, base.data);
 
   baseCtx.putImageData(base, 0, 0);
   glowCtx.clearRect(0, 0, width, height);
@@ -109,6 +103,28 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
     }
   }
   drawMotes(targets.motes, time);
+}
+
+/**
+ * Dust and streaks, once every cell is down. The stronger shows where two cross, and a cell is always
+ * the stronger, so they are drawn into open air alone.
+ */
+function drawInAir(engine: SandboxEngine, cells: Uint8Array, width: number, height: number, lights: readonly number[], field: LightField | null, time: number, pixels: Uint8ClampedArray) {
+  const paint = (x: number, y: number, color: Rgb, opacity: number) => {
+    const at = (y * width + x) * 4;
+    const alpha = Math.round(opacity * 255);
+    if (alpha <= pixels[at + 3]) return;
+    pixels[at] = color[0];
+    pixels[at + 1] = color[1];
+    pixels[at + 2] = color[2];
+    pixels[at + 3] = alpha;
+  };
+  noteLandings(engine, engine.tickCount(), cells, width, height, lights, time);
+  drawDust(cells, width, height, (x, y, color, opacity) => {
+    const lit = (channel: number) => (field ? field.light[channel][(y + 1) * field.stride + x + 1] : 0);
+    paint(x, y, [litDust(color[0], lit(0)), litDust(color[1], lit(1)), litDust(color[2], lit(2))], opacity);
+  });
+  for (const i of lights) drawWake(cells, width, height, i % width, Math.floor(i / width), time, paint);
 }
 
 /** The canvases a capture composites: the wash behind, the board's pixels, the glow over them. */

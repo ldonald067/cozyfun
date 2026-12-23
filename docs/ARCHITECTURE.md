@@ -56,6 +56,7 @@ Material-specific color and texture decisions live under `app/src/rendering`:
 - `shapeLanguage.ts`: neighbor-aware material texture and silhouette cues.
 - `castLight.ts`: how much light from what burns reaches each cell, laid on the surfaces it lands on.
 - `freshCrust.ts`: how hot the stone water makes of lava still is, for its colour, its light and its haze.
+- `landingDust.ts`: the dust a meteor rolls out where it lands. The one drawing that remembers the tick before.
 - `wakes.ts`: the streaks meteors, lit rockets and sparks leave in open air, drawn after the cells.
 
 This split keeps visual work expandable without turning the renderer into a pile of unrelated rules. Renderer-level interaction cues, such as moonwater tinting nearby fungus or lava darkening near water, may inspect neighbors but must remain presentation only. Any change that moves, creates, destroys, or transforms cells belongs in the simulation boundary.

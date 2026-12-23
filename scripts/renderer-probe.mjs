@@ -2283,7 +2283,7 @@ function assertFloor(label, floor, worst, detail) {
       // The smallest brush lays a cross of five, so the lone flame is that with the other four put out.
       for (let i = 0; i < W * H; i++) if (c[i * 8] === MATERIAL.Fire && ++burning > keep) c.fill(0, i * 8, i * 8 + 8);
       if (burning < 5) failures.push(`light: ${burning} flames painted, so the lone flame proves nothing`);
-      return look({ width: () => W, height: () => H, getCellBytes: () => c }, 2000).by(FLOOR * W + 60);
+      return look({ width: () => W, height: () => H, tickCount: () => 0, getCellBytes: () => c }, 2000).by(FLOOR * W + 60);
     };
     const [one, many] = [under(0, 1), under(4, Infinity)];
     note(`Ten cells under one burning cell the floor moves ${one.toFixed(0)}, under a fire ${many.toFixed(0)}`);
@@ -2296,7 +2296,7 @@ function assertFloor(label, floor, worst, detail) {
   const laid = (put) => {
     const c = new Uint8Array(W * H * 8);
     put((x, y, kind, energy = 0, age = 200, flags = 0) => { const o = (y * W + x) * 8; c.set([kind, ((x * 73856093) ^ (y * 19349663)) & 7, age & 255, age >> 8, energy & 255, energy >> 8, flags & 255, flags >> 8], o); });
-    return { width: () => W, height: () => H, getCellBytes: () => c };
+    return { width: () => W, height: () => H, tickCount: () => 0, getCellBytes: () => c };
   };
   const meanOf = (seen, x0, x1, y0, y1, how = "shown") => { const t = [0, 0, 0], n = (x1 - x0 + 1) * (y1 - y0 + 1); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) seen[how](y * W + x).forEach((v, a) => { t[a] += v / n; }); return t; };
 
@@ -2474,6 +2474,178 @@ function assertFloor(label, floor, worst, detail) {
     note(`  a meteor shower over a pond leaves ${shocked} new stones, ${shockedHot} of them hot`);
     if (shocked < 20) failures.push(`new rock: only ${shocked} meteors shocked to stone, too few to judge`);
     assertFloor("the stone water makes of a meteor is hot too (per cent)", 90, Math.round(shockedHot / Math.max(1, shocked) * 100), "It was a meteor a moment ago.");
+  }
+
+  // DUST WHERE A METEOR LANDS. Each frame is drawn twice: by the renderer that has watched the board all
+  // along, and by one shown it for the first time, which cannot know of a landing. What differs is dust.
+  {
+    const fresh = compileApp("probe-no-dust", ["renderer.ts", "engine.ts", "materials.ts"]).load("renderer").renderSandbox;
+    const unseen = { base: canvas(), glow: canvas(), motes: canvas() };
+    const { washAt } = lit.load("rendering/nightWash");
+    const M = MATERIAL, wash = Array.from({ length: W * H }, (_, i) => washAt(i % W, Math.floor(i / W)));
+    const stand = (c, tick = 0) => ({ width: () => W, height: () => H, tickCount: () => tick, getCellBytes: () => c });
+    let painted = 0;
+    /** The dust on the board: cell to the colour seen there, over the night behind it. */
+    const dust = (e, time) => {
+      const c = e.getCellBytes().slice(), found = new Map();
+      renderSandbox(e, targets, time);
+      fresh(stand(c), unseen, time);
+      const a = targets.base.frame, b = unseen.base.frame;
+      for (let i = 0; i < W * H; i++) {
+        const o = i * 4;
+        if (a[o] === b[o] && a[o + 1] === b[o + 1] && a[o + 2] === b[o + 2] && a[o + 3] === b[o + 3]) continue;
+        if (c[i * 8] !== M.Empty) painted++;
+        const k = a[o + 3] / 255;
+        found.set(i, [0, 1, 2].map((v) => a[o + v] * k + wash[i][v] * (1 - k)));
+      }
+      return found;
+    };
+    const TOP = FLOOR - 10, high = (i) => TOP - Math.floor(i / W), mean = (list) => [0, 1, 2].map((v) => list.reduce((a, q) => a + q[v], 0) / Math.max(1, list.length));
+    const ground = (kinds, more) => (e) => { floorOf(e); kinds.forEach((kind, k) => block(e, kind, k * W / kinds.length, (k + 1) * W / kinds.length - 1, TOP, FLOOR - 1)); more?.(e); };
+    /**
+     * The smallest dab of meteors let fall in the middle of each third of a board; the dust in each third, tick
+     * by tick from the first of it. That dab is a plus of five rocks, and a wall painted with it is a cell wider all round.
+     */
+    const rocks = (build, seed, from = [TOP - 14, TOP - 14, TOP - 14], ticks = 44) => {
+      const e = createFallbackEngine(W, H, seed), thirds = [[], [], []];
+      build(e);
+      for (let t = 0; t < 4; t++) e.tick();
+      from.forEach((y, k) => e.paint(25 + k * 50, y, 0, M.Meteor, 100));
+      for (let t = 0; t < 26 + ticks; t++) {
+        e.tick();
+        if (t < 8) { renderSandbox(e, targets, t * 50); continue; }
+        const now = dust(e, t * 50);
+        thirds.forEach((frames, k) => { const mine = new Map([...now].filter(([i]) => Math.floor((i % W) / 50) === k)); if (mine.size || frames.length) frames.push(mine); });
+      }
+      return thirds;
+    };
+
+    // A shower as the brush makes it.
+    let most = 0, over = 0, tallest = 0, shower = 0;
+    for (const seed of [1, 2]) {
+      const e = createFallbackEngine(W, H, seed);
+      ground([M.Sand])(e);
+      e.paint(75, TOP - 24, 4, M.Meteor, BRUSH);
+      let at = 0;
+      for (let t = 0; t < 130; t++) { e.tick(); const now = dust(e, t * 50); if (now.size) shower++; if (now.size > at) at = now.size; for (const i of now.keys()) tallest = Math.max(tallest, high(i)); if (t > 120) over += now.size; }
+      most += at / 2;
+    }
+
+    // A small dab on each kind of ground.
+    const early = [], late = [], lasts = [], shows = [], hues = new Map();
+    let raised = 0;
+    for (const names of [["Sand", "Soil", "Stone"], ["Moss", "Ice", "Wood"]]) for (const seed of [1, 2, 3]) rocks(ground(names.map((n) => M[n])), seed).forEach((frames, k) => {
+      if (frames.length < 30) return;
+      const wide = (frame) => Math.max(0, ...[...frame.keys()].map((i) => Math.abs((i % W) - 25 - k * 50))), here = hues.get(names[k]) ?? [];
+      raised++;
+      hues.set(names[k], here);
+      early.push(wide(frames[1])); late.push(wide(frames[20])); lasts.push(frames.filter((f) => f.size).length);
+      for (let t = 6; t < 16; t++) for (const [i, q] of frames[t]) { here.push(q); shows.push(redmean(q, wash[i])); }
+    });
+    const kinds = [...hues].map(([n, list]) => [n, mean(list), list.length]), pairs = kinds.flatMap(([a, p], i) => kinds.slice(i + 1).map(([b, q]) => [`${a} and ${b}`, redmean(p, q)])).sort((p, q) => p[1] - q[1]);
+    const [reachEarly, reachLate, life, visible] = [early, late, lasts, shows].map(median);
+    note(`\nMeteor dust: a shower on sand raises ${most.toFixed(0)} cells at most, ${tallest} high; a small dab's reaches ${reachEarly} cells out at first and ${reachLate} a second on, and lasts ${life} ticks; ${visible} from the night; closest grounds ${pairs.slice(0, 3).map(([n, d]) => `${n} ${d}`).join(", ")}`);
+    if (raised < 12 || kinds.length < 6 || shower < 80 || kinds.some(([, , n]) => n < 100)) failures.push(`dust: too little seen to judge (${raised} dabs of 18 raised any, ${shower} frames of the shower, ${kinds.map(([a, , n]) => `${a} ${n}`).join(", ")})`);
+    assertFloor("a shower on sand raises dust (cells at once)", 60, Math.round(most), "A landing that throws nothing up lands on nothing.");
+    assertFloor("dust keeps low (12 less its height in cells)", 0, 12 - tallest, "A cloud as tall as the shower hides it.");
+    assertFloor("dust shows against the night", 90, visible, "Dust the colour of the sky is not there.");
+    assertFloor("dust rolls outward (cells further a second on)", 6, reachLate - reachEarly, "A puff that stays put is not a landing.");
+    assertFloor("dust takes its time (ticks)", 26, life, "Under a second it is a flicker.");
+    assertFloor("and then it is gone (43 less its ticks)", 0, 43 - life, "Dust that hangs about is smoke.");
+    assertFloor("a shower's dust is gone when the shower is", 0, 0 - over, "Rolls that never end pile up.");
+    assertFloor("dust is the colour of what was hit: closest two grounds", 30, pairs[0]?.[1] ?? 0, `${pairs[0]?.[0]}. Dust from ice must not be dust from soil.`);
+
+    // It follows a slope, and stops at a wall and at a drop: one of each on a board.
+    let steps = 0, beyond = 0, before = 0, ledge = 0, edge = 0;
+    const land = ground([M.Wall], (e) => {
+      block(e, M.Wall, 29, 32, TOP - 2, TOP - 1);
+      block(e, M.Wall, 33, 49, TOP - 4, TOP - 1);
+      block(e, M.Wall, 80, 81, TOP - 9, TOP - 1);
+      block(e, M.Wall, 112, 129, TOP - 26, TOP - 25);
+    });
+    for (const seed of [1, 2, 3]) rocks(land, seed, [TOP - 14, TOP - 14, TOP - 40]).forEach((frames, k) => frames.forEach((f) => { for (const i of f.keys()) {
+      const x = i % W;
+      if (k === 0 && x >= 33 && high(i) > 4) steps++;
+      if (k === 1) x > 81 ? beyond++ : x > 75 && x < 80 && before++;
+      if (k === 2) x > 130 ? ledge++ : x > 125 && edge++;
+    } }));
+    note(`  up two steps of two it leaves ${steps} cells; past a wall ${beyond} (${before} in front of it); off a ledge ${ledge} (${edge} at its edge)`);
+    assertFloor("dust climbs a slope (cells above the second step)", 20, steps, "Dust that stops at a pebble only works on a flat floor.");
+    if (Math.min(before, edge) < 40) failures.push(`dust: only ${before} cells in front of the wall and ${edge} at the ledge, too few to judge`);
+    if (beyond || ledge) failures.push(`dust: ${beyond} cells came through a wall and ${ledge} hung in the air past a ledge`);
+
+    // Lit by what burns beside it.
+    const lava = rocks(ground([M.Wall], (e) => { block(e, M.Wall, 95, 96, TOP - 2, TOP - 1); block(e, M.Lava, 97, 120, TOP - 3, TOP - 1); }), 1, [TOP - 14, TOP - 14]);
+    const [cool, warm] = [lava[0], lava[1]].map((frames) => mean(frames.slice(6, 16).flatMap((f) => [...f.values()])));
+    note(`  beside lava it is ${redmean(cool, warm)} from dust on the same ground in the dark`);
+    assertFloor("dust beside lava is lit by it", 20, redmean(cool, warm), "Dust in firelight that stays grey floats in front of the picture.");
+
+    // The bottom of an empty board is ground too: it is where a new player's first meteors land.
+    const bare = median([1, 2, 3].map((seed) => { const e = createFallbackEngine(W, H, seed); e.paint(75, H - 16, 0, M.Meteor, 100); let at = 0; for (let t = 0; t < 40; t++) { e.tick(); at = Math.max(at, dust(e, t * 50).size); } return at; }));
+    note(`  on the bottom of an empty board a small dab raises ${bare} cells at most`);
+    assertFloor("dust on the bottom of an empty board (cells at once)", 40, bare, "The first meteors anyone paints would land on nothing.");
+
+    // Everything that is not a landing: no dust at all.
+    const quiet = (build, act, ticks = 90) => { const e = createFallbackEngine(W, H, 4); build(e); let n = 0; for (let t = 0; t < ticks; t++) { act?.(e, t); e.tick(); n += dust(e, t * 50).size; } return n; };
+    const pool = (e) => { floorOf(e); for (const x of [0, W - 2]) block(e, M.Wall, x, x + 1, 40, FLOOR - 1); block(e, M.Water, 2, W - 3, 46, FLOOR - 1); };
+    const none = [
+      ["stone and stardust painted on the ground", quiet(ground([M.Sand]), (e, t) => { if (t % 12 === 0) e.paint(20 + t, TOP - 6, 3, t % 24 ? M.Stone : M.Stardust, 100); })],
+      ["poured sand", quiet(ground([M.Sand]), (e, t) => { if (t < 40) e.paint(75, 20, 4, M.Sand, BRUSH); })],
+      ["lava in a pond", quiet(pool, (e, t) => { if (t < 40) e.paint(75, 20, 4, M.Lava, BRUSH); })],
+      ["a meteor shower over a pond", quiet(pool, (e, t) => { if (t === 2) e.paint(75, 26, 4, M.Meteor, BRUSH); })],
+      ["meteors into oil and into lava, beside a rocket going off", quiet((e) => {
+        floorOf(e);
+        for (const x of [0, 49, 99]) block(e, M.Wall, x, x + 1, 40, FLOOR - 1);
+        block(e, M.Oil, 2, 48, 46, FLOOR - 1); block(e, M.Lava, 51, 98, 46, FLOOR - 1);
+        block(e, M.Rocket, 124, 125, FLOOR - 4, FLOOR - 1); e.paint(127, FLOOR - 1, 0, M.Fire, 100);
+      }, (e, t) => { if (t === 2) for (const x of [25, 75]) e.paint(x, 26, 3, M.Meteor, BRUSH); })]
+    ];
+    for (const [name, n] of none) if (n) failures.push(`dust: ${name} raised ${n} cells of it`);
+    if (painted) failures.push(`dust: ${painted} cells of it were drawn over something`);
+
+    // A sky painted full of meteors lands them by the hundred, and near ones share a roll: what that saves is
+    // counted in cells drawn, because a busy machine moves a stopwatch more than a bad change would.
+    const { drawDust } = lit.load("rendering/landingDust"), storm = createFallbackEngine(W, H, 3);
+    ground([M.Sand])(storm);
+    let strokes = 0, stormy = 0;
+    for (let t = 0; t < 60; t++) {
+      if (t % 6 === 0) for (let x = 6; x < W; x += 12) storm.paint(x, TOP - 24, 5, M.Meteor, 100);
+      storm.tick();
+      renderSandbox(storm, targets, t * 50);
+      let now = 0;
+      drawDust(storm.getCellBytes(), W, H, () => now++);
+      strokes = Math.max(strokes, now);
+      if (now) stormy++;
+    }
+    note(`  a sky full of meteors draws ${strokes} cells of dust at most in a frame`);
+    if (stormy < 20) failures.push(`dust: only ${stormy} frames of the storm had any`);
+    assertFloor("a sky full of meteors stays cheap (9000 less the cells drawn)", 0, 9000 - strokes, "Every rock with a roll of its own is several times the work for the same picture.");
+
+    // It is kept for one board and one run of ticks: held while the game is paused, gone when time is skipped.
+    const e = createFallbackEngine(W, H, 2);
+    ground([M.Sand])(e);
+    e.paint(75, 40, 0, M.Meteor, 100);
+    let now = new Map();
+    for (let t = 0; t < 80 && now.size < 40; t++) { e.tick(); now = dust(e, 1000); }
+    const paused = dust(e, 1000), other = dust(stand(e.getCellBytes().slice(), e.tickCount()), 1000), back = dust(e, 1000);
+    if (now.size < 40 || paused.size !== now.size) failures.push(`dust: ${now.size} cells before a pause and ${paused.size} in it`);
+    if (other.size || back.size) failures.push(`dust: ${other.size} cells followed the drawing to another board, ${back.size} came back`);
+    e.paint(75, 40, 0, M.Meteor, 100);
+    now = new Map();
+    for (let t = 0; t < 80 && now.size < 40; t++) { e.tick(); now = dust(e, 1000); }
+    for (let t = 0; t < 8; t++) e.tick();
+    const skipped = dust(e, 1000);
+    if (now.size < 40 || skipped.size) failures.push(`dust: ${skipped.size} of ${now.size} cells left after time was skipped`);
+
+    // A scene loaded over this one keeps the engine and its tick, so the app has to say so, wherever it loads one.
+    e.paint(75, 40, 0, M.Meteor, 100);
+    now = new Map();
+    for (let t = 0; t < 80 && now.size < 40; t++) { e.tick(); now = dust(e, 1000); }
+    lit.load("rendering/landingDust").forgetLandings();
+    const loaded = dust(e, 1000), app = await readFile(resolve(root, "app/src/App.tsx"), "utf8");
+    if (now.size < 40 || loaded.size) failures.push(`dust: ${loaded.size} of ${now.size} cells left on a scene loaded over them`);
+    const loads = app.match(/const result = [^\n]*(loadLocal|applySnapshot)\(engine[^]*?\n  }\n/g) ?? [];
+    if (loads.length < 2 || loads.some((body) => !body.includes("forgetLandings()"))) failures.push(`dust: ${loads.filter((body) => !body.includes("forgetLandings()")).length} of the ${loads.length} places the app loads a scene keep the old one's dust`);
   }
 }
 

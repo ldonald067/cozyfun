@@ -43,6 +43,7 @@ import {
   type SceneSnapshotMetadata
 } from "./storage";
 import { exportClip, exportPostcard, paintWashCanvas, renderSandbox } from "./renderer";
+import { forgetLandings } from "./rendering/landingDust";
 import { washMarginFor } from "./rendering/nightWash";
 import { fitBoard } from "./rendering/pixelFit";
 import { BUILD_COMMIT } from "./buildStamp";
@@ -664,6 +665,7 @@ export function App() {
     if (result.loaded) {
       applySnapshotMetadata(result.metadata);
       fieldNoteJournalRef.current?.rebaseline();
+      forgetLandings();
     }
     setStatus(result.loaded ? "browser save loaded" : "no browser save yet");
   }
@@ -681,6 +683,7 @@ export function App() {
     if (result.loaded) {
       applySnapshotMetadata(result.metadata);
       fieldNoteJournalRef.current?.rebaseline();
+      forgetLandings();
     }
     setStatus(result.loaded ? "scene JSON imported" : "invalid scene file");
     event.target.value = "";
