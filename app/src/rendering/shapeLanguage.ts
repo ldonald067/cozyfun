@@ -1,6 +1,7 @@
 import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
+import { crustHeat } from "./freshCrust";
 import { hashCell } from "./hash";
 import { washAt } from "./nightWash";
 import { FRACTURE_LINE, FRACTURE_SHADE, GRAIN_KNOT, GRAIN_LINE, ICE_BUBBLE, ICE_MARK, MOSS_CUSHION, MYCELIUM, SEAM_CRACK, SEAM_LIP, SOIL_PEBBLE, STONE_SEAM, STONE_TONE, tileIndex, WOOD_MARK, WOOD_TONE } from "./solidFields";
@@ -1603,7 +1604,7 @@ const SANDSTONE_BEDS: Rgb[] = [
   [146, 142, 136]
 ];
 
-function stoneColor({ variant, energy, flags, cells, width, height, x, y }: ShapeContext) {
+function stoneColor({ variant, age, energy, flags, time, cells, width, height, x, y }: ShapeContext) {
   const blockHash = hashCell(x >> 1, y >> 1, variant);
   const facet = hashCell(x >> 2, y >> 2, variant);
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Stone);
@@ -1696,6 +1697,11 @@ function stoneColor({ variant, energy, flags, cells, width, height, x, y }: Shap
   }
   // Weather lies on a rock and does not fill it: its cracks show through, or wet stone is static again.
   if (!(flags & CELL_FLAG.Bedded) && STONE_SEAM[tileIndex(x, y)] === SEAM_CRACK) out = mixRgb(out, [18, 20, 26], 0.34);
+  const heat = crustHeat(cells, width, height, x, y, variant, age, flags);
+  if (heat > 0) {
+    const breath = Math.sin(time * 0.004 + x * 0.4 + y * 0.25) * 0.05;
+    out = mixRgb(out, heatColor(0.2 + heat * 0.56 + breath), Math.min(1, heat * 2.2));
+  }
   return out;
 }
 

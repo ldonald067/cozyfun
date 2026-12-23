@@ -4,6 +4,7 @@ import { castLight, layLight } from "./rendering/castLight";
 import { readU16 } from "./rendering/cells";
 import { colorForCell, glowColorFor, glowIntensity, hasGlow } from "./rendering/materialColor";
 import { paintNightWash } from "./rendering/nightWash";
+import { crustHeat } from "./rendering/freshCrust";
 import { airColor } from "./rendering/shapeLanguage";
 import { drawWake, leavesWake } from "./rendering/wakes";
 
@@ -14,6 +15,9 @@ type RenderTargets = {
   /** Shown instead of `base` under the "smooth" board fit (rendering/pixelFit.ts); hidden otherwise. */
   display?: HTMLCanvasElement | null;
 };
+
+// New rock hazes the water round it while it is hot, in the red of lava seen through steam.
+const CRUST_HAZE = [255, 96, 32];
 
 export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, time: number) {
   const width = engine.width();
@@ -65,6 +69,13 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       glow.data[pixelOffset + 1] = glowColor[1];
       glow.data[pixelOffset + 2] = glowColor[2];
       glow.data[pixelOffset + 3] = intensity;
+    }
+    const heat = kind === MATERIAL.Stone ? crustHeat(cells, width, height, x, y, variant, age, flags) : 0;
+    if (heat > 0) {
+      glow.data[pixelOffset] = CRUST_HAZE[0];
+      glow.data[pixelOffset + 1] = CRUST_HAZE[1];
+      glow.data[pixelOffset + 2] = CRUST_HAZE[2];
+      glow.data[pixelOffset + 3] = 130 * heat * heat;
     }
   }
 

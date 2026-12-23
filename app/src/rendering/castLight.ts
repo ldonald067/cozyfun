@@ -1,6 +1,7 @@
 import { CELL_FLAG, CELL_STRIDE, MATERIAL } from "../materials";
 import { readU16 } from "./cells";
 import type { Rgb } from "./color";
+import { crustHeat } from "./freshCrust";
 import { glowColorFor, hasGlow } from "./materialColor";
 
 // Light that lands. The glow canvas is a haze: it fogs the air round a fire, and moves the face of the
@@ -14,12 +15,16 @@ const CAST: Partial<Record<number, Rgb>> = {
   [MATERIAL.Fire]: [255, 178, 98],
   [MATERIAL.Lava]: [255, 128, 58],
   [MATERIAL.Ember]: [255, 120, 56],
+  // New rock, still hot from being lava.
+  [MATERIAL.Stone]: [255, 128, 58],
   [MATERIAL.Meteor]: [255, 160, 88],
   [MATERIAL.Rocket]: [255, 208, 140],
   [MATERIAL.Moonwater]: [150, 176, 255],
   [MATERIAL.Stardust]: [226, 168, 255]
 };
 
+// Squared where it is used, so rock that only smoulders in its splits does not light the heap round them.
+const CRUST_BURNS = 0.4;
 // Freshly fused glass stops being a light at this age, as in `hasGlow`.
 const GLASS_COOL = 70;
 
@@ -185,7 +190,9 @@ export function castLight(cells: Uint8Array, width: number, height: number): Lig
         const energy = readU16(cells, at + 4);
         const age = readU16(cells, at + 2);
         const flags = readU16(cells, at + 6);
-        const strength = hasGlow(kind, flags, energy, age) ? burns(kind, energy, age) : 0;
+        const strength = kind === MATERIAL.Stone
+          ? CRUST_BURNS * crustHeat(cells, width, height, x, y, cells[at + 1], age, flags) ** 2
+          : hasGlow(kind, flags, energy, age) ? burns(kind, energy, age) : 0;
         if (strength > 0) {
           const plain = kind === MATERIAL.Fire && (flags & CELL_FLAG.Cosmic) !== 0 ? undefined : CAST[kind];
           const hue = plain ?? glowColorFor(kind, flags, energy, age);
@@ -326,6 +333,7 @@ function sweepUp(l: Float32Array, solid: boolean, { stride, left, right, top, bo
 /** Lay the light on the board's colours (four bytes a cell, as ImageData holds them). */
 export function layLight(field: LightField | null, cells: Uint8Array, width: number, time: number, pixels: Uint8ClampedArray) {
   if (!field) return;
+  const height = cells.length / CELL_STRIDE / width;
   const [red, green, blue] = field.light;
   for (let y = field.top; y <= field.bottom; y++) {
     for (let x = field.left, i = (y + 1) * field.stride + field.left + 1; x <= field.right; x++, i++) {
@@ -334,8 +342,11 @@ export function layLight(field: LightField | null, cells: Uint8Array, width: num
       const cell = y * width + x;
       const at = cell * CELL_STRIDE;
       const kind = cells[at];
-      const share = takes(kind, readU16(cells, at + 4), readU16(cells, at + 2));
-      if (share === 0) continue;
+      const age = readU16(cells, at + 2);
+      let share = takes(kind, readU16(cells, at + 4), age);
+      // Rock takes light as it stops giving it.
+      if (kind === MATERIAL.Stone) share -= Math.min(1, 2.2 * crustHeat(cells, width, height, x, y, cells[at + 1], age, readU16(cells, at + 6)));
+      if (share <= 0) continue;
       // Moonwater lights itself, so only a warmer light than its own shows on it.
       if (kind === MATERIAL.Moonwater && red[i] <= blue[i]) continue;
       let amount = Math.min(MOST, (most - FAINT) * POWER) * share;

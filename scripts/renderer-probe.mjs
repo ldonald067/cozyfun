@@ -2347,6 +2347,134 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor("lit ice is still cold: its blue over its red", 0, Math.round(ice[2] - ice[0]), "In full firelight ice went beige.");
     assertFloor("lit moss is still green: its green over its red", 8, Math.round(moss[1] - moss[0]), "In full firelight a lawn went mustard.");
   }
+
+  // NEW ROCK, STILL HOT. Lava poured into a pond from the brush. Each cell is judged against itself drawn
+  // as old stone, and by where it IS in the mass: nothing here asks the renderer how hot it thinks it is.
+  {
+    const ROCK = 45, age = (c, i) => c[i * 8 + 2] | (c[i * 8 + 3] << 8), flags = (c, i) => c[i * 8 + 6] | (c[i * 8 + 7] << 8);
+    const cooled = (c, i, time) => colorForCell({ kind: c[i * 8], variant: c[i * 8 + 1], age: 5000, energy: c[i * 8 + 4] | (c[i * 8 + 5] << 8), flags: flags(c, i), time, cells: c, width: W, height: H, x: i % W, y: Math.floor(i / W) });
+    const scorched = (c, i) => c[i * 8] === MATERIAL.Stone && (flags(c, i) & CELL_FLAG.Scorched) !== 0;
+    const born = [], skin = [], heart = [], old = [], steps = [], heap = [], onWater = [], washed = [], hazed = { hot: 0, bare: 0, old: 0 };
+    let settled = 0, split = 0, upright = 0, sideways = 0;
+    for (const seed of [1, 2, 3]) {
+      const e = createFallbackEngine(W, H, seed);
+      floorOf(e);
+      for (const x of [20, 128]) block(e, MATERIAL.Wall, x, x + 1, 30, FLOOR - 1);
+      block(e, MATERIAL.Water, 22, 127, 48, FLOOR - 1);
+      let was = null;
+      for (let t = 0; t < 330; t++) {
+        if (t >= 40 && t < 80) e.paint(75, 18, 4, MATERIAL.Lava, BRUSH);
+        e.tick();
+        if (t < 90 || t % 3 === 2) continue;
+        const time = 1000 + t * 50, seen = look(e, time), c = e.getCellBytes(), haze = targets.glow.frame, hot = new Map();
+        let lava = 0, left = W, right = 0, top = H, bottom = 0;
+        for (let i = 0; i < W * H; i++) {
+          if (c[i * 8] === MATERIAL.Lava) lava++;
+          if (!scorched(c, i)) continue;
+          hot.set(i, redmean(seen.plain(i), cooled(c, i, time)));
+          left = Math.min(left, i % W); right = Math.max(right, i % W); top = Math.min(top, Math.floor(i / W)); bottom = Math.max(bottom, Math.floor(i / W));
+        }
+        for (const [i, by] of hot) {
+          const x = i % W, y = Math.floor(i / W), a = age(c, i), lit = by > ROCK;
+          if (a <= 10) { born.push(by); washed.push(seen.by(i)); }
+          const inside = Math.min(x - left, right - x, y - top, bottom - y);
+          if (a >= 40 && a <= 55) (inside >= 7 ? heart : inside <= 3 ? skin : []).push(by);
+          if (a >= 200) old.push(by);
+          if (by > ROCK) haze[i * 4 + 3] > 0 ? hazed.hot++ : hazed.bare++;
+          else if (a >= 200 && haze[i * 4 + 3] > 0) hazed.old++;
+          const resting = c[(i + W) * 8] === MATERIAL.Wall || (scorched(c, i + W) && y > FLOOR - 9);
+          if (!resting || a < 90 || a > 130) continue;
+          settled++;
+          heap.push(seen.shown(i));
+          if (was?.hot.has(i) && was.variant[i] === c[i * 8 + 1] && was.age[i] < a) steps.push(Math.abs(by - was.hot.get(i)));
+          if (!lit) continue;
+          split++;
+          if ([i - W, i + W, i - W - 1, i - W + 1, i + W - 1, i + W + 1].some((n) => hot.get(n) > ROCK)) upright++;
+          if (hot.get(i - 1) > ROCK || hot.get(i + 1) > ROCK) sideways++;
+        }
+        // With the last of the lava gone, only the rock can be lighting the water.
+        if (!lava && [...hot].some(([i, by]) => by > ROCK && age(c, i) < 60)) { let glints = 0; for (let i = 0; i < W * H; i++) if (c[i * 8] === MATERIAL.Water && seen.by(i) > ROCK) glints++; onWater.push(glints); }
+        was = { hot, variant: Uint8Array.from({ length: W * H }, (_, i) => c[i * 8 + 1]), age: Uint16Array.from({ length: W * H }, (_, i) => age(c, i)) };
+      }
+    }
+    const step = steps.reduce((a, b) => a + b, 0) / Math.max(1, steps.length), share = split / Math.max(1, settled);
+    const mid = [0, 1, 2].map((v) => median(heap.map((q) => q[v]))), soil = meanOf(look(laid((put) => { for (let x = 60; x < 80; x++) for (let y = 50; y < 70; y++) put(x, y, MATERIAL.Soil); }), 2000), 62, 77, 52, 67);
+    note(`New rock against itself cold: ${median(born)} at birth, two seconds on ${median(skin)} at the skin and ${median(heart)} at the heart, ${Math.max(0, ...old)} when old (${born.length}, ${skin.length}, ${heart.length}, ${old.length} cells seen)`);
+    note(`  settled, ${(share * 100).toFixed(0)}% of it still glows (${settled} cells), ${(upright / Math.max(1, split) * 100).toFixed(0)}% of that in upright runs and ${(sideways / Math.max(1, split) * 100).toFixed(0)}% beside another; a cell moves ${step.toFixed(1)} between looks; the heap is ${redmean(mid, soil)} from soil; rock alone puts ${median(onWater)} glints on the pond (${onWater.length} looks)`);
+    if (Math.min(born.length, skin.length, heart.length, old.length, settled, steps.length) < 150 || onWater.length < 10) failures.push(`new rock: too few cells seen to prove anything (${[born, skin, heart, old, steps, onWater].map((l) => l.length)}, ${settled})`);
+    if (hazed.bare || hazed.old || !hazed.hot) failures.push(`new rock: haze on ${hazed.hot} hot cells, missing on ${hazed.bare}, and on ${hazed.old} old ones`);
+    assertFloor("new rock glows as it is made, against the same rock cold", 150, median(born), "Lava that turns straight to grey stone shows nothing of its heat.");
+    assertFloor("two seconds on, the heart of the mass still glows", 80, median(heart), "Rock that is cold before it has sunk is only a flash.");
+    assertFloor("it cools from the outside in: heart over skin", 45, median(heart) - median(skin), "An even fade is a dimmer, not rock cooling.");
+    assertFloor("rock ten seconds old is stone (nought less what is left)", 0, 0 - Math.max(0, ...old), "Rock that never cools is lava again.");
+    assertFloor("splits still glow in the settled heap (tenths of a percent of it)", 30, Math.round(share * 1000), "The splits are what is left to see once the heap is down.");
+    assertFloor("and only the splits (200 less tenths of a percent of the heap)", 0, 200 - Math.round(share * 1000), "A heap that glows all over is a bed of coals.");
+    assertFloor("splits run up and down (per cent in an upright run)", 70, Math.round(upright / Math.max(1, split) * 100), "Glowing cells dotted about read as sparks.");
+    assertFloor("splits are thin (20 less per cent with another beside it)", 0, 20 - Math.round(sideways / Math.max(1, split) * 100), "A split two wide is a stripe.");
+    assertFloor("the settled heap fades and does not flash (30 less ten times a cell's mean move)", 0, 30 - Math.round(step * 10), "Splits that blink read as a fault.");
+    assertFloor("the settled heap against soil", 53, redmean(mid, soil), "Lit by its own glow the heap went the brown of soil.");
+    assertFloor("new rock lights the water once the lava is gone (glints)", 12, median(onWater), "Hot rock that lights nothing is paint.");
+    assertFloor("and does not drown it in light (70 less the glints)", 0, 70 - median(onWater), "A pond covered in orange is mud.");
+    assertFloor("rock as hot as that is not lit by its own light (20 less what is laid on it)", 0, 20 - median(washed), "Light laid on what glows washes its colour out.");
+
+    // Soot marks a stone just as water does, and a stone painted over a fire is as young as new rock.
+    // Stone painted into a pond is young and wet with no scorch on it.
+    const dropped = createFallbackEngine(W, H, 6);
+    floorOf(dropped);
+    for (const x of [40, 110]) block(dropped, MATERIAL.Wall, x, x + 1, 40, FLOOR - 1);
+    block(dropped, MATERIAL.Water, 42, 109, 46, FLOOR - 1);
+    block(dropped, MATERIAL.Stone, 60, 90, 30, 40);
+    let wet = 0, wetHot = 0;
+    for (let t = 0; t < 60; t++) {
+      dropped.tick();
+      if (t % 6) continue;
+      const c = dropped.getCellBytes(), seen = look(dropped, t * 50);
+      for (let i = 0; i < W * H; i++) if (c[i * 8] === MATERIAL.Stone) { wet++; if (redmean(seen.plain(i), cooled(c, i, t * 50)) > 0) wetHot++; }
+    }
+    if (wet < 1000 || wetHot) failures.push(`new rock: ${wetHot} of ${wet} cells of a stone painted into a pond are drawn hot`);
+    const sooted = (by) => {
+      const e = createFallbackEngine(W, H, 5);
+      floorOf(e);
+      if (by === "pond") { block(e, MATERIAL.Wall, 88, 89, 40, FLOOR - 1); block(e, MATERIAL.Water, 90, 130, 44, FLOOR - 1); }
+      if (by === "lava") block(e, MATERIAL.Lava, 40, 97, FLOOR - 9, FLOOR - 1);
+      const up = by === "lava" ? 9 : 0;
+      block(e, MATERIAL.Wood, 50, 87, FLOOR - 9 - up, FLOOR - 1 - up);
+      block(e, MATERIAL.Fire, 50, 87, FLOOR - 17 - up, FLOOR - 10 - up);
+      for (let t = 0; t < 40; t++) e.tick();
+      block(e, MATERIAL.Stone, 58, 86, 36, 42);
+      let soot = 0, wrong = 0;
+      for (let t = 0; t < 120; t++) {
+        e.tick();
+        if (t % 4) continue;
+        const c = e.getCellBytes(), seen = look(e, t * 50);
+        let now = 0;
+        for (let i = 0; i < W * H; i++) if (scorched(c, i)) { soot++; if (redmean(seen.plain(i), cooled(c, i, t * 50)) > 0 || targets.glow.frame[i * 4 + 3] > 0) now++; }
+        wrong = Math.max(wrong, now);
+      }
+      return { soot, wrong };
+    };
+    const [camp, shore, pool] = [sooted(), sooted("pond"), sooted("lava")];
+    note(`  stone painted into a campfire's smoke: ${camp.wrong} of its cells drawn hot, ${shore.wrong} with a pond beside the fire, ${pool.wrong} with the fire on lava (${camp.soot}, ${shore.soot} and ${pool.soot} sooted cells seen)`);
+    if (Math.min(camp.soot, shore.soot, pool.soot) < 500) failures.push(`new rock: only ${camp.soot}, ${shore.soot} and ${pool.soot} sooted cells seen over the fires`);
+    if (camp.wrong) failures.push(`new rock: ${camp.wrong} cells of a stone painted over a campfire are drawn hot, and no lava was ever there`);
+    assertFloor("a stone painted over a fire beside a pond (40 less its cells drawn hot)", 0, 40 - shore.wrong, "Soot is not heat. A few cells by the water slip through; the stone may not.");
+    assertFloor("a stone painted over a fire on lava (40 less its cells drawn hot)", 0, 40 - pool.wrong, "Soot is not heat, beside lava either.");
+
+    // Water shocks a falling meteor to the same scorched stone.
+    const struck = createFallbackEngine(W, H, 5);
+    floorOf(struck);
+    block(struck, MATERIAL.Water, 0, W - 1, 44, FLOOR - 1);
+    struck.paint(75, 14, 4, MATERIAL.Meteor, BRUSH);
+    let shocked = 0, shockedHot = 0;
+    for (let t = 0; t < 90; t++) {
+      struck.tick();
+      const c = struck.getCellBytes(), seen = look(struck, t * 50);
+      for (let i = 0; i < W * H; i++) if (scorched(c, i) && age(c, i) <= 1) { shocked++; if (redmean(seen.plain(i), cooled(c, i, t * 50)) > ROCK) shockedHot++; }
+    }
+    note(`  a meteor shower over a pond leaves ${shocked} new stones, ${shockedHot} of them hot`);
+    if (shocked < 20) failures.push(`new rock: only ${shocked} meteors shocked to stone, too few to judge`);
+    assertFloor("the stone water makes of a meteor is hot too (per cent)", 90, Math.round(shockedHot / Math.max(1, shocked) * 100), "It was a meteor a moment ago.");
+  }
 }
 
 if (!quiet) {

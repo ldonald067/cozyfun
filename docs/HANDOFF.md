@@ -1,12 +1,12 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-22.*
+carry each batch's measurements. Written 2026-12-23.*
 
-**Nothing is half done.** The last batch was light that lands on things (0035), renderer only, which the
-owner picked from three moving mocks: what burns lights the surfaces round it, fading with distance, and
-walls cast shadows. A look that must be judged with its light on goes through `renderSandbox`;
-`colorForCell` alone does not show it.
+**Nothing is half done.** The last batch was new rock (0036), renderer only, which the owner picked from
+three moving mocks: stone that water makes of lava glows and cools from the outside in, its splits last.
+Before it came light that lands on things (0035). A look that must be judged with its light on goes through
+`renderSandbox`; `colorForCell` alone does not show it.
 
 **What the cleanup changed about working here:**
 
@@ -40,7 +40,8 @@ The owner hits usage limits early.
 
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. Every batch agreed so far is done, every element has had its
-turn, and nothing is chosen next: ask, with two or three ideas and what each would change on screen.
+turn, and nothing is chosen next. Two ideas are already with them: a pond's violet spreading out from where
+stardust landed (likely a sim change), and a puff of dust where a meteor lands.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
