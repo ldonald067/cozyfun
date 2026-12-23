@@ -57,7 +57,7 @@ Edge-softened puff clusters with age fade. Smoke starts dense and sooty and pale
 
 ### Water and moonwater
 
-Connected surface highlights, lower shadow, heat-contact brightness, ordinary water earth/oil/life contact ripples, and moonwater hard-surface/oil/life shimmer. Plain water moves as a body (`waterCurrent`): its speckle is calmed toward a tone set by depth, depth is drawn as absorption toward navy (red goes first, then green, blue last), slanted bands drift through it, glints travel the surface, foam marks where water lands, and a falling thread whitens and stretches as it falls. Moonwater takes the same absorption toward indigo (`moonwaterCurrent`), with slower bands running the other way, and keeps its crescents and pulse. Hot and sooty water skip the current. All of it is drawn from neighbours and the clock; the sim is untouched. `liquidColor`. `renderer:probe` plays a painted pour on the real engine ("water that moves", "moonwater's depth"). Why: [0026](decisions/0026-water-moves.md).
+Connected surface highlights, lower shadow, heat-contact brightness, ordinary water earth/oil/life contact ripples, and moonwater hard-surface/oil/life shimmer. Plain water moves as a body (`waterCurrent`): its speckle is calmed toward a tone set by depth, depth is drawn as absorption toward navy (red goes first, then green, blue last), slanted bands drift through it, glints travel the surface, foam marks where water lands, and a falling thread whitens and stretches as it falls. Moonwater takes the same absorption toward indigo (`moonwaterCurrent`), with slower bands running the other way, and keeps its crescents and pulse. Hot and sooty water skip the current. Water and moonwater count as one body for depth, so a violet wisp does not start the depth again beneath it, and moonwater with ink still to spread is a stronger violet. All of it is drawn from neighbours and the clock. `liquidColor`. `renderer:probe` plays a painted pour on the real engine ("water that moves", "moonwater's depth"). Why: [0026](decisions/0026-water-moves.md).
 
 ### Oil
 
@@ -286,7 +286,7 @@ Current substrate rules:
 
 Current cosmic rules:
 
-- Stardust touching ordinary water charges it into moonwater.
+- Stardust touching ordinary water charges it into moonwater, and the violet sinks through the pond in wisps like ink (`sink_ink`, [0038](decisions/0038-ink-in-the-pond.md)). Each cell it turns costs one ink, the ink comes out of the grain, and painted moonwater has none.
 - Moonwater can clean oil into stardust instead of being blocked like ordinary water.
 - Meteor contact with moonwater produces a stardust burst, giving cosmic materials a visible special-case outcome.
 - A falling meteor sheds sparks in its wake, flung straight down or down and out to either side, so a shower's tail fans into a glittering cone — and those sparks can light rocket fuses and oil it passes, or hiss into steam over water. Shed sparks cool down the heat scale (0033). A dab strings out as it falls, each rock hanging over the sparks and rocks below it, so most of it comes down as a shower (0034).

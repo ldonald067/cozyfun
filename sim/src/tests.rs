@@ -3534,6 +3534,163 @@ fn stardust_charges_water_into_moonwater() {
     assert_eq!(kind_at(&u, 8, 8), Material::Moonwater as u8);
 }
 
+/// A still pond, 26 rows of water between walls. Its surface is row 10.
+fn still_pond(seed: u32) -> Universe {
+    let mut u = Universe::new(60, 40, seed);
+    for y in 0..40 {
+        for x in 0..60 {
+            if y >= 36 || (y >= 4 && !(2..58).contains(&x)) {
+                set_cell(&mut u, x, y, Material::Wall);
+            } else if y >= 10 {
+                set_cell(&mut u, x, y, Material::Water);
+            }
+        }
+    }
+    u
+}
+
+/// Moonwater that stardust has put this much ink in.
+fn set_ink(u: &mut Universe, x: u32, y: u32, ink: u16) {
+    set_cell_state(u, x, y, Material::Moonwater, 0, MOONWATER_CHARGED + ink, FLAG_COSMIC | FLAG_INK);
+}
+
+fn ink_held(u: &Universe) -> usize {
+    u.cells.iter().map(|&c| usize::from(ink_in(c))).sum()
+}
+
+fn deepest_violet(u: &Universe) -> usize {
+    u.cells.iter().rposition(|c| c.kind == Material::Moonwater as u8).map_or(0, |i| i / u.width as usize)
+}
+
+#[test]
+fn ink_sinks_through_a_pond_and_spends_itself() {
+    for seed in 1..=8 {
+        let mut u = still_pond(seed);
+        set_ink(&mut u, 30, 10, INK_WISP);
+        let mut most = 0;
+        for _ in 0..2500 {
+            u.tick();
+            most = count_kind(&u, Material::Moonwater);
+            assert!(most + ink_held(&u) <= 1 + usize::from(INK_WISP), "seed {seed}: ink came from nowhere");
+        }
+        assert!(deepest_violet(&u) >= 22, "seed {seed}: the wisp only reached row {}", deepest_violet(&u));
+        assert!(most >= 60, "seed {seed}: only {most} cells turned violet");
+        assert!(most < 60 * 26 / 4, "seed {seed}: {most} cells turned violet");
+    }
+}
+
+#[test]
+fn moonwater_with_no_ink_does_not_spread() {
+    // What a player paints, what an old save holds after dust, and moonwater that has worn into a rock.
+    for energy in [starting_energy(Material::Moonwater as u8), MOONWATER_CHARGED, 255] {
+        let mut u = still_pond(5);
+        for x in 26..34 {
+            set_cell(&mut u, x, 10, Material::Moonwater);
+            let idx = u.idx(x, 10);
+            u.cells[idx].energy = energy;
+        }
+        // Nor does it roll for anything, or every scene with violet in it would play out differently.
+        let (before, mut cells) = (u.rng, u.cells.clone());
+        u.sink_ink(&mut cells);
+        assert_eq!(u.rng, before);
+        for _ in 0..600 {
+            u.tick();
+        }
+        assert_eq!(count_kind(&u, Material::Moonwater), 8);
+    }
+}
+
+#[test]
+fn moonwater_that_wears_into_rock_brings_no_ink() {
+    // A stone pond of violet that holds no ink, topped up so it goes on moving and wearing.
+    let mut worn = 0;
+    for seed in 1..=3 {
+        let mut u = Universe::new(40, 30, seed);
+        for y in 8..30 {
+            for x in 0..40 {
+                set_cell(&mut u, x, y, if y >= 28 { Material::Wall } else { Material::Stone });
+                if y < 20 && (10..30).contains(&x) {
+                    set_ink(&mut u, x, y, 0);
+                }
+            }
+        }
+        for t in 0..500 {
+            if t % 20 == 0 {
+                u.paint(20, 4, 2, Material::Moonwater as u8, 60);
+            }
+            u.tick();
+            assert_eq!(ink_held(&u), 0, "seed {seed}: ink out of a rock at tick {t}");
+            worn += u.cells.iter().filter(|c| c.kind == Material::Moonwater as u8 && c.energy > MOONWATER_CHARGED && c.age <= 1).count();
+        }
+    }
+    assert!(worn > 0, "no moonwater wore into a rock, so this proved nothing");
+}
+
+#[test]
+fn a_grain_of_stardust_gives_only_the_ink_it_has() {
+    // A grain never expires, so one left floating on a pond goes on turning the water it touches.
+    for energy in [0, 150] {
+        let mut sank = 0;
+        for seed in 1..=4 {
+            let mut u = still_pond(seed);
+            set_cell(&mut u, 30, 9, Material::Stardust);
+            let grain = u.idx(30, 9);
+            u.cells[grain].energy = energy;
+            let mut deepest = 0;
+            for _ in 0..1500 {
+                u.tick();
+                let held: usize = u.cells.iter().filter(|c| c.kind == Material::Stardust as u8).map(|c| usize::from(c.energy)).sum();
+                assert!(ink_held(&u) + held <= usize::from(energy), "seed {seed}: a grain gave ink it did not have");
+                deepest = deepest_violet(&u);
+            }
+            assert!(deepest >= 10, "seed {seed}: the grain never touched the water");
+            sank = sank.max(deepest);
+        }
+        if energy == 0 {
+            assert!(sank <= 12, "a spent grain's violet sank to row {sank}");
+        } else {
+            assert!(sank >= 20, "no fresh grain started a wisp: the deepest violet is row {sank}");
+        }
+    }
+}
+
+#[test]
+fn ink_on_ink_never_holds_more_than_a_save_can() {
+    let mut u = still_pond(4);
+    for (y, ink) in [(20, INK_WISP), (21, INK_POOLS)] {
+        for x in 10..50 {
+            set_ink(&mut u, x, y, ink);
+        }
+    }
+    let mut fullest = 0;
+    for _ in 0..60 {
+        u.tick();
+        fullest = fullest.max(u.cells.iter().map(|&c| if ink_in(c) > 0 { c.energy } else { 0 }).max().unwrap());
+    }
+    assert_eq!(fullest, 255, "a cell already pooling should fill to the brim and stop");
+}
+
+#[test]
+fn a_wisp_that_meets_the_bottom_pools_there() {
+    for walled in [true, false] {
+        let mut u = still_pond(3);
+        if !walled {
+            // The bottom of the board itself.
+            for y in 36..40 {
+                for x in 2..58 {
+                    set_cell(&mut u, x, y, Material::Water);
+                }
+            }
+        }
+        let bottom = if walled { 35 } else { 39 };
+        set_ink(&mut u, 30, bottom, INK_WISP);
+        for _ in 0..60 {
+            u.tick();
+        }
+        assert!(u.cells.iter().all(|&c| ink_in(c) <= INK_POOLS), "a wisp still runs along the bottom, walled {walled}");
+    }
+}
+
 /// The two cells are sealed in a pocket so they stay in contact. The first version left
 /// the moonwater with nothing under it: it fell away from the oil within a tick, and the
 /// test passed only if the 1-in-4 cleaning roll landed in that instant — 35 seeds in 50.

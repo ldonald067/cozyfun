@@ -59,7 +59,7 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
   still pond as flow; erosion keeps that looser test on purpose, so a pond's waterline wears.
   If a rule says flow, test flow — and a sealed test fixture will not tell you whether it does.
 - **Order matters inside a tick.** `age_and_decay` runs, then `apply_reactions`, then the
-  bottom-up pass, then the top-down pass, then `share_heat`. Rules read `old` and write `next`;
+  bottom-up pass, then the top-down pass, then `sink_ink`, then `share_heat`. Rules read `old` and write `next`;
   reading `next` means you see whatever earlier cells in the same tick already did.
 - **A rule that MOVES a quantity between cells cannot share a pass with rules that spend it.**
   Conduction computed from `old` and debited from `next` gave away heat a vent or the chill had

@@ -52,3 +52,4 @@ One rule stands over all of them:
 | [0035](0035-light-lands-on-things.md) | 2026-12-22 | Light lands on things, fades, and stops at walls |
 | [0036](0036-new-rock-cools.md) | 2026-12-23 | The rock water makes of lava glows while it cools |
 | [0037](0037-landing-dust.md) | 2026-12-23 | A meteor's landing rolls dust out along the ground |
+| [0038](0038-ink-in-the-pond.md) | 2026-12-23 | Stardust's violet sinks through a pond like ink |

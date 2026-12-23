@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -230,8 +230,58 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
 
+    this.sinkInk(next);
     this.shareHeat(next);
     this.cells.set(next);
+  }
+
+  private inkFor(x: number, variant: number, energy: number) {
+    const block = (Math.floor(x / INK_APART) + Math.floor(this.ticks / 64)) % INK_APART;
+    const wisp = x % INK_APART === (block * block * 3 + block * 5) % INK_APART;
+    return Math.min(energy, wisp ? INK_WISP - INK_VARIES * (variant & 7) : INK_FILM);
+  }
+
+  // Violet sinks through a pond in wisps, like ink dropped in water. See sink_ink.
+  private sinkInk(next: Uint8Array) {
+    const inked: number[] = [];
+    for (let idx = 0; idx < next.length; idx += CELL_STRIDE) if (inkIn(next, idx) > 0) inked.push(idx);
+    for (const idx of inked) {
+      const ink = inkIn(next, idx);
+      const x = (idx / CELL_STRIDE) % this.w;
+      const y = Math.floor(idx / CELL_STRIDE / this.w);
+      const sinking = ink > INK_POOLS;
+      let dx = 0;
+      let dy = 1;
+      if (sinking) {
+        if (!this.chance(INK_SINKS)) continue;
+        if (this.chance(INK_BENDS)) {
+          dx = (Math.floor(ink / INK_CURL) + Math.floor(x / 40)) % 2 === 0 ? 1 : -1;
+          dy = this.chance(INK_DRIFTS_LEVEL) ? 0 : 1;
+        }
+      } else {
+        if (!this.chance(INK_SPREADS)) continue;
+        const way = this.chance(2) ? 1 : -1;
+        const level = this.chance(2);
+        dx = level ? way : 0;
+        dy = level ? 0 : way;
+      }
+      const to = this.inBounds(x + dx, y + dy) ? this.index(x + dx, y + dy) : -1;
+      if (next[to] === MATERIAL.Water) {
+        const passed = sinking ? ink - 1 - INK_TRAIL : Math.floor((ink - 1) / 2);
+        writeCellBytes(next, to, MATERIAL.Moonwater, next[to + 1], MOONWATER_CHARGED + passed, 0, CELL_FLAG.Cosmic | MOONWATER_INK);
+        writeU16(next, idx + 4, readU16(next, idx + 4) - passed - 1);
+      } else if (next[to] === MATERIAL.Moonwater) {
+        const held = inkIn(next, to);
+        const passed = !sinking ? Math.floor(Math.max(0, ink - held) / 2) : held <= INK_POOLS ? Math.min(ink - INK_TRAIL, INK_HOLDS - held) : 0;
+        if (passed > 0) {
+          writeU16(next, to + 4, MOONWATER_CHARGED + held + passed);
+          writeU16(next, to + 6, readU16(next, to + 6) | MOONWATER_INK);
+          writeU16(next, idx + 4, readU16(next, idx + 4) - passed);
+        }
+      } else if (sinking && this.chance(INK_STOPS)) {
+        writeU16(next, idx + 4, MOONWATER_CHARGED + INK_POOLS);
+      }
+    }
   }
 
   // Heat spreads through water as the tick's last step, from its final energies. See share_heat.
@@ -636,7 +686,10 @@ class JsSandboxEngine implements SandboxEngine {
           writeU16(next, nidx + 6, readU16(next, nidx + 6) | CELL_FLAG.Cosmic);
         }
         if (kind === MATERIAL.Stardust && other === MATERIAL.Water) {
-          writeCellBytes(next, nidx, MATERIAL.Moonwater, old[nidx + 1], 130, 0, CELL_FLAG.Cosmic);
+          const grain = next[idx] === kind ? readU16(next, idx + 4) : 0;
+          const ink = this.inkFor((nidx / CELL_STRIDE) % this.w, old[nidx + 1], grain);
+          writeCellBytes(next, nidx, MATERIAL.Moonwater, old[nidx + 1], MOONWATER_CHARGED + ink, 0, CELL_FLAG.Cosmic | MOONWATER_INK);
+          if (ink) writeU16(next, idx + 4, grain - ink);
         }
         if (kind === MATERIAL.Stardust && (other === MATERIAL.Soil || other === MATERIAL.Fungus) && this.chance(STARDUST_CHARGES_SOIL)) {
           writeU16(next, nidx + 4, Math.min(255, readU16(next, nidx + 4) + 18));
@@ -739,7 +792,7 @@ class JsSandboxEngine implements SandboxEngine {
               // good. The `break` is load-bearing for parity as much as for correctness — this
               // cell is sand now and must not go on hydrating its remaining neighbours, and the
               // rolls that would make are rolls the Rust side does not make either.
-              writeCellBytes(next, nidx, kind, old[idx + 1], readU16(old, idx + 4), 0, readU16(old, idx + 6));
+              writeCellBytes(next, nidx, kind, old[idx + 1], readU16(old, idx + 4), 0, readU16(old, idx + 6) & ~MOONWATER_INK);
               writeCellBytes(next, idx, MATERIAL.Sand, old[nidx + 1], 60, 0,
                 CELL_FLAG.Wet | (kind === MATERIAL.Moonwater ? CELL_FLAG.Cosmic : 0));
               break;
@@ -2197,6 +2250,11 @@ const STARDUST_CHARGES_SOIL = 14;
 const STARDUST_SPARKLES_FIRE = 2;
 const STARDUST_ETCHES_STONE = 12;
 const STARDUST_SHEENS_OIL = 12;
+const INK_SINKS = 2;
+const INK_BENDS = 2;
+const INK_DRIFTS_LEVEL = 4;
+const INK_STOPS = 5;
+const INK_SPREADS = 10;
 const SETTLED_MOTE_STIRS = 3;
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
@@ -2345,6 +2403,16 @@ const LEAF_LONG_UP_TO = 4;
 const LEAF_SCAN = 16;
 // Heat: water holds and shares it, and ice has a temperature. See lib.rs.
 const HEAT_SHARE = 8;
+// Ink: the violet stardust gives a pond, held in the energy of marked moonwater above MOONWATER_CHARGED. See lib.rs.
+const MOONWATER_CHARGED = 130;
+const INK_HOLDS = 125;
+const INK_APART = 7;
+const INK_WISP = 122;
+const INK_VARIES = 4;
+const INK_FILM = 2;
+const INK_POOLS = 30;
+const INK_TRAIL = 2;
+const INK_CURL = 18;
 const WATER_CHILL = 16;
 const EMBER_CRACK_CLOCK = 32;
 const EMBER_CRACK_FLOOR = 66;
@@ -2393,6 +2461,10 @@ function writeIgnitedCell(next: Uint8Array, idx: number, fuelKind: number, varia
     // A sheened slick's flame keeps its sheen whichever neighbour lights it; see ignited_cell.
     writeCellBytes(next, idx, MATERIAL.Fire, variant, energy, 0, fuelKind === MATERIAL.Oil ? fuelFlags & CELL_FLAG.Cosmic : 0);
   }
+}
+
+function inkIn(bytes: Uint8Array, idx: number) {
+  return bytes[idx] === MATERIAL.Moonwater && readU16(bytes, idx + 6) & MOONWATER_INK ? Math.max(0, readU16(bytes, idx + 4) - MOONWATER_CHARGED) : 0;
 }
 
 function writeCellBytes(bytes: Uint8Array, idx: number, kind: number, variant = 0, energy = 0, age = 0, flags = 0) {

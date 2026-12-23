@@ -187,6 +187,27 @@ const PETAL_SHED_AGE: u16 = 3600;
 /// `share_heat`, so the flows cancel and heat is conserved. 8 is the fastest that cannot overshoot
 /// with eight neighbours; 16 halves the spread.
 const HEAT_SHARE: i32 = 8;
+
+/// The energy of water that stardust has turned to moonwater. What a cell marked `FLAG_INK` holds above
+/// this is ink: the violet it has still to give the water round it (`sink_ink`). Painted moonwater is
+/// never marked, and never spreads.
+const MOONWATER_CHARGED: u16 = 130;
+/// Energy stops at 255 in a save, so ink stops here.
+const INK_HOLDS: u16 = 125;
+/// A wisp starts in one column of every `INK_APART`. Dust lands on a whole patch of water at once, and
+/// a wisp under every grain sinks as one solid block.
+const INK_APART: u32 = 7;
+/// Ink given to start a wisp, less `INK_VARIES` for each step of the water's variant, so that no two
+/// wisps reach the same depth. The columns between get `INK_FILM`, which stays at the surface.
+const INK_WISP: u16 = 122;
+const INK_VARIES: u16 = 4;
+const INK_FILM: u16 = 2;
+/// With this much or less a wisp has stopped sinking, and spreads out evenly instead.
+const INK_POOLS: u16 = 30;
+/// Ink a sinking wisp leaves behind in each cell. It thickens the thread to about three cells.
+const INK_TRAIL: u16 = 2;
+/// Ink spent between one bend of a wisp and the next.
+const INK_CURL: u16 = 18;
 /// Water cools one tick in `WATER_CHILL`, so a warmed pool stays warm for a while; cooling every
 /// tick, the slab keeps 42. On the global clock, not cell age (see `age_and_decay`). Boiling
 /// barely moves: three pot sizes held under a flame for 40 s keep 18, 39 and 80 cells against
@@ -298,6 +319,10 @@ const FLAG_SPRING_OIL: u16 = FLAG_ROOTED;
 /// On steam, the rooted bit marks a puff (`billow`): vapour that only fades. Every other reader
 /// of `FLAG_ROOTED` is guarded on its own kind, and the vapour renderer reads no flags.
 const FLAG_PUFF: u16 = FLAG_ROOTED;
+/// On moonwater, the rooted bit marks a cell stardust has put ink in, or ink has reached (`sink_ink`).
+/// Energy alone cannot tell: when moonwater wears its way into a rock, the water beside it is still
+/// dampening that cell as stone and leaves it at up to 255, which would be ink from nowhere.
+const FLAG_INK: u16 = FLAG_ROOTED;
 /// On pollen, the rooted bit marks a petal a flower shed (`flower.wilts`) rather than a mote it
 /// puffed: the two were one cell, so every fallen petal was drawn as pollen. Its variant already
 /// carries the species. Every other reader of `FLAG_ROOTED` is guarded on its own kind, and a
@@ -397,6 +422,11 @@ const STARDUST_CHARGES_SOIL: u32 = 14;
 const STARDUST_SPARKLES_FIRE: u32 = 2;
 const STARDUST_ETCHES_STONE: u32 = 12;
 const STARDUST_SHEENS_OIL: u32 = 12;
+const INK_SINKS: u32 = 2;
+const INK_BENDS: u32 = 2;
+const INK_DRIFTS_LEVEL: u32 = 4;
+const INK_STOPS: u32 = 5;
+const INK_SPREADS: u32 = 10;
 const SETTLED_MOTE_STIRS: u32 = 3;
 const METEOR_LEAVES_STARDUST: u32 = 2;
 const METEOR_SPLASHES_FIRE: u32 = 3;
@@ -641,8 +671,79 @@ impl Universe {
             }
         }
 
+        self.sink_ink(&mut next);
         self.share_heat(&mut next);
         self.cells = next;
+    }
+
+    /// The ink a grain of stardust gives the water at column `x` when it turns it to moonwater. It comes
+    /// out of the grain's own energy, so a grain can only ever give what it has: dust never expires, and
+    /// one grain left floating on a pond would otherwise feed it for ever.
+    fn ink_for(&self, x: u32, variant: u8, energy: u16) -> u16 {
+        // Which column moves on every few seconds. The remainder first, or the square overflows.
+        let block = (x / INK_APART + self.tick_count / 64) % INK_APART;
+        let wisp = x % INK_APART == (block * block * 3 + block * 5) % INK_APART;
+        let ink = if wisp { INK_WISP - INK_VARIES * (variant & 7) as u16 } else { INK_FILM };
+        ink.min(energy)
+    }
+
+    /// Violet sinks through a pond in wisps, like ink dropped in water
+    /// (`docs/decisions/0038-ink-in-the-pond.md`). Every cell it turns costs one ink, so a dab spreads so
+    /// far and stops. Its own step, after everything has moved, because ink passes between cells: spent
+    /// in the reaction pass it would be read from `old` by one cell and taken from `next` by another.
+    ///
+    /// With no ink on the board it never draws on the RNG.
+    fn sink_ink(&mut self, cells: &mut [Cell]) {
+        let inked: Vec<usize> = (0..cells.len()).filter(|&idx| ink_in(cells[idx]) > 0).collect();
+        for idx in inked {
+            let ink = ink_in(cells[idx]);
+            let (x, y) = self.xy(idx);
+            let sinking = ink > INK_POOLS;
+            let (dx, dy) = if sinking {
+                if !self.chance(INK_SINKS) {
+                    continue;
+                }
+                if self.chance(INK_BENDS) {
+                    let bend = if (ink as i32 / INK_CURL as i32 + x / 40) % 2 == 0 { 1 } else { -1 };
+                    (bend, if self.chance(INK_DRIFTS_LEVEL) { 0 } else { 1 })
+                } else {
+                    (0, 1)
+                }
+            } else {
+                if !self.chance(INK_SPREADS) {
+                    continue;
+                }
+                let way = if self.chance(2) { 1 } else { -1 };
+                if self.chance(2) { (way, 0) } else { (0, way) }
+            };
+            // The edge of the board stops a wisp as a wall does.
+            let inside = self.in_bounds(x + dx, y + dy);
+            let to = if inside { self.idx((x + dx) as u32, (y + dy) as u32) } else { idx };
+            let there = if inside { cells[to] } else { Cell::empty() };
+            if there.kind == Material::Water as u8 {
+                let passed = if sinking { ink - 1 - INK_TRAIL } else { (ink - 1) / 2 };
+                cells[to] = Cell::new(Material::Moonwater as u8, there.variant, MOONWATER_CHARGED + passed);
+                cells[to].flags = FLAG_COSMIC | FLAG_INK;
+                cells[idx].energy -= passed + 1;
+            } else if there.kind == Material::Moonwater as u8 {
+                let held = ink_in(there);
+                let passed = if !sinking {
+                    ink.saturating_sub(held) / 2
+                } else if held <= INK_POOLS {
+                    (ink - INK_TRAIL).min(INK_HOLDS - held)
+                } else {
+                    0
+                };
+                if passed > 0 {
+                    cells[to].energy = MOONWATER_CHARGED + held + passed;
+                    cells[to].flags |= FLAG_INK;
+                    cells[idx].energy -= passed;
+                }
+            } else if sinking && self.chance(INK_STOPS) {
+                // It has come up against the bottom, or a stone on the way down.
+                cells[idx].energy = MOONWATER_CHARGED + INK_POOLS;
+            }
+        }
     }
 
     /// Heat spreads through water (`HEAT_SHARE`), as the tick's last step: each water cell
@@ -1365,8 +1466,11 @@ impl Universe {
                             next[nidx].flags |= FLAG_COSMIC;
                         }
                         if other.kind == Material::Water as u8 {
-                            next[nidx] = Cell::new(Material::Moonwater as u8, other.variant, 130);
-                            next[nidx].flags = FLAG_COSMIC;
+                            let grain = if next[idx].kind == cell.kind { next[idx].energy } else { 0 };
+                            let ink = self.ink_for(nidx as u32 % self.width, other.variant, grain);
+                            next[nidx] = Cell::new(Material::Moonwater as u8, other.variant, MOONWATER_CHARGED + ink);
+                            next[nidx].flags = FLAG_COSMIC | FLAG_INK;
+                            next[idx].energy -= ink;
                         }
                         if (other.kind == Material::Soil as u8 || other.kind == Material::Fungus as u8)
                             && self.chance(STARDUST_CHARGES_SOIL)
@@ -1559,7 +1663,7 @@ impl Universe {
                                 // below saturation and erosion is over for good. A stream that
                                 // cannot deepen its own channel is a stain, not erosion.
                                 next[nidx] = Cell::new(cell.kind, cell.variant, cell.energy);
-                                next[nidx].flags = cell.flags;
+                                next[nidx].flags = cell.flags & !FLAG_INK;
                                 next[idx] = Cell::new(Material::Sand as u8, other.variant, 60);
                                 // Moonwater marks what it touches, and a grain it wore off a
                                 // rock is something it touched: dropping the mark here made
@@ -3557,6 +3661,11 @@ fn is_wellspring_source(kind: u8) -> bool {
 /// What a mushroom's base stands on: anything solid. Not air, gas, a loose liquid or a mote.
 fn holds_mushroom(kind: u8) -> bool {
     kind != Material::Empty as u8 && !is_gas(kind) && !is_free_liquid(kind) && !is_mote(kind)
+}
+
+/// Ink still to spread from a cell of moonwater (`MOONWATER_CHARGED`).
+fn ink_in(cell: Cell) -> u16 {
+    if cell.kind == Material::Moonwater as u8 && cell.flags & FLAG_INK != 0 { cell.energy.saturating_sub(MOONWATER_CHARGED) } else { 0 }
 }
 
 fn is_water_like(kind: u8) -> bool {

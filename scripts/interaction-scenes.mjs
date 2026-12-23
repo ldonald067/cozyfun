@@ -952,6 +952,15 @@ export const CHECKS = [
   { m: "Stardust", covers: "stardust.charges", role: "charges water into moonwater", w: 26, h: 24, seed: 31, ticks: 600,
     paint: (p) => { p(13, 18, 3, M.Water); p(13, 14, 2, M.Stardust); },
     outcome: (g, before) => g.appeared(M.Moonwater, before) },
+  { m: "Stardust", covers: "stardust.charges", role: "and the violet sinks into the pond in wisps", w: 60, h: 48, seed: 31, ticks: 600,
+    // Below where dust or a film of violet could reach: only ink gets ten rows down a still pond.
+    paint: (p) => {
+      for (let y = 14; y <= 46; y += 2) for (const x of [2, 57]) p(x, y, 1, M.Wall);
+      for (let x = 1; x < 60; x += 2) p(x, 45, 1, M.Wall);
+      for (let y = 18; y <= 43; y++) for (let x = 4; x <= 55; x++) p(x, y, 0, M.Water);
+      p(30, 8, 3, M.Stardust);
+    },
+    outcome: (g, before) => g.appeared(M.Moonwater, before).filter((i) => Math.floor(i / 60) >= 28) },
   { m: "Stardust", covers: "stardust.snuffs", role: "snuffs fire into a sparkle burst", w: 26, h: 24, seed: 32, ticks: 600,
     paint: (p) => { p(13, 18, 2, M.Wood); p(13, 16, 1, M.Fire); p(13, 12, 2, M.Stardust); },
     outcome: (g, before) => g.vanished(M.Fire, before) },

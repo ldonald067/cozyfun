@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { crustHeat } from "./freshCrust";
@@ -1729,6 +1729,10 @@ const WATER_DEPTH_TONE: Rgb[] = Array.from({ length: WATER_DEPTH_CELLS + 2 }, (_
 const WATER_WHITE_CELLS = 20;
 // Moonwater absorbs the same way toward indigo, keeping red longer than water does and giving up
 // green first, so a deep pool goes violet where a deep pond goes navy.
+// Marked moonwater holding more than this has ink still to spread, and is a stronger violet for it. Mirrors
+// MOONWATER_CHARGED in lib.rs; `renderer:probe` fails if they part.
+export const MOONWATER_CHARGED = 130;
+const INK_VIOLET: Rgb = [176, 132, 255];
 const MOONWATER_SHALLOW: Rgb = [176, 182, 248];
 const MOONWATER_DEEP: Rgb = [44, 26, 122];
 const MOONWATER_ABSORPTION: Rgb = [0.13, 0.2, 0.07];
@@ -1782,13 +1786,15 @@ function airBeside(cells: Uint8Array, width: number, height: number, x: number, 
 // body of water does. It reads every other row past eight, where the tone barely changes.
 // Open air beside the column ends the count, sampled every fourth row: without that, a clump in a
 // stream read up to the pool the stream left, and a stream on a pond drew a dark stripe through it.
-function waterDepth(cells: Uint8Array, width: number, height: number, x: number, y: number, moon = false) {
+// Water and moonwater count alike, for both: ink sinks through a pond, and water that began its count
+// again beneath each wisp drew a pale streak from there to the bottom.
+function waterDepth(cells: Uint8Array, width: number, height: number, x: number, y: number) {
   let depth = 1;
   while (depth < WATER_DEPTH_CELLS) {
     const next = depth + (depth < 8 ? 1 : 2);
     const row = y - next + 1;
     const above = kindAt(cells, width, height, x, row);
-    if (above !== MATERIAL.Water && !(moon && above === MATERIAL.Moonwater)) break;
+    if (above !== MATERIAL.Water && above !== MATERIAL.Moonwater) break;
     if (next % 4 === 0 && airBeside(cells, width, height, x, row)) break;
     depth = next;
   }
@@ -1797,7 +1803,7 @@ function waterDepth(cells: Uint8Array, width: number, height: number, x: number,
   for (let below = 1; below < Math.min(depth, 10); below++) {
     const kind = kindAt(cells, width, height, x, y + below);
     if (kind === MATERIAL.Empty) return below;
-    if (kind !== MATERIAL.Water && !(moon && kind === MATERIAL.Moonwater)) break;
+    if (kind !== MATERIAL.Water && kind !== MATERIAL.Moonwater) break;
   }
   return depth;
 }
@@ -1852,7 +1858,7 @@ function waterCurrent(out: Rgb, time: number, cells: Uint8Array, width: number, 
 // way, so the two read apart in one pool. In the air and at the surface it keeps its crescents.
 function moonwaterCurrent(out: Rgb, time: number, cells: Uint8Array, width: number, height: number, x: number, y: number, top: boolean) {
   if (top || kindAt(cells, width, height, x, y + 1) === MATERIAL.Empty) return out;
-  const depth = waterDepth(cells, width, height, x, y, true);
+  const depth = waterDepth(cells, width, height, x, y);
   const deep = depth / WATER_DEPTH_CELLS;
   const calm = mixRgb(out, MOONWATER_DEPTH_TONE[depth], 0.6 + 0.3 * deep);
   const wobble = Math.sin(y * 0.7 - x * 0.15 + time * 0.0011) * 1.6;
@@ -1977,6 +1983,7 @@ function liquidColor({ kind, color, variant, energy, flags, time, cells, width, 
     out = mixRgb(out, [141, 143, 255], 0.12);
     if (crescent) out = mixRgb(out, [250, 243, 255], 0.56 + moonPulse * 0.16);
     if (hash % 19 === 0) out = mixRgb(out, [229, 203, 255], 0.56);
+    if (flags & MOONWATER_INK && energy > MOONWATER_CHARGED) out = mixRgb(out, INK_VIOLET, Math.min(0.42, 0.14 + (energy - MOONWATER_CHARGED) / 90));
     if (lifeContact.count > 0) out = mixRgb(out, [180, 255, 207], lifeContact.top ? 0.32 : 0.24);
     if (oilContact.count > 0) {
       out = mixRgb(out, [216, 199, 255], 0.34);

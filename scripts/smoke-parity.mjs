@@ -2005,6 +2005,107 @@ const scenarios = [
     },
   },
   {
+    // Two dabs of dust, a few seconds apart, on a pond: violet sinks from each in wisps. Wide enough
+    // that wisps bend both ways, and long enough that the columns they start from move on.
+    name: "ink sinks through a pond from where the dust landed",
+    w: 110, h: 60, seed: 73, ticks: 700,
+    paint(p) {
+      for (let y = 20; y <= 58; y += 2) for (const x of [2, 107]) p(x, y, 1, M.Wall);
+      for (let x = 1; x < 110; x += 2) p(x, 57, 1, M.Wall);
+      // A band of painted moonwater under the first dab: it holds less than charged water, and ink passes through it.
+      for (let y = 24; y <= 55; y++) for (let x = 4; x <= 105; x++) p(x, y, 0, y >= 30 && y <= 31 && x >= 18 && x <= 38 ? M.Moonwater : M.Water);
+    },
+    act(p, t) { if (t === 60) p(28, 14, 3, M.Stardust, 70); if (t === 240) p(80, 14, 3, M.Stardust, 70); },
+    observe(seen, cells, w) {
+      const deep = [0, 0];
+      let sinking = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Moonwater) continue;
+        const i = o / STRIDE;
+        if (cells[o + 4] > 160) sinking++;
+        if (Math.floor(i / w) >= 38) deep[i % w < 55 ? 0 : 1]++;
+      }
+      seen.deep = deep;
+      seen.wisps = Math.max(seen.wisps ?? 0, sinking);
+      seen.sinking = sinking;
+    },
+    expect(seen) {
+      if (Math.min(...seen.deep) < 10) return `violet 14 rows down under the two dabs: ${seen.deep.join(" and ")} cells (floor 10 each)`;
+      if (seen.wisps < 4) return `only ${seen.wisps} wisps at once (floor 4)`;
+      return seen.sinking ? `${seen.sinking} wisps are still sinking` : null;
+    },
+  },
+  {
+    // A rock pond full of ink, with stones dropped in and topped up, so the water goes on wearing into rock. The
+    // water beside it dampens the cell it wore into as though it were still stone, and that must not
+    // come out as ink on either side.
+    name: "ink sinks into no more ink where it wears a rock",
+    w: 60, h: 36, seed: 5, ticks: 500,
+    paint() {},
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      for (let y = 8; y < h; y++) for (let x = 0; x < w; x++) {
+        const o = (y * w + x) * STRIDE, pond = y < 26 && x >= 14 && x < 46;
+        bytes[o] = y >= h - 2 ? M.Wall : pond ? M.Moonwater : M.Stone;
+        bytes[o + 1] = x % 8; bytes[o + 2] = 30;
+        if (pond) { bytes[o + 4] = 160; bytes[o + 6] = CELL_FLAG.Cosmic | CELL_FLAG.Rooted; } else bytes[o + 4] = 255;
+      }
+      return bytes;
+    },
+    act(p, t) { if (t % 15 === 0) p(30, 4, 2, M.Moonwater, 60); if (t < 300 && t % 20 === 0) p(16 + (t * 7) % 28, 3, 2, M.Stone, 60); },
+    observe(seen, cells) {
+      let ink = 0, grains = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] === M.Sand) grains++; // nothing else here makes sand
+        if (cells[o] === M.Moonwater && cells[o + 6] & CELL_FLAG.Rooted) ink += Math.max(0, cells[o + 4] - 130);
+      }
+      seen.most = Math.max(seen.most ?? 0, ink - (seen.start ??= ink));
+      seen.worn = Math.max(seen.worn ?? 0, grains);
+    },
+    expect(seen) {
+      if (seen.worn < 5) return `violet wore into rock ${seen.worn} times (floor 5)`;
+      return seen.most > 0 ? `${seen.most} ink came from nowhere` : null;
+    },
+  },
+  {
+    // Two things a pond from the brush rarely does. Left, full wisps sink onto ink that is already
+    // pooling, which may only take what fits. Right, wisps sink through water with hot and cold in it:
+    // ink moves before heat does, so a cell that turns violet no longer takes a share. That side has no
+    // wall under it or beside it, so its wisps also meet the edges of the board.
+    name: "ink sinks onto ink, and through hot water",
+    w: 64, h: 30, seed: 11, ticks: 90,
+    paint() {},
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      const put = (x, y, kind, energy = 0) => { const o = (y * w + x) * STRIDE; bytes[o] = kind; bytes[o + 1] = x % 8; bytes[o + 2] = 30; bytes[o + 4] = energy; if (kind === M.Moonwater) bytes[o + 6] = CELL_FLAG.Cosmic | CELL_FLAG.Rooted; };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if ((y >= h - 2 && x < 32) || x < 2 || x === 31 || x === 32) put(x, y, M.Wall);
+        else if (x < 31) put(x, y, M.Moonwater, y === 4 ? 252 : 160);
+        else put(x, y, M.Water, (x >> 2) % 2 ? 110 : 0);
+      }
+      for (let x = 35; x < 64; x += 4) put(x, 1, M.Moonwater, 252);
+      for (let x = 33; x < 64; x += 6) put(x, h - 2, M.Moonwater, 252);
+      return bytes;
+    },
+    observe(seen, cells, w) {
+      seen.fullest ??= 0;
+      seen.warmTurned ??= 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Moonwater) continue;
+        const x = (o / STRIDE) % w;
+        if (x < 31) seen.fullest = Math.max(seen.fullest, cells[o + 4] | (cells[o + 5] << 8));
+        else if (seen.hot?.has(o)) seen.warmTurned++;
+      }
+      seen.hot = new Set();
+      for (let o = 0; o < cells.length; o += STRIDE) if (cells[o] === M.Water && cells[o + 4] > 20) seen.hot.add(o);
+    },
+    expect(seen) {
+      seen.hot = seen.hot.size;
+      if (seen.fullest !== 255) return `the fullest cell held ${seen.fullest} (255 when a wisp lands on ink)`;
+      return seen.warmTurned >= 20 ? null : `only ${seen.warmTurned} warm cells turned violet (floor 20)`;
+    },
+  },
+  {
     // Pollen is not a seed. Motes of a daisy's own kind fall down the side of a column of its
     // petals; one that brushes it is taken in, and the flower sets a seed (a roll both engines
     // must take in step; the glide itself rolls nothing).

@@ -36,7 +36,7 @@ const wakes = app.load("rendering/wakes");
 const { MATERIAL, CELL_FLAG, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
-// The renderer reads four numbers that BELONG to the simulation, so that a seed head is
+// The renderer reads a few numbers that BELONG to the simulation, so that a seed head is
 // drawn under exactly the condition that makes it one and ash is full exactly when the sim
 // calls an ember out. Mirroring them is the right call — the alternative is a renderer that
 // guesses — but a mirror with nothing checking it is a promise, not a fact. Parity only
@@ -50,6 +50,7 @@ const MIRRORED = [
   { name: "MUSHROOM_LIFE", renderer: shape.MUSHROOM_LIFE_AGE },
   { name: "SHELL_FLIGHT", renderer: wakes.RAY_FLIGHT },
   { name: "STAR_SHELL_FLIGHT", renderer: wakes.STAR_RAY_FLIGHT },
+  { name: "MOONWATER_CHARGED", renderer: shape.MOONWATER_CHARGED },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -1636,6 +1637,24 @@ function assertFloor(label, floor, worst, detail) {
   for (const [name, floor, why] of FLOORS) if (!(measured[name] >= floor)) failures.push(`liquids: ${name} ${measured[name].toFixed(1)}, floor ${floor}. ${why}`);
   if (!(oilBusy <= 0.05)) failures.push(`liquids: a slick changes colour on ${(oilBusy * 100).toFixed(1)}% of frames, cap 5%. A film slides, it does not flicker (1.4% built, 14.6% at ten times the speed).`);
   if (seen.moonDeep.length < 100 || seen.moonShallow.length < 30 || seen.moonUnderWater.length < 30 || seen.waterDeep.length < 100 || seen.slick.length < 12 || seen.poolTop.length < 12 || seen.poolSkin.length < 12 || seen.poolDeep.length < 40) failures.push("the liquid scene saw too little moonwater or oil to judge.");
+}
+
+// Ink sinking through a pond. A cell with ink still to give is a stronger violet than one that has
+// given it, and the blue water under a wisp is as dark as the water beside it.
+{
+  const W = 60, H = 50, TOP = 6, c = new Uint8Array(W * H * 8);
+  const put = (x, y, kind, energy) => { const o = (y * W + x) * 8; c[o] = kind; c[o + 1] = (x * 5 + y * 3) % 8; c[o + 2] = 90; c[o + 4] = energy; c[o + 6] = CELL_FLAG.Cosmic | CELL_FLAG.Rooted; };
+  for (let y = TOP; y < H; y++) for (let x = 0; x < W; x++) put(x, y, MATERIAL.Water, 0);
+  for (let y = TOP; y < 28; y++) for (let x = 28; x < 32; x++) put(x, y, MATERIAL.Moonwater, 130);
+  const colourOf = (x, y, time, energy) => { const o = (y * W + x) * 8; return colorForCell({ kind: c[o], variant: c[o + 1], age: 90, energy: energy ?? c[o + 4], flags: c[o + 6], time, cells: c, width: W, height: H, x, y }); };
+  const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11, clock = [...Array(24).keys()].map((i) => i * 430);
+  const over = (xs, ys, f) => { let sum = 0, n = 0; for (const t of clock) for (const x of xs) for (const y of ys) { sum += f(x, y, t); n++; } return sum / n; };
+  const wisp = [28, 29, 30, 31], beside = [10, 14, 18, 42, 46, 50], under = [29, 30, 31, 32, 33, 34];
+  const spent = (ink) => over(wisp, [16, 20, 24], (x, y, t) => redmeanDistance(colourOf(x, y, t, 130 + ink), colourOf(x, y, t)));
+  const below = over(wisp, under, (x, y, t) => lum(colourOf(x, y, t))) - over(beside, under, (x, y, t) => lum(colourOf(x, y, t)));
+  note(`\nInk in a pond: a sinking wisp ${spent(80).toFixed(0)} off spent moonwater, a pooling one ${spent(20).toFixed(0)}; the water under it ${below.toFixed(1)} lighter than the water beside it.`);
+  if (!(spent(80) >= 60 && spent(20) >= 45)) failures.push(`ink: a sinking wisp is ${spent(80).toFixed(0)} off moonwater that has spent its ink, floor 60, and a pooling one ${spent(20).toFixed(0)}, floor 45. Ink no longer leads its own trail.`);
+  if (!(Math.abs(below) <= 6)) failures.push(`ink: the water under a wisp is ${below.toFixed(1)} lighter than the water beside it, cap 6. Depth is starting again beneath the violet.`);
 }
 
 // ------------------------------------------------------------------------ solids, as solids break
