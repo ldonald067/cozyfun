@@ -152,12 +152,13 @@ a number that differs from this list may be old rather than new.
 is up to date as of 2026-12-23. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
-things; new rock cooling; and meteor dust. Every plant and scene on it was played by the engine, not drawn.
+things; new rock cooling; meteor dust; and ink in a pond. Every plant and scene on it was played by the engine, not
+drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py` and `dust.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py` and `dustboard.py` write the boards. Each edits the canvas as it was before its own
+`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py` and `ink.py` cut theirs from films) and
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py` and `inkboard.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -231,6 +232,10 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **Ink in a pond:** `.tmp/pond/` — `sweep.mjs` (how violet a dab, a pinch or a shower turns a pond, over 12
+  seeds, for any setting; start here to change the amount), `show.mjs` + `showreel.py` (the owner's film),
+  `effects.mjs` (gardens, springs, lava and boulders, today against the build), `sab.py` (31 breaks, on copies),
+  `lanes.sh` (the whole gate in parallel; run it with `zsh`), `onsite.mjs` (the live site).
 - **The meteor shower:** `.tmp/shower/` — `fate.mjs` (where each rock of a dab ends up, today against the
   build), `census.mjs <0|1|2>` (showers through every material, counting erased rocks), `who.mjs` (which rule
   took each one, on an instrumented copy of the engine), `weather.mjs` (twenty minutes of the room that rains
