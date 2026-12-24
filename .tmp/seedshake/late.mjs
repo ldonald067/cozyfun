@@ -1,0 +1,6 @@
+// Scratch: does a garden with fuller dry heads bloom, drop and sow as today's does? Medians over gardens. node late.mjs <0|1> <first> <n>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [mode, first, n] = process.argv.slice(2).map(Number), a = compileApp(`seed-late-${mode}-${first}`, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, mode ? "mock" : "../..") }), M = a.load("materials").MATERIAL; if (mode) a.load("seedshake").SEEDS.mode = 1;
+for (let seed = first; seed < first + n; seed++) { const sc = scenes(M).shower, e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); sc.build(p); const opened = new Set(); let live = 0, dry = 0, seeds = 0;
+  for (let t = 0; t < 9000; t++) { if (t < 1500) sc.grow(p, t); e.tick(); if (t % 100) continue; const c = e.getCellBytes(); live = dry = seeds = 0; for (let i = 0; i < W * H; i++) { const o = i * 8; if (c[o] === M.Seed) seeds++; if (c[o] !== M.Flower || c[o + 6] & 2) continue; if ((c[o + 2] | c[o + 3] << 8) > 3600 && c[o + 4] < 40) { dry++; continue; } live++; opened.add(`${c[o + 1]}:${(i % W) >> 3}`); } }
+  console.log(JSON.stringify({ mode, seed, opened: opened.size, live, dry, seeds })); }

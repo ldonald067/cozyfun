@@ -1,0 +1,6 @@
+import { readFileSync } from "node:fs"; import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs";
+const a = compileApp("seed-trace", ["engine.ts", "materials.ts"]), { createFallbackEngine, BLOOM_SHAPES, SEED_HEADS } = a.load("engine"), { MATERIAL: M, CELL_FLAG } = a.load("materials"), STRIDE = 8, w = 150, h = 84;
+const src = readFileSync("scripts/smoke-parity.mjs", "utf8"), DRY_CROWNS = eval(src.match(/const DRY_CROWNS = (.*);/)[1]), body = src.slice(src.indexOf('name: "flowers go to seed on the stalk')); const cells = eval("(function " + body.slice(body.indexOf("cells(w, h) {"), body.indexOf("    paint() {}")).trim().replace(/,$/, "") + ")".replace("DRY_CROWNS", "crowns"));
+const e = createFallbackEngine(w, h, 87); e.loadCellBytes(cells(w, h)); let was = null, prev = -1;
+for (let t = 1; t <= 400; t++) { if (t === 20) e.paint(78, 8, 4, M.Meteor, 55); e.tick(); const c = e.getCellBytes().slice(), n = BLOOM_SHAPES[7].slice(0, 6).filter(([dx, dy]) => c[((68 + dy) * w + 102 + dx) * 8] === M.Flower && c[((68 + dy) * w + 102 + dx) * 8 + 6] & 64).length;
+  if (n !== prev) { const rocks = []; if (was) for (let i = 0; i < w * h; i++) if (was[i * 8] === M.Meteor && c[i * 8] !== M.Meteor) rocks.push(`${i % w},${(i / w) | 0}`); console.log("tick", t, "head", prev, "->", n, "rocks gone:", rocks.join(" ")); } prev = n; was = c; }

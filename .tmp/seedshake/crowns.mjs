@@ -1,0 +1,6 @@
+// Scratch: what a dry seed head still holds (energy) at 5400 and 7200 ticks. node crowns.mjs <first> <n>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [first, n] = process.argv.slice(2).map(Number), a = compileApp(`seed-crown-${first}`, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, "../..") }), M = a.load("materials").MATERIAL;
+for (let seed = first; seed < first + n; seed++) { const sc = scenes(M).shower, e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); sc.build(p); const out = [];
+  for (let t = 0; t <= 7200; t++) { if (t < 1500) sc.grow(p, t); e.tick(); if (t !== 5400 && t !== 7200) continue; const c = e.getCellBytes(); for (let i = 0; i < W * H; i++) { const o = i * 8; if (c[o] === M.Flower && c[o + 6] & 2) { const cx = i % W, y = (i / W) | 0; let near = 0; for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const q = ((y + dy) * W + cx + dx) * 8; if (cx + dx >= 0 && cx + dx < W && c[q] === M.Flower) near++; } out.push(`${t === 7200 ? "late " : ""}x${cx} v${c[o + 1] & 7} e${c[o + 4] | c[o + 5] << 8} petals${near - 1}`); } } }
+  console.log(seed, out.join(" | ")); }

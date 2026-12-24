@@ -1,0 +1,6 @@
+// Scratch: when does a garden go to seed? Dry seed heads, open petals and loose seeds by minute. node age.mjs <first> <n>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [first, n] = process.argv.slice(2).map(Number), a = compileApp(`seed-age-${first}`, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, "../..") }), M = a.load("materials").MATERIAL, at = [1500, 3600, 4800, 5400, 6000, 6600, 7200, 8400, 9600, 12000];
+for (const name of ["shower", "path"]) for (let seed = first; seed < first + n; seed++) { const sc = scenes(M)[name], e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); sc.build(p); const out = [];
+  for (let t = 0; t <= at.at(-1); t++) { if (t < 1500) sc.grow(p, t); e.tick(); if (!at.includes(t)) continue; const c = e.getCellBytes(); let heads = 0, petals = 0, crowns = 0, seeds = 0; for (let i = 0; i < W * H; i++) { const o = i * 8, k = c[o]; if (k === M.Seed) seeds++; if (k !== M.Flower) continue; const age = c[o + 2] | (c[o + 3] << 8); if (c[o + 6] & 2) { crowns++; if (age > 3600 && c[o + 4] < 40) heads++; } else petals++; } out.push(`${t}:${heads}/${crowns} p${petals} s${seeds}`); }
+  console.log(name, seed, out.join("  ")); }
