@@ -153,14 +153,14 @@ a number that differs from this list may be old rather than new.
 is up to date as of 2026-12-24. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
-things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; and seeds flung out of dry
-flowers. Every plant and scene on it was played by the engine, not
+things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; seeds flung out of dry
+flowers; and sand thrown by a landing. Every plant and scene on it was played by the engine, not
 drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py` and `seeds.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py` and `seedsboard.py` write the boards. Each edits the canvas as it was before its own
+`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py`, `seeds.py` and `sand.py` cut theirs from films) and
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py` and `sandboard.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -237,7 +237,7 @@ header, not this list.
 - **Sand thrown by a landing:** `.tmp/sandring/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
   game before, 5 the mix they picked, 9 the build), `count.mjs` (grains in the air, dent, rim, glass and grains lost,
   over many seeds), `one.mjs` and `who.mjs` (what took each lost grain), `storm.mjs` (eight minutes of showers),
-  `rollwho.mjs` (what lies under each landing), `sab.py` (30 breaks, on copies), `lanes.sh` (the whole gate in
+  `rollwho.mjs` (what lies under each landing), `onsite.mjs` + `onsite.py` (the live site), `sab.py` (30 breaks, on copies), `lanes.sh` (the whole gate in
   parallel). `patch.py` writes the mocks and needs the engine as of `c91ea03`.
 - **Seeds flung from dry heads:** `.tmp/seedshake/` — `find2.mjs` (grows and saves gardens with dry heads by a
   landing), `film2.mjs` + `finalreel.py` (the owner's film; mode 0 is the game before, 9 the build), `amount.mjs`
