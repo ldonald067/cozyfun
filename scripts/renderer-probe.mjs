@@ -33,7 +33,7 @@ const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
 const wakes = app.load("rendering/wakes");
-const { MATERIAL, CELL_FLAG, WELLSPRING_TAUGHT } = app.load("materials");
+const { MATERIAL, CELL_FLAG, FLOWER_HUSK, POLLEN_HUSK, SEED_FLYING, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
 // The renderer reads a few numbers that BELONG to the simulation, so that a seed head is
@@ -217,6 +217,8 @@ const ENGINE_BLOOM_SHAPES = (() => {
     .map((m) => [...m[1].matchAll(/\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]/g)].map((q) => [Number(q[1]), Number(q[2])]));
 })();
 
+const SEED_HEADS = (engineSrc.match(/const SEED_HEADS: readonly number\[\] = \[([\d, ]+)\]/)?.[1] ?? "").split(",").filter(Boolean).map(Number);
+
 // BLOOM_SHAPES exists in sim/src/lib.rs and app/src/engine.ts, and parity compares only the species
 // its scenarios bloom. Parse both and compare all eight, the same way the mirrored constants above
 // are compared. The showcase reads the engine's table, so it has no copy to check.
@@ -233,6 +235,10 @@ const ENGINE_BLOOM_SHAPES = (() => {
   const rustSrc = await readFile(resolve(root, "sim/src/lib.rs"), "utf8");
   const rustShapes = table(rustSrc, "= [", /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/g, /&\[([^\]]*(?:\][^\]]*)*?)\],/g);
   const engineShapes = ENGINE_BLOOM_SHAPES.length ? ENGINE_BLOOM_SHAPES.map(norm) : null;
+  const rustHeads = rustSrc.match(/const SEED_HEADS: \[usize; 8\] = \[([\d, ]+)\]/)?.[1];
+  if (!rustHeads || rustHeads !== SEED_HEADS.join(", ")) {
+    failures.push(`SEED_HEADS is ${rustHeads ?? "missing"} in sim/src/lib.rs and ${SEED_HEADS.join(", ") || "missing"} in app/src/engine.ts.`);
+  }
   const counts = [rustShapes?.length, engineShapes?.length];
   if (counts.some((n) => n !== 8)) {
     failures.push(`BLOOM_SHAPES: parsed ${counts.join("/")} shapes from sim/engine, expected 8 each. ` +
@@ -729,6 +735,39 @@ function assertFloor(label, floor, worst, detail) {
     assertFloor("an open crown vs the seed head it becomes, petals still on", 45, worst,
       `worst at ${at}. The end of a plant's life has to read on the cell where it happens.`);
   }
+
+  //     The petals that dry round that crown are the seed head a player sees, so together they have
+  //     to read against the same petals alive, each one has to read against the night, and no head's outline
+  //     goes round them. Together, because two cells of a sunflower's brown disc hardly change as it dries.
+  {
+    let live = Infinity, liveAt = null, night = Infinity, nightAt = null, ringed = 0;
+    const dry = (v, p) => board((put) => {
+      put(p[0], p[1], MATERIAL.Flower, 0, 4000, CELL_FLAG.Rooted, v);
+      for (const [dx, dy] of BLOOM_SHAPES[v].slice(0, SEED_HEADS[v])) put(p[0] + dx, p[1] + dy, MATERIAL.Flower, 0, 4000, FLOWER_HUSK, v);
+    });
+    for (let v = 0; v < 8; v++) for (const p of POSITIONS) {
+      const [cells, open] = [dry(v, p), plantedHead(v, 0, p, 90)];
+      const sites = BLOOM_SHAPES[v].slice(0, SEED_HEADS[v]).map(([dx, dy]) => [p[0] + dx, p[1] + dy]);
+      for (const t of TIMES) {
+        const head = (c) => sites.map(([x, y]) => colourAt(c, x, y, t)).reduce((sum, rgb) => sum.map((n, i) => n + rgb[i] / sites.length), [0, 0, 0]);
+        const d = redmean(head(cells), head(open));
+        if (d < live) { live = d; liveAt = `${NAMES[v]}, time ${t}, crown at ${p}`; }
+        for (const [x, y] of sites) for (const behind of NIGHTS) {
+          const n = redmean(colourAt(cells, x, y, t), behind);
+          if (n < night) { night = n; nightAt = `${NAMES[v]}, time ${t}, crown at ${p}, cell (${x},${y}), night ${behind}`; }
+        }
+      }
+      for (const [x, y] of sites) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1]]) {
+        const o = ((y + dy) * W + x + dx) * STRIDE;
+        if (cells[o] === MATERIAL.Empty && redmean(colourAt(cells, x + dx, y + dy, 0, NIGHTS[0]), NIGHTS[0]) > 0) ringed++;
+      }
+    }
+    assertFloor("a dry seed head vs the same petals alive, by mean", 75, live,
+      `worst at ${liveAt}. A seed head that keeps its flower's colour reads as a small flower, not as an ending.`);
+    assertFloor("a dried petal vs the night", 45, night, `worst at ${nightAt}.`);
+    if (ringed) failures.push(`${ringed} cells of air round dry seed heads are drawn as an outline, in the colour of the flower that is gone.`);
+    else checks.push({ label: "no outline round the petals of a dry seed head", floor: 0, worst: 0, detail: "" });
+  }
 }
 
 // 8. A METEOR IN FLIGHT must not read as the fire it creates, as the sparks it sheds, or as the
@@ -1212,7 +1251,7 @@ function assertFloor(label, floor, worst, detail) {
   const FALL_FLOOR = 80, SURFACE_FLOOR = 100, BODY_FLOOR = 70, BODY_STEP_CAP = 55;
   // Depth is absorption, so a tone falls fast and then flattens; a stream whitens as it falls and
   // its strands stretch as gravity spreads them.
-  const DEEP_GAP_FLOOR = 40, DEEP_NIGHT_FLOOR = 120, WHITENS_FLOOR = 12, STRETCH_FLOOR = 1.3, FLASH_CAP = 0.75, STRIPE_CAP = 8, STREAM_DARK_FLOOR = 85, MASS_DARK = 70, MASS_DARK_CAP = 0.02;
+  const DEEP_GAP_FLOOR = 40, DEEP_45 = 120, WHITENS_FLOOR = 12, STRETCH_FLOOR = 1.3, FLASH_CAP = 0.75, STRIPE_CAP = 8, STREAM_DARK_FLOOR = 85, MASS_DARK = 70, MASS_DARK_CAP = 0.02;
   // Foam is the one bright water that holds still: a glint or a dash passes, and the plain body
   // never gets this bright. A brightness bar alone sat above the foam it was hunting (185-207).
   const FOAM_LUM = 150, FOAM_SWING = 30;
@@ -1401,7 +1440,7 @@ function assertFloor(label, floor, worst, detail) {
   note(`Water's depth and fall: luminance ${near.toFixed(0)} near, ${middle.toFixed(0)} middle, ${far.toFixed(0)} deep; deepest ${deepNight} off the night; stream ${whitens.toFixed(0)} brighter in its lower half, ${stretch.toFixed(2)}x more strands high on a thread than low on it, at most ${(flash * 100).toFixed(0)}% of its low stretch lit at once, darkest of ${streamCells} airborne cells ${streamDark.toFixed(0)}, ${(aloftShare * 100).toFixed(2)}% of ${aloft} cells of a held brush's mass drawn deep; the pond under it ${stripe.toFixed(0)} off the pond beside it.`);
   if (!(near - far >= DEEP_GAP_FLOOR)) failures.push(`deep water: luminance ${near.toFixed(0)} near the surface and ${far.toFixed(0)} deep, gap under ${DEEP_GAP_FLOOR}. Depth has stopped showing.`);
   if (!(near - middle > middle - far)) failures.push(`deep water falls ${(near - middle).toFixed(0)} then ${(middle - far).toFixed(0)}: absorption is fast near the surface and flattens. This is a straight fade.`);
-  if (!(deepNight >= DEEP_NIGHT_FLOOR)) failures.push(`deep water is ${deepNight} off the night sky, floor ${DEEP_NIGHT_FLOOR}. The bottom of a pond has sunk into the sky.`);
+  if (!(deepNight >= DEEP_45)) failures.push(`deep water is ${deepNight} off the night sky, floor ${DEEP_45}. The bottom of a pond has sunk into the sky.`);
   if (!(whitens >= WHITENS_FLOOR)) failures.push(`a falling stream is only ${whitens.toFixed(0)} brighter in its lower half, floor ${WHITENS_FLOOR}. It has stopped taking on air.`);
   if (!(flash > 0 && flash <= FLASH_CAP)) failures.push(`${(flash * 100).toFixed(0)}% of a stream's lower half lit at once, cap ${FLASH_CAP * 100}%. It is flashing as one, not running.`);
   if (!(stripeSeen >= 3 && Number.isFinite(stripe))) failures.push(`the pond under a stream was compared on ${stripeSeen} frames: this check has seen nothing.`);
@@ -2031,6 +2070,17 @@ function assertFloor(label, floor, worst, detail) {
     }
     assertFloor("a petal shaken off a live head vs a spent one", 45, Math.round(fresh),
       `worst at ${freshAt}. A landing would seem to blow dead petals about.`);
+
+    // 5. What a landing flings out of a dry seed head: seeds, lit so the dark ones show, and scraps of husk.
+    let seed = Infinity, seedAt = null, husk = Infinity, huskAt = null;
+    for (let v = 0; v < 8; v++) for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) for (const behind of NIGHTS) {
+      const s = redmean(airAt(airBoard((put) => put(x, y, MATERIAL.Seed, 60, 6, SEED_FLYING | CELL_FLAG.DriftEast, v)), x, y, 0), behind);
+      if (s < seed) { seed = s; seedAt = `${NAMES[v]}, cell (${x},${y}), night ${behind}`; }
+      const h = redmean(airAt(airBoard((put) => put(x, y, MATERIAL.Pollen, 150, 30, POLLEN_HUSK | CELL_FLAG.Windborne, v)), x, y, 0), behind);
+      if (h < husk) { husk = h; huskAt = `${NAMES[v]}, cell (${x},${y}), night ${behind}`; }
+    }
+    assertFloor("a flung seed vs the night, every flower's", 45, seed, `worst at ${seedAt}. A seed the night swallows is a burst nobody sees.`);
+    assertFloor("a scrap of husk in flight vs the night, thirty ticks out", 45, husk, `worst at ${huskAt}.`);
   }
 }
 

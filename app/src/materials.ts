@@ -34,6 +34,12 @@ export const POLLEN_PETAL = CELL_FLAG.Rooted;
 // On pollen, the windborne flag marks a mote or petal a meteor shook loose, still riding the gust, and
 // the bedded flag the pollen among them, which rises before it blows away. `FLAG_LIFTED` in sim/src/lib.rs.
 export const POLLEN_LIFTED = CELL_FLAG.Bedded;
+// Both at once mark a scrap of husk off a dry seed head. On a flower, the bedded flag marks a petal that has
+// dried on the stalk as part of one; on a seed, with the windborne flag, a seed a meteor flung out of one.
+// `FLAG_HUSK_SCRAP`, `FLAG_HUSK` and `FLAG_FLUNG` in sim/src/lib.rs.
+export const POLLEN_HUSK = POLLEN_PETAL | POLLEN_LIFTED;
+export const FLOWER_HUSK = CELL_FLAG.Bedded;
+export const SEED_FLYING = CELL_FLAG.Windborne | CELL_FLAG.Bedded;
 // On fungus, a mushroom the mat pushed up (FLAG_FRUIT in sim/src/lib.rs), and on a mushroom
 // its base, the stalk's bottom cell that holds it up (FLAG_FRUIT_BASE).
 export const MUSHROOM_FRUIT = CELL_FLAG.Windborne;

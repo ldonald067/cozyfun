@@ -133,7 +133,7 @@ Current life/water rules:
 - Growth pushes up through standing water as well as open air. A watered garden pools, and requiring bare air left a bed sprouting only around the pond's dry margins while its whole middle stayed bare — which is exactly what a player who waters generously sees.
 - Ground a living seed is standing on stops greening into moss, and moss cannot spread into it from the side either. Guarding only the soil's own greening left the claim porous: the bed still carpeted over, just from a neighbour. The claim is released when the seed dries out, so an abandoned bed still completes the soil → moss → fungus → soil loop.
 - A stalk climbs seven to ten cells and unfurls a leaf at every third segment counted from its base, alternating sides, the lower two reaching two cells out (the owner's pick from a mock, 2026-12-16: a leaf on every segment read as a zipper). A stalk cell stands on its own base or clings to a neighbouring stalk cell that has one, and a long leaf's tip holds to the leaf cell beside the stalk, one cell further and no more, so leaves stay attached while a cut stalk still collapses whole.
-- A bloom arrives as a closed bud and opens petal by petal into a head around the rooted crown, dusts pollen from the head's open faces, then sheds spent petals as drifting motes and leaves the crown standing as a seed head. The bud wears the colour it is about to open; the seed head is dry husk in every species. That contrast is the garden's clock, and it is the one a returning player reads first — an absence ends on a bed of buds or a bed of husks, and those must not be the same picture.
+- A bloom arrives as a closed bud and opens petal by petal into a head around the rooted crown, dusts pollen from the head's open faces, then sheds its outer petals as drifting motes while the ones nearest the crown dry on the stalk as a seed head ([0040](decisions/0040-seeds-flung.md)). The bud wears the colour it is about to open; the seed head is dry husk in every species. That contrast is the garden's clock, and it is the one a returning player reads first — an absence ends on a bed of buds or a bed of husks, and those must not be the same picture.
 - A plant is one of **eight species**, chosen by `variant & 7`: cornflower, poppy, daisy, sunflower, tulip, lavender, bluebell, cosmos. Cornflower and poppy were the closest pair with colour removed — both solid caps — so the cornflower's crest is notched into a frilled rosette and the poppy's outer petals droop below its rim. Colour crowding was a separate problem, found by measuring rendered heads rather than palettes: slots 0, 6 and 7 were three blues sitting 77, 107 and 126 apart while every other pairing was 168 or more, so a third of the garden's variety went to one hue. The bluebell went deep and the eighth species became a magenta COSMOS, which lifts the worst pair in the row to 140. Silhouette lives in `BLOOM_SHAPES` (`sim/src/lib.rs`); hue and centre live in `SPECIES` (`shapeLanguage.ts`). **The two tables are indexed by the same number and MUST stay in the same order** — swap one and plants get a sunflower's shape with a bluebell's colour.
 
   Breaking up the blue trio moved the crowding rather than removing it, which is worth
@@ -287,6 +287,7 @@ Current substrate rules:
 Current cosmic rules:
 
 - A meteor's landing shakes petals and pollen loose from the open flowers near it (`shake_flowers`, [0039](decisions/0039-landing-shakes-flowers.md)): petals fly off away from the rock, and pollen lifts, hangs and then blows after them (`ride_gust`). The head stays whole. A shaken petal is drawn by the energy it kept from its flower, so it is as fresh as the head; a wilted one is drawn spent. Two cells of anything solid shelter a flower.
+- From a dry seed head the same landing flings seeds (`shake_seed_head`, [0040](decisions/0040-seeds-flung.md)), away from the rock and from the outside of the head in, with scraps of husk that fade as they fly. A flung seed is drawn on its lit side, or the dark ones are lost against the night.
 - Stardust touching ordinary water charges it into moonwater, and the violet sinks through the pond in wisps like ink (`sink_ink`, [0038](decisions/0038-ink-in-the-pond.md)). Each cell it turns costs one ink, the ink comes out of the grain, and painted moonwater has none.
 - Moonwater can clean oil into stardust instead of being blocked like ordinary water.
 - Meteor contact with moonwater produces a stardust burst, giving cosmic materials a visible special-case outcome.
@@ -422,7 +423,8 @@ The slow world (between sessions only):
   invisibly — measured against the live deployment, a player back after two days found two
   or three Flower cells, which are spent crowns and read as sticks. The wake now stops its
   fast-forward once a crown is ringed by petals and plays out a short tail on screen. An
-  open head is an ADJACENCY question, not a count: a spent crown is still a Flower cell, and
+  open head is an ADJACENCY question, not a count: a spent crown is still a Flower cell, as are
+  the dried petals round it, which are not counted, and
   the first version of the gate for this passed with the rule sabotaged for exactly that
   reason. Measured on the audit's garden, a day away arrives with 23 new flower cells
   against 3 before.

@@ -150,6 +150,12 @@ const BLOOM_SHAPES: [&[(i32, i32)]; 8] = [
     &[(0, -1), (-1, 0), (1, 0), (0, -2), (-1, -1), (1, -1), (-2, 0), (2, 0), (0, -3), (-1, -2), (1, -2), (-2, -1), (2, -1), (0, -4), (-1, -3), (1, -3), (0, -5), (-1, -4), (1, -4), (0, -6), (-1, -5), (1, -5), (-2, -4), (2, -4), (0, -7), (-1, -6), (1, -6), (-2, -5), (2, -5), (-3, -4), (3, -4), (0, -8), (-1, -7), (1, -7), (-2, -6), (2, -6), (-3, -5), (3, -5), (-4, -4), (4, -4), (0, -9), (-1, -8), (1, -8), (-3, -6), (3, -6), (-4, -5), (4, -5), (-5, -4), (-4, -3), (5, -4), (4, -3), (0, -10), (-1, -9), (1, -9), (-4, -6), (4, -6), (-5, -5), (5, -5), (-6, -4), (-5, -3), (6, -4), (5, -3), (-1, -10), (1, -10), (-2, -9), (2, -9), (-4, -7), (-5, -6), (4, -7), (5, -6), (-6, -3), (-5, -2), (6, -3), (5, -2), (-2, -10), (2, -10), (-5, -7), (-6, -6), (5, -7), (6, -6), (-5, -8), (-6, -7), (5, -8), (6, -7)],
 ];
 
+/// How many petals dry on the stalk as a flower's seed head, by species: the first this many in
+/// `BLOOM_SHAPES`, which are the ones nearest the crown. A sunflower keeps a wide disc and a lavender a
+/// spike; a crown alone is one cell, too small to show seeds leaving it
+/// (`docs/decisions/0040-seeds-flung.md`).
+const SEED_HEADS: [usize; 8] = [6, 6, 6, 11, 6, 12, 5, 6];
+
 /// A bloom runs on a slower clock than the rest of the life materials: it loses
 /// energy once every this many ticks instead of every tick. The old bloom carried
 /// 90 energy at 1/tick — about four and a half seconds of life — which is why an
@@ -288,6 +294,19 @@ const PETAL_THROWN: u16 = 12;
 const PETAL_SAILS: u16 = 34;
 const PETAL_SETTLES: u16 = 80;
 
+/// Working in from the outside of a dry seed head, the odds that a landing stops at each seed, one in
+/// this many, and how many cells farther off make that one fewer, down to `SEED_STOPS_LEAST`.
+const SEED_STOPS: u32 = 5;
+const SEED_STOPS_FADE: u32 = 8;
+const SEED_STOPS_LEAST: u32 = 2;
+/// Scraps of husk that fly with each seed. They fade as pollen does, so they show the burst without
+/// leaving more seed about than a landing burns up.
+const SEED_HUSKS: u32 = 2;
+/// The ages at which a flung seed stops climbing, starts to come down, and goes on as a gliding seed does.
+const SEED_FLUNG: u16 = 9;
+const SEED_ARCS: u16 = 16;
+const SEED_FALLS: u16 = 71;
+
 /// Mushrooms: a mat that is still feeding pushes one up into open air now and then
 /// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
 /// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
@@ -362,6 +381,15 @@ const FLAG_PETAL: u16 = FLAG_ROOTED;
 /// (`ride_gust`), and the drift bit which way. The bedded bit, otherwise read only on stone,
 /// marks the pollen, which rises before it blows away; a petal is thrown at once.
 const FLAG_LIFTED: u16 = FLAG_BEDDED;
+/// On pollen, both marks at once: a scrap of husk off a dry seed head, which flies with the seeds.
+const FLAG_HUSK_SCRAP: u16 = FLAG_PETAL | FLAG_LIFTED;
+/// On a flower, the bedded bit marks a petal that has dried on the stalk as part of a seed head. A mark
+/// and not a reading of age and energy, because rain gives a dry petal its energy back, and the head
+/// would be half flower again.
+const FLAG_HUSK: u16 = FLAG_BEDDED;
+/// On a seed, the bedded bit with the windborne one marks a seed a meteor flung out of its head, which
+/// arcs away instead of gliding.
+const FLAG_FLUNG: u16 = FLAG_BEDDED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
 /// otherwise read only on oil, a gliding seed and a mote in a gust.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
@@ -882,8 +910,7 @@ impl Universe {
             // the shed rule's own energy test, so a bare-crown check would almost never fire.
             if cell.kind == Material::Flower as u8
                 && cell.flags & FLAG_ROOTED != 0
-                && cell.age > PETAL_SHED_AGE
-                && cell.energy < POLLEN_RESERVE
+                && is_spent(cell)
                 && self.chance(SLOW_SEED_SCATTERS)
             {
                 let site = self.scatter_site(idx, cell.variant, &old, &next);
@@ -1621,6 +1648,7 @@ impl Universe {
                             || other.kind == Material::Fungus as u8
                             || other.kind == Material::Flower as u8
                         {
+                            let nidx = self.drinks_for(nidx, old, next);
                             next[nidx].energy = next[nidx].energy.saturating_add(vigor / 2).min(255);
                             next[nidx].flags = (next[nidx].flags | FLAG_WET) & !FLAG_SCORCHED;
                             if is_moonwater {
@@ -2347,7 +2375,11 @@ impl Universe {
     fn update_seed(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
         // A frozen seed stops gliding and falls like any other until it thaws.
         if cell.flags & FLAG_WINDBORNE != 0 && next[idx].flags & FLAG_FROZEN == 0 {
-            self.glide_seed(idx, cell, old, next);
+            if cell.flags & FLAG_FLUNG != 0 {
+                self.fling_seed(idx, cell, old, next);
+            } else {
+                self.glide_seed(idx, cell, old, next);
+            }
             return;
         }
         let (x, y) = self.xy(idx);
@@ -2470,6 +2502,38 @@ impl Universe {
             return;
         }
         next[idx].flags &= !(FLAG_WINDBORNE | FLAG_DRIFT_EAST);
+    }
+
+    /// A seed a meteor flung out of its head: up and away from the rock, over, and down. From the first
+    /// thing it comes down on it goes on as a gliding seed does, which rolls it off a plant or lays it to
+    /// rest. As in `glide_seed`, only the flight bits are written.
+    fn fling_seed(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        let (x, y) = self.xy(idx);
+        let below = if self.in_bounds(x, y + 1) { old[self.idx(x as u32, (y + 1) as u32)].kind } else { Material::Wall as u8 };
+        let clear = below == Material::Empty as u8 || is_gas(below) || below == Material::Pollen as u8;
+        if cell.age < SEED_FALLS && (clear || cell.age < SEED_FLUNG) {
+            for (dx, dy) in self.ride_fling(cell) {
+                if self.glide_into(idx, x + dx, y + dy, cell, old, next) {
+                    return;
+                }
+            }
+            if clear {
+                return;
+            }
+        }
+        next[idx].flags &= !FLAG_FLUNG;
+    }
+
+    /// Where a flung seed, or the husk flying with it, tries to go this tick, best first.
+    fn ride_fling(&mut self, cell: Cell) -> [(i32, i32); 3] {
+        let away = if cell.flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        if cell.age < SEED_FLUNG {
+            return [(away, if self.chance(3) { 0 } else { -1 }), (away, 0), (0, -1)];
+        }
+        if cell.age < SEED_ARCS {
+            return [(away, if self.chance(4) { 1 } else { 0 }), (away, 1), (0, 1)];
+        }
+        [(if self.chance(3) { 0 } else { away }, 1), (0, 1), (away, 1)]
     }
 
     /// A gliding seed moves only into open air: a cell that is empty or gas at both ends of
@@ -2642,12 +2706,13 @@ impl Universe {
         false
     }
 
-    /// Whether any petal of the head on the crown at (x, y) is still on.
+    /// Whether any petal of the head on the crown at (x, y) is still on. A dry seed head is over, or the
+    /// buds near it would wait for good.
     fn head_still_on(&self, x: i32, y: i32, variant: u8, cells: &[Cell]) -> bool {
         BLOOM_SHAPES[usize::from(variant) & 7].iter().any(|&(dx, dy)| {
             self.in_bounds(x + dx, y + dy) && {
                 let petal = cells[self.idx((x + dx) as u32, (y + dy) as u32)];
-                petal.kind == Material::Flower as u8 && petal.variant == variant
+                petal.kind == Material::Flower as u8 && petal.variant == variant && petal.flags & FLAG_HUSK == 0
             }
         })
     }
@@ -2661,9 +2726,64 @@ impl Universe {
         [(0, -1), (-1, 0), (1, 0)].iter().any(|&(dx, dy)| {
             self.in_bounds(x + dx, y + dy) && shape.contains(&(dx, dy)) && {
                 let petal = cells[self.idx((x + dx) as u32, (y + dy) as u32)];
-                petal.kind == Material::Flower as u8 && petal.variant == variant
+                petal.kind == Material::Flower as u8 && petal.variant == variant && petal.flags & FLAG_HUSK == 0
             }
         })
+    }
+
+    /// The crown of the seed head that a petal at `idx` belongs to, or would if it dried.
+    fn seed_head_crown(&self, idx: usize, cells: &[Cell]) -> Option<usize> {
+        let (x, y) = self.xy(idx);
+        let species = usize::from(cells[idx].variant) & 7;
+        BLOOM_SHAPES[species][..SEED_HEADS[species]].iter().find_map(|&(dx, dy)| {
+            if !self.in_bounds(x - dx, y - dy) {
+                return None;
+            }
+            let at = self.idx((x - dx) as u32, (y - dy) as u32);
+            let crown = cells[at];
+            (crown.kind == Material::Flower as u8
+                && crown.flags & FLAG_ROOTED != 0
+                && crown.variant == cells[idx].variant)
+                .then_some(at)
+        })
+    }
+
+    /// The cell that takes in the water touching `idx`. Down the middle of a dry seed head that is the
+    /// crown, or its husk would keep the rain off it and watering would no longer bring a spent flower
+    /// back. Only the middle, so a head catches no more rain than its crown alone did: a light rain
+    /// is meant to leave a spent garden asleep (`docs/decisions/0025-garden-pacing.md`).
+    fn drinks_for(&self, idx: usize, old: &[Cell], next: &[Cell]) -> usize {
+        if old[idx].kind != Material::Flower as u8 || old[idx].flags & FLAG_HUSK == 0 {
+            return idx;
+        }
+        match self.seed_head_crown(idx, old) {
+            Some(crown)
+                if crown % self.width as usize == idx % self.width as usize
+                    && next[crown].kind == Material::Flower as u8 =>
+            {
+                crown
+            }
+            _ => idx,
+        }
+    }
+
+    /// A crown about to open again first sheds what is left of its seed head. Whether it had any.
+    fn shed_seed_head(&self, x: i32, y: i32, variant: u8, old: &[Cell], next: &mut [Cell]) -> bool {
+        let species = usize::from(variant) & 7;
+        let mut shed = false;
+        for &(dx, dy) in &BLOOM_SHAPES[species][..SEED_HEADS[species]] {
+            if !self.in_bounds(x + dx, y + dy) {
+                continue;
+            }
+            let at = self.idx((x + dx) as u32, (y + dy) as u32);
+            if !is_husk(old[at], variant) || !is_husk(next[at], variant) || next[at].flags & FLAG_FROZEN != 0 {
+                continue;
+            }
+            next[at] = Cell::new(Material::Pollen as u8, variant, 150);
+            next[at].flags = (old[at].flags & FLAG_COSMIC) | FLAG_PETAL;
+            shed = true;
+        }
+        shed
     }
 
     /// A bud waiting its turn: a rooted crown with no petal open yet and the budget to open. A seed
@@ -2780,6 +2900,7 @@ impl Universe {
             && cell.age > 12
             && !self.head_in_reach(x, y, cell.variant, old, next)
             && self.chance(if cosmic { PETAL_OPENS_COSMIC } else { PETAL_OPENS })
+            && !self.shed_seed_head(x, y, cell.variant, old, next)
         {
             if let Some(petal) = self.next_petal_site(idx, cell.variant, old, next) {
                 // A head's arc starts when it opens, not when its bud formed: a bud that waited
@@ -2798,6 +2919,7 @@ impl Universe {
         // A bud makes none: one waiting its turn would spend the budget it opens with.
         if cell.energy > POLLEN_RESERVE
             && cell.age > 24
+            && cell.flags & FLAG_HUSK == 0
             && (cell.flags & FLAG_ROOTED == 0 || self.own_petal_beside(x, y, cell.variant, old))
             && self.chance(if cosmic { POLLEN_LEAVES_COSMIC } else { POLLEN_LEAVES })
         {
@@ -2814,16 +2936,21 @@ impl Universe {
 
         // Wilt: a spent petal finally lets go and drifts off as a mote, so an old
         // bloom visibly thins instead of standing perfect forever, and what it sheds
-        // can still seed the soil under it. The crown stays behind as a seed head —
-        // which is why a finished garden is not a field of bare poles. The mote is
-        // marked a petal, so it is drawn in its flower's colour rather than as pollen.
-        if cell.flags & FLAG_ROOTED == 0
-            && cell.age > PETAL_SHED_AGE
-            && cell.energy < POLLEN_RESERVE
-            && self.chance(SPENT_PETAL_FALLS)
-        {
-            next[idx] = Cell::new(Material::Pollen as u8, cell.variant, 150);
-            next[idx].flags = (cell.flags & FLAG_COSMIC) | FLAG_PETAL;
+        // can still seed the soil under it. The petals nearest a spent crown dry on the
+        // stalk instead, as its seed head, until the flower opens again or a meteor
+        // shakes them out. The mote is marked a petal, so it is drawn in its flower's
+        // colour rather than as pollen.
+        let husk = cell.flags & FLAG_HUSK != 0;
+        if cell.flags & FLAG_ROOTED == 0 && (husk || is_spent(cell)) {
+            match self.seed_head_crown(idx, old) {
+                Some(crown) if husk || is_spent(old[crown]) => next[idx].flags |= FLAG_HUSK,
+                _ => {
+                    if self.chance(SPENT_PETAL_FALLS) {
+                        next[idx] = Cell::new(Material::Pollen as u8, cell.variant, 150);
+                        next[idx].flags = (cell.flags & FLAG_COSMIC) | FLAG_PETAL;
+                    }
+                }
+            }
         }
     }
 
@@ -3125,7 +3252,17 @@ impl Universe {
             return;
         }
         let (x, y) = self.xy(idx);
-        if cell.flags & FLAG_WINDBORNE != 0
+        let scrap = cell.flags & FLAG_HUSK_SCRAP == FLAG_HUSK_SCRAP;
+        if scrap && cell.age < SEED_FALLS {
+            for (dx, dy) in self.ride_fling(cell) {
+                if self.try_move(idx, x + dx, y + dy, cell, old, next, true) {
+                    return;
+                }
+            }
+            return;
+        }
+        if !scrap
+            && cell.flags & FLAG_WINDBORNE != 0
             && cell.age < if cell.flags & FLAG_LIFTED != 0 { POLLEN_SETTLES } else { PETAL_SETTLES }
         {
             for (dx, dy) in self.ride_gust(cell) {
@@ -3135,13 +3272,16 @@ impl Universe {
             }
             return;
         }
-        if cell.age > POLLINATE_AGE {
+        if cell.age > POLLINATE_AGE && !scrap {
             for dx in [-1, 1] {
                 if !self.in_bounds(x + dx, y) || !self.in_bounds(x - dx, y + 1) {
                     continue;
                 }
                 let flower = old[self.idx((x + dx) as u32, y as u32)];
-                if flower.kind != Material::Flower as u8 || flower.variant & 7 != cell.variant & 7 {
+                if flower.kind != Material::Flower as u8
+                    || flower.variant & 7 != cell.variant & 7
+                    || flower.flags & FLAG_HUSK != 0
+                {
                     continue;
                 }
                 if !old[self.idx((x - dx) as u32, (y + 1) as u32)].is_empty() {
@@ -3228,11 +3368,14 @@ impl Universe {
             for fx in (x - GUST_REACH).max(0)..=(x + GUST_REACH).min(self.width as i32 - 1) {
                 let idx = self.idx(fx as u32, fy as u32);
                 let flower = old[idx];
-                // The crown is rooted, and a bud is a crown alone: it has nothing to lose.
                 if flower.kind != Material::Flower as u8
                     || next[idx].kind != Material::Flower as u8
-                    || flower.flags & (FLAG_ROOTED | FLAG_FROZEN) != 0
+                    || flower.flags & (FLAG_HUSK | FLAG_FROZEN) != 0
                 {
+                    continue;
+                }
+                if flower.flags & FLAG_ROOTED != 0 {
+                    self.shake_seed_head((x, top), (fx, fy), flower.variant, old, next);
                     continue;
                 }
                 let mut faces = [0; 4];
@@ -3262,6 +3405,48 @@ impl Universe {
                     | if petal { FLAG_PETAL } else { FLAG_LIFTED }
                     | if fx >= x { FLAG_DRIFT_EAST } else { 0 };
             }
+        }
+    }
+
+    /// A landing at (x, top) shakes the seeds out of the dry head on the crown at (cx, cy) and flings them
+    /// away from the rock. The dried petals are the seeds, so a head empties as they go and has no more to
+    /// give: a seed never fades, and a head that could always spare one would bury the garden. They leave
+    /// from the outside in, or what is left would hang in the air.
+    fn shake_seed_head(&mut self, (x, top): (i32, i32), (cx, cy): (i32, i32), variant: u8, old: &[Cell], next: &mut [Cell]) {
+        let species = usize::from(variant) & 7;
+        let east = if cx >= x { FLAG_DRIFT_EAST } else { 0 };
+        let stops = SEED_STOPS.saturating_sub((cx - x).unsigned_abs() / SEED_STOPS_FADE).max(SEED_STOPS_LEAST);
+        let mut reached = false;
+        for &(dx, dy) in BLOOM_SHAPES[species][..SEED_HEADS[species]].iter().rev() {
+            let (hx, hy) = (cx + dx, cy + dy);
+            if !self.in_bounds(hx, hy) {
+                continue;
+            }
+            let at = self.idx(hx as u32, hy as u32);
+            if !is_husk(old[at], variant) || !is_husk(next[at], variant) {
+                continue;
+            }
+            if !reached && self.is_sheltered(x, top, cx, cy, old) {
+                return;
+            }
+            reached = true;
+            if old[at].flags & FLAG_FROZEN != 0 || self.chance(stops) {
+                return;
+            }
+            let mut husks = SEED_HUSKS;
+            for (sx, sy) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0)] {
+                if husks == 0 || !self.in_bounds(hx + sx, hy + sy) || self.chance(3) {
+                    continue;
+                }
+                let face = self.idx((hx + sx) as u32, (hy + sy) as u32);
+                if old[face].is_empty() && next[face].is_empty() {
+                    next[face] = Cell::new(Material::Pollen as u8, variant, 150);
+                    next[face].flags = FLAG_WINDBORNE | FLAG_HUSK_SCRAP | east;
+                    husks -= 1;
+                }
+            }
+            next[at] = Cell::new(Material::Seed as u8, variant, SET_SEED_ENERGY);
+            next[at].flags = (old[at].flags & FLAG_COSMIC) | FLAG_WINDBORNE | FLAG_FLUNG | east;
         }
     }
 
@@ -3850,6 +4035,18 @@ fn is_rocket_charge(kind: u8) -> bool {
 
 fn is_gas(kind: u8) -> bool {
     kind == Material::Smoke as u8 || kind == Material::Steam as u8
+}
+
+/// A flower, or a petal of one, past its time and out of budget.
+fn is_spent(cell: Cell) -> bool {
+    cell.age > PETAL_SHED_AGE && cell.energy < POLLEN_RESERVE
+}
+
+/// A dried petal of this flower's seed head.
+fn is_husk(cell: Cell, variant: u8) -> bool {
+    cell.kind == Material::Flower as u8
+        && cell.variant == variant
+        && cell.flags & (FLAG_ROOTED | FLAG_HUSK) == FLAG_HUSK
 }
 
 /// Water, moonwater and oil: the liquids a grain sinks through, and never overwrites. Lava

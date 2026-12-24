@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_LIFTED, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -356,8 +356,7 @@ class JsSandboxEngine implements SandboxEngine {
       if (
         kind === MATERIAL.Flower &&
         flags & CELL_FLAG.Rooted &&
-        readU16(old, idx + 2) > PETAL_SHED_AGE &&
-        readU16(old, idx + 4) < POLLEN_RESERVE &&
+        isSpent(old, idx) &&
         this.chance(SLOW_SEED_SCATTERS)
       ) {
         const site = this.scatterSite(
@@ -751,8 +750,9 @@ class JsSandboxEngine implements SandboxEngine {
             writeU16(next, nidx + 6, (readU16(next, nidx + 6) | CELL_FLAG.Wet | (kind === MATERIAL.Moonwater ? CELL_FLAG.Cosmic : 0)) & ~CELL_FLAG.Scorched);
           }
           if (other === MATERIAL.Moss || other === MATERIAL.Fungus || other === MATERIAL.Flower) {
-            writeU16(next, nidx + 4, Math.min(255, readU16(next, nidx + 4) + Math.floor(vigor / 2)));
-            writeU16(next, nidx + 6, (readU16(next, nidx + 6) | CELL_FLAG.Wet | (kind === MATERIAL.Moonwater ? CELL_FLAG.Cosmic : 0)) & ~CELL_FLAG.Scorched);
+            const fed = this.drinksFor(nidx, old, next);
+            writeU16(next, fed + 4, Math.min(255, readU16(next, fed + 4) + Math.floor(vigor / 2)));
+            writeU16(next, fed + 6, (readU16(next, fed + 6) | CELL_FLAG.Wet | (kind === MATERIAL.Moonwater ? CELL_FLAG.Cosmic : 0)) & ~CELL_FLAG.Scorched);
           }
           if (other === MATERIAL.Soil) {
             if (readU16(old, nidx + 4) === 0 && readU16(old, nidx + 2) > 40) {
@@ -1057,7 +1057,14 @@ class JsSandboxEngine implements SandboxEngine {
   private pollen(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
     if (next[idx] !== MATERIAL.Pollen) return;
     const flags = readU16(cell, 6);
-    if (flags & CELL_FLAG.Windborne && readU16(cell, 2) < (flags & POLLEN_LIFTED ? POLLEN_SETTLES : PETAL_SETTLES)) {
+    const scrap = (flags & POLLEN_HUSK) === POLLEN_HUSK;
+    if (scrap && readU16(cell, 2) < SEED_FALLS) {
+      for (const [dx, dy] of this.rideFling(cell)) {
+        if (this.move(idx, x + dx, y + dy, cell, old, next)) return;
+      }
+      return;
+    }
+    if (!scrap && flags & CELL_FLAG.Windborne && readU16(cell, 2) < (flags & POLLEN_LIFTED ? POLLEN_SETTLES : PETAL_SETTLES)) {
       for (const [dx, dy] of this.rideGust(cell)) {
         if (this.move(idx, x + dx, y + dy, cell, old, next)) return;
       }
@@ -1065,11 +1072,11 @@ class JsSandboxEngine implements SandboxEngine {
     }
     // Pollination: a mote brushing the side of a flower of its own kind is taken in, and the
     // flower sets a seed that glides off on the breeze, away from it. See update_pollen in lib.rs.
-    if (readU16(cell, 2) > POLLINATE_AGE) {
+    if (readU16(cell, 2) > POLLINATE_AGE && !scrap) {
       for (const dx of [-1, 1]) {
         if (!this.inBounds(x + dx, y) || !this.inBounds(x - dx, y + 1)) continue;
         const flower = this.index(x + dx, y);
-        if (old[flower] !== MATERIAL.Flower || (old[flower + 1] & 7) !== (cell[1] & 7)) continue;
+        if (old[flower] !== MATERIAL.Flower || (old[flower + 1] & 7) !== (cell[1] & 7) || readU16(old, flower + 6) & FLOWER_HUSK) continue;
         if (old[this.index(x - dx, y + 1)] !== MATERIAL.Empty) continue;
         if (this.chance(POLLINATE_ODDS)) {
           writeCellBytes(next, idx, MATERIAL.Seed, old[flower + 1], SET_SEED_ENERGY, 0,
@@ -1129,7 +1136,11 @@ class JsSandboxEngine implements SandboxEngine {
       for (let fx = Math.max(0, x - GUST_REACH); fx <= Math.min(this.w - 1, x + GUST_REACH); fx += 1) {
         const idx = this.index(fx, fy);
         const flags = readU16(old, idx + 6);
-        if (old[idx] !== MATERIAL.Flower || next[idx] !== MATERIAL.Flower || flags & (CELL_FLAG.Rooted | CELL_FLAG.Frozen)) continue;
+        if (old[idx] !== MATERIAL.Flower || next[idx] !== MATERIAL.Flower || flags & (FLOWER_HUSK | CELL_FLAG.Frozen)) continue;
+        if (flags & CELL_FLAG.Rooted) {
+          this.shakeSeedHead(x, top, fx, fy, old[idx + 1], old, next);
+          continue;
+        }
         const faces: number[] = [];
         for (const [dx, dy] of GUST_FACES) {
           if (!this.inBounds(fx + dx, fy + dy)) continue;
@@ -1144,6 +1155,33 @@ class JsSandboxEngine implements SandboxEngine {
         writeCellBytes(next, face, MATERIAL.Pollen, old[idx + 1], petal ? readU16(old, idx + 4) : 150, 0,
           (flags & CELL_FLAG.Cosmic) | CELL_FLAG.Windborne | (petal ? POLLEN_PETAL : POLLEN_LIFTED) | (fx >= x ? CELL_FLAG.DriftEast : 0));
       }
+    }
+  }
+
+  // Mirrors Universe::shake_seed_head: a landing flings the seeds out of a dry head, from the outside in.
+  private shakeSeedHead(x: number, top: number, cx: number, cy: number, variant: number, old: Uint8Array, next: Uint8Array) {
+    const shape = BLOOM_SHAPES[variant & 7];
+    const east = cx >= x ? CELL_FLAG.DriftEast : 0;
+    const stops = Math.max(SEED_STOPS_LEAST, SEED_STOPS - Math.floor(Math.abs(cx - x) / SEED_STOPS_FADE));
+    let reached = false;
+    for (let i = SEED_HEADS[variant & 7] - 1; i >= 0; i -= 1) {
+      const hx = cx + shape[i][0];
+      const hy = cy + shape[i][1];
+      if (!this.inBounds(hx, hy)) continue;
+      const at = this.index(hx, hy);
+      if (!isHusk(old, at, variant) || !isHusk(next, at, variant)) continue;
+      if (!reached && this.isSheltered(x, top, cx, cy, old)) return;
+      reached = true;
+      if (readU16(old, at + 6) & CELL_FLAG.Frozen || this.chance(stops)) return;
+      let husks = SEED_HUSKS;
+      for (const [sx, sy] of HUSK_FACES) {
+        if (husks === 0 || !this.inBounds(hx + sx, hy + sy) || this.chance(3)) continue;
+        const face = this.index(hx + sx, hy + sy);
+        if (old[face] !== MATERIAL.Empty || next[face] !== MATERIAL.Empty) continue;
+        writeCellBytes(next, face, MATERIAL.Pollen, variant, 150, 0, CELL_FLAG.Windborne | POLLEN_HUSK | east);
+        husks -= 1;
+      }
+      writeCellBytes(next, at, MATERIAL.Seed, variant, SET_SEED_ENERGY, 0, (readU16(old, at + 6) & CELL_FLAG.Cosmic) | SEED_FLYING | east);
     }
   }
 
@@ -1608,7 +1646,8 @@ class JsSandboxEngine implements SandboxEngine {
   private seed(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
     // A frozen seed stops gliding and falls like any other until it thaws. See update_seed.
     if (readU16(cell, 6) & CELL_FLAG.Windborne && !(readU16(next, idx + 6) & CELL_FLAG.Frozen)) {
-      this.glideSeed(idx, x, y, cell, old, next);
+      if (readU16(cell, 6) & CELL_FLAG.Bedded) this.flingSeed(idx, x, y, cell, old, next);
+      else this.glideSeed(idx, x, y, cell, old, next);
       return;
     }
     if (!this.inBounds(x, y + 1)) return;
@@ -1690,6 +1729,29 @@ class JsSandboxEngine implements SandboxEngine {
     writeU16(next, idx + 6, readU16(next, idx + 6) & ~(CELL_FLAG.Windborne | CELL_FLAG.DriftEast));
   }
 
+  // Mirrors Universe::fling_seed: a seed a meteor flung out of its head.
+  private flingSeed(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+    const age = readU16(cell, 2);
+    const below = this.inBounds(x, y + 1) ? old[this.index(x, y + 1)] : MATERIAL.Wall;
+    const clear = below === MATERIAL.Empty || isGas(below) || below === MATERIAL.Pollen;
+    if (age < SEED_FALLS && (clear || age < SEED_FLUNG)) {
+      for (const [dx, dy] of this.rideFling(cell)) {
+        if (this.glideInto(idx, x + dx, y + dy, cell, old, next)) return;
+      }
+      if (clear) return;
+    }
+    writeU16(next, idx + 6, readU16(next, idx + 6) & ~CELL_FLAG.Bedded);
+  }
+
+  // Mirrors Universe::ride_fling: where a flung seed, or the husk flying with it, tries to go, best first.
+  private rideFling(cell: Uint8Array): [number, number][] {
+    const age = readU16(cell, 2);
+    const away = readU16(cell, 6) & CELL_FLAG.DriftEast ? 1 : -1;
+    if (age < SEED_FLUNG) return [[away, this.chance(3) ? 0 : -1], [away, 0], [0, -1]];
+    if (age < SEED_ARCS) return [[away, this.chance(4) ? 1 : 0], [away, 1], [0, 1]];
+    return [[this.chance(3) ? 0 : away, 1], [0, 1], [away, 1]];
+  }
+
   // Mirrors glide_into: only into open air (empty or gas at both ends of the tick), so a
   // gliding seed never deletes water that flowed in first.
   private glideInto(idx: number, nx: number, ny: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
@@ -1721,7 +1783,7 @@ class JsSandboxEngine implements SandboxEngine {
     return BLOOM_SHAPES[variant & 7].some(([dx, dy]) => {
       if (!this.inBounds(x + dx, y + dy)) return false;
       const petal = this.index(x + dx, y + dy);
-      return cells[petal] === MATERIAL.Flower && cells[petal + 1] === variant;
+      return cells[petal] === MATERIAL.Flower && cells[petal + 1] === variant && !(readU16(cells, petal + 6) & FLOWER_HUSK);
     });
   }
 
@@ -1732,9 +1794,44 @@ class JsSandboxEngine implements SandboxEngine {
     for (const [dx, dy] of CROWN_FACES) {
       if (!this.inBounds(x + dx, y + dy) || !shape.some(([sx, sy]) => sx === dx && sy === dy)) continue;
       const petal = this.index(x + dx, y + dy);
-      if (cells[petal] === MATERIAL.Flower && cells[petal + 1] === variant) return true;
+      if (cells[petal] === MATERIAL.Flower && cells[petal + 1] === variant && !(readU16(cells, petal + 6) & FLOWER_HUSK)) return true;
     }
     return false;
+  }
+
+  // Mirrors Universe::seed_head_crown: the crown whose seed head the petal at (x, y) is part of, or -1.
+  private seedHeadCrown(x: number, y: number, cells: Uint8Array) {
+    const variant = cells[this.index(x, y) + 1];
+    for (let i = 0; i < SEED_HEADS[variant & 7]; i += 1) {
+      const [dx, dy] = BLOOM_SHAPES[variant & 7][i];
+      if (!this.inBounds(x - dx, y - dy)) continue;
+      const crown = this.index(x - dx, y - dy);
+      if (cells[crown] === MATERIAL.Flower && readU16(cells, crown + 6) & CELL_FLAG.Rooted && cells[crown + 1] === variant) return crown;
+    }
+    return -1;
+  }
+
+  // Mirrors Universe::drinks_for: the middle of a dry seed head passes water down to its crown.
+  private drinksFor(idx: number, old: Uint8Array, next: Uint8Array) {
+    if (old[idx] !== MATERIAL.Flower || !(readU16(old, idx + 6) & FLOWER_HUSK)) return idx;
+    const cell = idx / CELL_STRIDE;
+    const crown = this.seedHeadCrown(cell % this.w, Math.floor(cell / this.w), old);
+    const middle = crown >= 0 && (crown / CELL_STRIDE) % this.w === cell % this.w;
+    return middle && next[crown] === MATERIAL.Flower ? crown : idx;
+  }
+
+  // Mirrors Universe::shed_seed_head: a crown about to open again sheds what is left of its seed head.
+  private shedSeedHead(x: number, y: number, variant: number, old: Uint8Array, next: Uint8Array) {
+    let shed = false;
+    for (let i = 0; i < SEED_HEADS[variant & 7]; i += 1) {
+      const [dx, dy] = BLOOM_SHAPES[variant & 7][i];
+      if (!this.inBounds(x + dx, y + dy)) continue;
+      const at = this.index(x + dx, y + dy);
+      if (!isHusk(old, at, variant) || !isHusk(next, at, variant) || readU16(next, at + 6) & CELL_FLAG.Frozen) continue;
+      writeCellBytes(next, at, MATERIAL.Pollen, variant, 150, 0, (readU16(old, at + 6) & CELL_FLAG.Cosmic) | POLLEN_PETAL);
+      shed = true;
+    }
+    return shed;
   }
 
   // A bud waiting its turn: a rooted crown with no petal open yet and the budget to open.
@@ -1898,7 +1995,7 @@ class JsSandboxEngine implements SandboxEngine {
     // opening rather than appearing whole. Petals are never rooted, so only the crown
     // ever opens and a head cannot run away.
     // It waits while another head is open within reach, so neighbours take turns.
-    if (flags & CELL_FLAG.Rooted && energy > CROWN_RESERVE && age > 12 && !this.headInReach(x, y, cell[1], old, next) && this.chance(cosmic ? PETAL_OPENS_COSMIC : PETAL_OPENS)) {
+    if (flags & CELL_FLAG.Rooted && energy > CROWN_RESERVE && age > 12 && !this.headInReach(x, y, cell[1], old, next) && this.chance(cosmic ? PETAL_OPENS_COSMIC : PETAL_OPENS) && !this.shedSeedHead(x, y, cell[1], old, next)) {
       const petal = this.nextPetalSite(x, y, cell[1], old, next);
       if (petal >= 0) {
         // A head's arc starts when it opens, not when its bud formed. See lib.rs.
@@ -1911,7 +2008,7 @@ class JsSandboxEngine implements SandboxEngine {
     // Pollen leaves from any open face. Straight up alone would silence a finished bloom
     // outright, because the crown is walled in by its own petals. A bud makes none: one
     // waiting its turn would spend the budget it opens with.
-    if (energy > POLLEN_RESERVE && age > 24 && (!(flags & CELL_FLAG.Rooted) || this.ownPetalBeside(x, y, cell[1], old)) && this.chance(cosmic ? POLLEN_LEAVES_COSMIC : POLLEN_LEAVES)) {
+    if (energy > POLLEN_RESERVE && age > 24 && !(flags & FLOWER_HUSK) && (!(flags & CELL_FLAG.Rooted) || this.ownPetalBeside(x, y, cell[1], old)) && this.chance(cosmic ? POLLEN_LEAVES_COSMIC : POLLEN_LEAVES)) {
       const face = this.openFace(x, y, (cell[1] + age) % FACE_OFFSETS.length, old, next);
       if (face >= 0) {
         writeCellBytes(next, face, MATERIAL.Pollen, cell[1], 150, 0, cosmic ? CELL_FLAG.Cosmic : 0);
@@ -1919,13 +2016,17 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
 
-    // Wilt: a spent petal finally lets go and drifts off as a mote, so an old bloom
-    // visibly thins instead of standing perfect forever, and what it sheds can still seed
-    // the soil under it. The crown stays behind as a seed head — which is why a finished
-    // garden is not a field of bare poles. The mote is marked a petal, so it is drawn in its
-    // flower's colour rather than as pollen.
-    if (!(flags & CELL_FLAG.Rooted) && age > PETAL_SHED_AGE && energy < POLLEN_RESERVE && this.chance(SPENT_PETAL_FALLS)) {
-      writeCellBytes(next, idx, MATERIAL.Pollen, cell[1], 150, 0, (flags & CELL_FLAG.Cosmic) | POLLEN_PETAL);
+    // Wilt: a spent petal finally lets go and drifts off as a mote, so an old bloom visibly
+    // thins, and what it sheds can still seed the soil under it. The petals nearest a spent
+    // crown dry on the stalk instead, as its seed head. See update_flower in lib.rs.
+    const husk = Boolean(flags & FLOWER_HUSK);
+    if (!(flags & CELL_FLAG.Rooted) && (husk || (age > PETAL_SHED_AGE && energy < POLLEN_RESERVE))) {
+      const crown = this.seedHeadCrown(x, y, old);
+      if (crown >= 0 && (husk || isSpent(old, crown))) {
+        writeU16(next, idx + 6, readU16(next, idx + 6) | FLOWER_HUSK);
+      } else if (this.chance(SPENT_PETAL_FALLS)) {
+        writeCellBytes(next, idx, MATERIAL.Pollen, cell[1], 150, 0, (flags & CELL_FLAG.Cosmic) | POLLEN_PETAL);
+      }
     }
   }
 
@@ -2349,6 +2450,14 @@ const POLLEN_SETTLES = 95;
 const PETAL_THROWN = 12;
 const PETAL_SAILS = 34;
 const PETAL_SETTLES = 80;
+const SEED_STOPS = 5;
+const SEED_STOPS_FADE = 8;
+const SEED_STOPS_LEAST = 2;
+const SEED_HUSKS = 2;
+const SEED_FLUNG = 9;
+const SEED_ARCS = 16;
+const SEED_FALLS = 71;
+const HUSK_FACES: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]];
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
 const METEOR_GLASSES_SAND = 2;
@@ -2401,6 +2510,9 @@ const PLANT_SPACING = 6;
 // A bud waits while another head is open this close. See lib.rs.
 const HEAD_REACH_X = 12;
 const HEAD_REACH_Y = 10;
+
+// How many of a flower's first petals dry on the stalk as its seed head. See SEED_HEADS in lib.rs.
+export const SEED_HEADS: readonly number[] = [6, 6, 6, 11, 6, 12, 5, 6];
 
 // Per-plant bloom silhouettes, chosen by `variant & 7`. Offsets are relative to the crown, at
 // the bottom of the head, and open in listed order. Mirrors BLOOM_SHAPES in sim/src/lib.rs.
@@ -2609,6 +2721,15 @@ function holdsMushroom(kind: number) {
 
 function waterLike(kind: number) {
   return kind === MATERIAL.Water || kind === MATERIAL.Moonwater;
+}
+
+// Mirrors is_spent and is_husk in lib.rs.
+function isSpent(cells: Uint8Array, at: number) {
+  return readU16(cells, at + 2) > PETAL_SHED_AGE && readU16(cells, at + 4) < POLLEN_RESERVE;
+}
+
+function isHusk(cells: Uint8Array, at: number, variant: number) {
+  return cells[at] === MATERIAL.Flower && cells[at + 1] === variant && (readU16(cells, at + 6) & (CELL_FLAG.Rooted | FLOWER_HUSK)) === FLOWER_HUSK;
 }
 
 // Mirrors stops_gust in lib.rs.

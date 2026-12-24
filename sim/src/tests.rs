@@ -1542,7 +1542,11 @@ fn two_buds(apart: u32) -> (Universe, (u32, u32), (u32, u32)) {
 }
 
 fn has_petal(u: &Universe, (x, y): (u32, u32)) -> bool {
-    [(0i32, -1i32), (-1, 0), (1, 0)].iter().any(|&(dx, dy)| kind_at(u, (x as i32 + dx) as u32, (y as i32 + dy) as u32) == Material::Flower as u8)
+    // A dry seed head is not an open one.
+    [(0i32, -1i32), (-1, 0), (1, 0)].iter().any(|&(dx, dy)| {
+        let petal = u.cells[u.idx((x as i32 + dx) as u32, (y as i32 + dy) as u32)];
+        petal.kind == Material::Flower as u8 && petal.flags & FLAG_HUSK == 0
+    })
 }
 
 #[test]
@@ -5300,4 +5304,328 @@ fn a_rock_falls_through_pollen_and_lands_on_the_ground() {
         assert_eq!(count_kind(&u, Material::Meteor), 0, "the rock should come down");
         assert_eq!(at / 30, 55, "it should burst on the ground, not on pollen");
     }
+}
+
+/// A flower of `species` on a stalk, crown at (`cx`, 44) over a wall floor at 56, with its first `petals`
+/// petals. All of it past its time, on `energy`.
+fn old_flower(species: u8, seed: u32, cx: i32, petals: usize, energy: u16, flags: u16) -> Universe {
+    let mut u = Universe::new(80, 60, seed);
+    for x in 0..80 {
+        set_cell(&mut u, x, 56, Material::Wall);
+    }
+    for y in 45..56 {
+        set_cell(&mut u, cx as u32, y, Material::Wall);
+    }
+    for (n, &(dx, dy)) in [(0, 0)].iter().chain(&BLOOM_SHAPES[usize::from(species)][..petals]).enumerate() {
+        let (x, y) = ((cx + dx) as u32, (44 + dy) as u32);
+        let crown = if n == 0 { FLAG_ROOTED } else { 0 };
+        set_cell_state(&mut u, x, y, Material::Flower, PETAL_SHED_AGE + 1, energy, crown | if n == 0 { flags & !FLAG_HUSK } else { flags });
+        let idx = u.idx(x, y);
+        u.cells[idx].variant = species;
+    }
+    u
+}
+
+/// The same gone to seed.
+fn dry_head(species: u8, seed: u32, cx: i32, flags: u16) -> Universe {
+    old_flower(species, seed, cx, SEED_HEADS[usize::from(species)], 0, FLAG_HUSK | flags)
+}
+
+fn dry_head_beside_a_landing(species: u8, seed: u32, cx: i32, flags: u16) -> Universe {
+    let mut u = dry_head(species, seed, cx, flags);
+    set_cell(&mut u, 40, 55, Material::Meteor);
+    u
+}
+
+/// Which of the head's petals, by the order they open, have dried on the stalk.
+fn husks(u: &Universe, species: u8, cx: i32) -> Vec<usize> {
+    let on = |&(dx, dy): &(i32, i32)| is_husk(u.cells[u.idx((cx + dx) as u32, (44 + dy) as u32)], species);
+    (0..BLOOM_SHAPES[usize::from(species)].len()).filter(|&i| on(&BLOOM_SHAPES[usize::from(species)][i])).collect()
+}
+
+fn flung(u: &Universe) -> Vec<Cell> {
+    let bits = FLAG_WINDBORNE | FLAG_FLUNG;
+    u.cells.iter().copied().filter(|c| c.kind == Material::Seed as u8 && c.flags & bits == bits).collect()
+}
+
+#[test]
+fn the_middle_of_a_spent_flower_dries_on_the_stalk_and_the_rest_falls() {
+    for species in 0..8u8 {
+        let mut u = old_flower(species, 3, 40, BLOOM_SHAPES[usize::from(species)].len(), 0, 0);
+        for _ in 0..6000 {
+            u.tick();
+        }
+        assert_eq!(husks(&u, species, 40), (0..SEED_HEADS[usize::from(species)]).collect::<Vec<_>>(), "species {species}'s seed head");
+        assert_eq!(count_kind(&u, Material::Flower), SEED_HEADS[usize::from(species)] + 1, "and nothing else is left of species {species}");
+    }
+}
+
+#[test]
+fn a_flower_with_life_in_it_does_not_dry() {
+    // Old petals on an old crown, all still fed; and spent petals on a crown that still has budget.
+    for (petal, crown) in [(200, 200), (0, 200)] {
+        let mut u = old_flower(2, 5, 40, BLOOM_SHAPES[2].len(), petal, 0);
+        let at = u.idx(40, 44);
+        u.cells[at].energy = crown;
+        for _ in 0..40 {
+            u.tick();
+            assert!(husks(&u, 2, 40).is_empty(), "petals at {petal} on a crown at {crown} are not a seed head");
+        }
+    }
+}
+
+#[test]
+fn a_seed_head_that_loses_its_crown_falls_apart() {
+    let mut u = dry_head(3, 4, 40, 0);
+    set_cell(&mut u, 40, 44, Material::Wall);
+    for _ in 0..6000 {
+        u.tick();
+    }
+    assert_eq!(count_kind(&u, Material::Flower), 0, "husk with no crown to hold it should not lie about for good");
+}
+
+#[test]
+fn water_on_the_middle_of_a_dry_head_feeds_its_crown() {
+    // A sunflower: its disc is five across, so water can touch it on top, or out at the side alone.
+    let fed = |x: u32, y: u32| {
+        let mut u = dry_head(3, 6, 40, 0);
+        set_cell(&mut u, x, y, Material::Water);
+        u.tick();
+        energy_at(&u, 40, 44)
+    };
+    assert!(fed(40, 40) > 0, "water on top of the head should reach the crown");
+    assert_eq!(fed(43, 42), 0, "water at the head's edge should not, or it would catch more rain than a bare crown");
+}
+
+#[test]
+fn a_watered_seed_head_drops_its_husk_and_blooms_again() {
+    for species in 0..8u8 {
+        let mut u = dry_head(species, 8, 40, 0);
+        for t in 0..900 {
+            if t < 60 && t % 6 == 0 {
+                set_cell(&mut u, 40, 25, Material::Water);
+            }
+            u.tick();
+        }
+        let crown = u.cells[u.idx(40, 44)];
+        assert!(husks(&u, species, 40).is_empty(), "species {species} should drop its old head");
+        assert!(crown.age < 900, "species {species}'s arc should start again, not at {}", crown.age);
+        let petals = count_kind(&u, Material::Flower) - 1;
+        assert!(petals >= 20, "species {species} should bloom again, but has {petals} petals");
+    }
+    // Left dry it stays as it is.
+    let mut u = dry_head(1, 8, 40, 0);
+    for _ in 0..900 {
+        u.tick();
+    }
+    assert_eq!(husks(&u, 1, 40).len(), SEED_HEADS[1], "a dry seed head stands until something happens to it");
+}
+
+#[test]
+fn a_seed_head_does_not_keep_its_neighbour_from_opening() {
+    // Another species, which waits until every petal of an open head is gone.
+    let mut u = dry_head(1, 9, 40, 0);
+    for y in 45..56 {
+        set_cell(&mut u, 47, y, Material::Wall);
+    }
+    set_cell_state(&mut u, 47, 44, Material::Flower, 20, BLOOM_ENERGY, FLAG_ROOTED);
+    for _ in 0..200 {
+        u.tick();
+    }
+    assert!(has_petal(&u, (47, 44)), "the bud beside a dry seed head should have opened");
+    assert_eq!(husks(&u, 1, 40).len(), SEED_HEADS[1]);
+}
+
+#[test]
+fn a_landing_flings_the_seeds_out_of_a_dry_head_from_the_outside_in() {
+    for species in 0..8u8 {
+        let whole = SEED_HEADS[usize::from(species)];
+        for (cx, east) in [(52, true), (28, false)] {
+            let (mut lost, mut husk) = (0, 0);
+            for seed in 1..=30 {
+                let mut u = dry_head_beside_a_landing(species, seed, cx, 0);
+                u.tick();
+                let left = husks(&u, species, cx);
+                assert_eq!(left, (0..left.len()).collect::<Vec<_>>(), "what is left of a head is its middle");
+                let seeds = flung(&u);
+                assert_eq!(seeds.len(), whole - left.len(), "each dried petal that goes is one seed");
+                assert_eq!(kind_at(&u, cx as u32, 44), Material::Flower as u8, "the crown stays");
+                let scraps: Vec<Cell> = u.cells.iter().copied().filter(|c| c.kind == Material::Pollen as u8).collect();
+                assert!(scraps.len() <= seeds.len() * SEED_HUSKS as usize, "{} scraps for {} seeds", scraps.len(), seeds.len());
+                assert!(scraps.iter().all(|c| c.flags & FLAG_HUSK_SCRAP == FLAG_HUSK_SCRAP));
+                for c in seeds.iter().chain(&scraps) {
+                    assert_eq!(c.variant, species, "a flower's seeds and husk are its own");
+                    assert_eq!(c.flags & FLAG_DRIFT_EAST != 0, east, "flung away from the rock");
+                    assert_eq!(c.flags & FLAG_COSMIC, 0);
+                }
+                lost += seeds.len();
+                husk += scraps.len();
+            }
+            assert!(husk >= lost / 2, "only {husk} scraps of husk flew with {lost} seeds");
+            assert!(lost >= 30, "30 landings shook only {lost} seeds out of species {species}");
+        }
+    }
+    // Shaken bare, a head has no more to give; and a moonlit one gives moonlit seeds.
+    let mut bare = old_flower(3, 2, 52, 0, 0, 0);
+    set_cell(&mut bare, 40, 55, Material::Meteor);
+    bare.tick();
+    assert!(flung(&bare).is_empty(), "a bare crown has no seeds left");
+    let moonlit: Vec<Cell> = (1..=30)
+        .flat_map(|seed| {
+            let mut u = dry_head_beside_a_landing(3, seed, 52, FLAG_COSMIC);
+            for c in u.cells.iter_mut().filter(|c| c.kind == Material::Flower as u8) {
+                c.energy = 20;
+            }
+            u.tick();
+            flung(&u)
+        })
+        .collect();
+    assert!(!moonlit.is_empty() && moonlit.iter().all(|c| c.flags & FLAG_COSMIC != 0));
+}
+
+#[test]
+fn a_landing_gets_no_seed_from_a_head_it_cannot_reach() {
+    for seed in 1..=30 {
+        let nothing = |mut u: Universe, why: &str| {
+            u.tick();
+            assert!(flung(&u).is_empty(), "{why}");
+        };
+        nothing(dry_head_beside_a_landing(3, seed, 40 + GUST_REACH + 1, 0), "too far off");
+        nothing(dry_head_beside_a_landing(3, seed, 52, FLAG_FROZEN), "a frozen head holds its seeds");
+        nothing(dry_head(3, seed, 52, 0), "no landing, no seeds");
+        // Frost on the edge of a head holds what is behind it too, or the middle would leave first. The
+        // frosted petal keeps some energy, because frost goes with the last of it.
+        let mut frosted = dry_head_beside_a_landing(3, seed, 52, 0);
+        let (dx, dy) = BLOOM_SHAPES[3][SEED_HEADS[3] - 1];
+        let edge = frosted.idx((52 + dx) as u32, (44 + dy) as u32);
+        frosted.cells[edge].flags |= FLAG_FROZEN;
+        frosted.cells[edge].energy = 40;
+        nothing(frosted, "a head frosted at the edge holds its seeds");
+        let mut walled = dry_head_beside_a_landing(3, seed, 54, 0);
+        for x in 43..45 {
+            for y in 20..56 {
+                set_cell(&mut walled, x, y, Material::Wall);
+            }
+        }
+        nothing(walled, "behind a thick wall");
+        // A living flower sheds petals and pollen, never seeds or husk.
+        let mut live = daisy_beside_a_landing(seed, 52, 0);
+        live.tick();
+        assert!(flung(&live).is_empty(), "a flower in bloom has no seeds yet");
+        assert!(live.cells.iter().all(|c| c.kind != Material::Pollen as u8 || c.flags & FLAG_HUSK_SCRAP != FLAG_HUSK_SCRAP));
+    }
+}
+
+/// One seed just flung from (`x`, 30), over a wall floor at 56. Its highest row, and where it came down.
+fn fling(seed: u32, x: u32, east: bool, build: impl Fn(&mut Universe)) -> (Universe, u32, u32, u32) {
+    let mut u = Universe::new(80, 60, seed);
+    for wall in 0..80 {
+        set_cell(&mut u, wall, 56, Material::Wall);
+        set_cell(&mut u, wall, 57, Material::Wall);
+    }
+    build(&mut u);
+    set_cell_state(&mut u, x, 30, Material::Seed, 0, SET_SEED_ENERGY, FLAG_WINDBORNE | FLAG_FLUNG | if east { FLAG_DRIFT_EAST } else { 0 });
+    let (mut top, mut at) = (30, (x, 30));
+    for _ in 0..500 {
+        u.tick();
+        let i = u.cells.iter().position(|c| c.kind == Material::Seed as u8).expect("the seed was lost");
+        at = (i as u32 % 80, i as u32 / 80);
+        top = top.min(at.1);
+    }
+    (u, top, at.0, at.1)
+}
+
+#[test]
+fn a_flung_seed_arcs_away_and_lands_an_ordinary_seed() {
+    for seed in 1..=20 {
+        for east in [true, false] {
+            let (u, top, x, y) = fling(seed, 40, east, |_| {});
+            assert!(top <= 28, "it should climb first, but topped out at row {top}");
+            let flew = if east { x as i32 - 40 } else { 40 - x as i32 };
+            assert!((12..=40).contains(&flew), "it should come down well away from the rock, not {flew} cells off");
+            assert_eq!(y, 55, "on the ground");
+            assert_eq!(flags_at(&u, x, y) & (FLAG_WINDBORNE | FLAG_FLUNG | FLAG_DRIFT_EAST), 0, "and be done flying");
+        }
+    }
+}
+
+#[test]
+fn a_flung_seed_does_not_stay_in_the_leaves_or_float_on_a_pond() {
+    // A hedge of petals right across its path, held up by a shelf, and open ground beyond.
+    let mut rolled = 0;
+    for seed in 1..=20 {
+        let (_, _, _, y) = fling(seed, 30, true, |u| {
+            for x in 44..62 {
+                set_cell(u, x, 45, Material::Wall);
+                set_cell_state(u, x, 44, Material::Flower, 30, 0, 0);
+            }
+        });
+        assert_ne!(y, 43, "a seed should not come to rest on a plant");
+        rolled += usize::from(y == 55);
+    }
+    assert!(rolled >= 15, "only {rolled} of 20 seeds got to the ground");
+    for seed in 1..=5 {
+        let (_, _, _, y) = fling(seed, 30, true, |u| {
+            for x in 2..78 {
+                for row in 46..56 {
+                    set_cell(u, x, row, Material::Water);
+                }
+            }
+        });
+        assert_eq!(y, 55, "a seed flung over a pond sinks to its bed");
+    }
+}
+
+#[test]
+fn a_seed_head_makes_no_pollen_and_is_not_pollinated() {
+    // Fed by rain it is dry petals still.
+    let mut u = dry_head(5, 7, 40, 0);
+    for i in 0..u.cells.len() {
+        if u.cells[i].kind == Material::Flower as u8 && u.cells[i].flags & FLAG_HUSK != 0 {
+            u.cells[i].energy = 250;
+        }
+    }
+    for _ in 0..600 {
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Pollen), 0, "husk has no pollen to give");
+    }
+    // Motes of its own kind falling down its side set nothing, where a live petal would.
+    let mut u = pollen_beside_a_flower(2, 2, FLAG_HUSK);
+    for _ in 0..300 {
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Seed), 0, "a dry head has no flower left to pollinate");
+    }
+    // And a scrap of husk is not pollen.
+    let mut u = pollen_beside_a_flower(2, 2, 0);
+    for y in 2..8 {
+        let idx = u.idx(11, y);
+        u.cells[idx].age = SEED_FALLS;
+        u.cells[idx].flags = FLAG_HUSK_SCRAP;
+    }
+    for _ in 0..60 {
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Seed), 0, "husk should not pollinate a flower");
+    }
+}
+
+#[test]
+fn a_seed_head_and_a_flung_seed_survive_a_save() {
+    let mut u = dry_head(3, 7, 60, 0);
+    set_cell_state(&mut u, 20, 30, Material::Seed, 2, SET_SEED_ENERGY, FLAG_WINDBORNE | FLAG_FLUNG | FLAG_DRIFT_EAST);
+    let bytes: Vec<u8> = u
+        .cells
+        .iter()
+        .flat_map(|c| {
+            let (age, energy, flags) = (c.age.to_le_bytes(), c.energy.to_le_bytes(), c.flags.to_le_bytes());
+            [c.kind, c.variant, age[0], age[1], energy[0], energy[1], flags[0], flags[1]]
+        })
+        .collect();
+    let mut reloaded = Universe::new(80, 60, 9);
+    assert!(reloaded.load_cells(&bytes), "the saved board should load");
+    for _ in 0..12 {
+        reloaded.tick();
+    }
+    assert_eq!(husks(&reloaded, 3, 60).len(), SEED_HEADS[3]);
+    let at = reloaded.cells.iter().position(|c| c.kind == Material::Seed as u8).unwrap();
+    assert!(at % 80 >= 30, "it should fly on, not drop where it hung: column {}", at % 80);
 }

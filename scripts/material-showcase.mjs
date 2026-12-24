@@ -13,14 +13,14 @@ export function showcaseTables() {
   if (!sourceTables) {
     const app = compileApp("showcase-cjs", ["materials.ts", "engine.ts"]);
     const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
-    const { MUSHROOM_SHAPES, BLOOM_SHAPES } = app.load("engine");
-    sourceTables = { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES };
+    const { MUSHROOM_SHAPES, BLOOM_SHAPES, SEED_HEADS } = app.load("engine");
+    sourceTables = { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES, SEED_HEADS };
   }
   return sourceTables;
 }
 
 export function materialShowcaseScript() {
-  const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES } = showcaseTables();
+  const { MATERIAL, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, MUSHROOM_SHAPES, BLOOM_SHAPES, SEED_HEADS } = showcaseTables();
   return `(() => {
     const width = 220;
     const height = 140;
@@ -29,6 +29,7 @@ export function materialShowcaseScript() {
     const flag = ${JSON.stringify(CELL_FLAG)};
     const mushroomShapes = ${JSON.stringify(MUSHROOM_SHAPES)};
     const bloomShapes = ${JSON.stringify(BLOOM_SHAPES)};
+    const seedHeads = ${JSON.stringify(SEED_HEADS)};
     const mushroomFlag = ${JSON.stringify({ fruit: MUSHROOM_FRUIT, base: MUSHROOM_BASE })};
     const cells = new Uint8Array(width * height * stride);
     const writeU16 = (offset, value) => {
@@ -209,9 +210,8 @@ export function materialShowcaseScript() {
       }
     };
     // The two ENDS of a plant's life, deliberately side by side and the same species, so the
-    // only thing that differs between them is the tip. Both are one lone rooted Flower cell on
-    // a stalk, and the spent one must not wear its species colour, or "wait for it" and
-    // "already over" are the same picture. A returning player reads a garden off exactly this
+    // only thing that differs between them is the tip. The spent one must not wear its species
+    // colour, or "wait for it" and "already over" are the same picture. A returning player reads a garden off exactly this
     // pair.
     //
     // A spent seed head, drawn under the sim's own test: rooted, past PETAL_SHED_AGE,
@@ -229,6 +229,7 @@ export function materialShowcaseScript() {
     };
     plant(2, 134, 2, 4, simLeaves(2, 4));
     setCell(2, 129, material.Flower, 0, 3800, flag.Rooted, 2);
+    for (const [dx, dy] of bloomShapes[2].slice(0, seedHeads[2])) setCell(2 + dx, 129 + dy, material.Flower, 0, 3800, flag.Bedded, 2);
     // An unopened bud is a lone crown with too little budget left to open.
     plant(6, 134, 2, 4, simLeaves(6, 4));
     setCell(6, 129, material.Flower, 90, 20, flag.Rooted, 2);

@@ -1,11 +1,12 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-23.*
+carry each batch's measurements. Written 2026-12-24.*
 
-**Nothing is half done.** The last batch was the gust (0039), which the owner picked as a mix of two moving
-mocks: where a meteor lands, petals and pollen shake loose from the flowers beside it and blow away from the
-rock. It is a sim rule in both engines. Before it came ink in the pond (0038), also a sim rule; landing dust
+**Nothing is half done.** The last batch was the seeds (0040), which the owner picked from three moving mocks:
+flowers dry into fuller seed heads, and where a meteor lands the seeds fly out of them, away from the rock. The
+batch before was the gust (0039), petals and pollen shaken loose the same way. Both are sim rules in both engines.
+Before it came ink in the pond (0038), also a sim rule; landing dust
 (0037), the one drawing that remembers the tick before, so a harness must draw every tick to see it; new
 rock that glows as it cools (0036); and light that lands on things (0035). A look that must be judged with
 its light on goes through `renderSandbox`; `colorForCell` alone does not show it.
@@ -107,8 +108,8 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 - **Big heads taking turns** (0024): a bud waits for a neighbour of another species until its last petal
   has gone, but for one of its own species only until the petals round that crown have gone, because two
   heads of one species cannot be told apart cell by cell. So a second-wave head beside a same-species
-  neighbour can open a few cells short. Leftover outer petals round a bare crown are drawn in the plain
-  species colour.
+  neighbour can open a few cells short. Leftover outer petals round a dry seed head are drawn in
+  the plain species colour.
 - **Fallen petals** (0021): the bluebell's and cornflower's read dim at night, as their heads do. The
   fade is in `shedPetalColor`; tune it only on the owner's word.
 - **The night wash** (0022) is one fixed painting (seeds 14/2/3 in `nightWash.ts`), the same in every

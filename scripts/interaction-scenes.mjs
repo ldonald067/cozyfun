@@ -992,6 +992,24 @@ export const CHECKS = [
       for (const i of flown) memo.kinds.add(`${g.hasFlag(i, F.Rooted)} ${i % g.w >= 55}`);
       return memo.kinds.size === 4 ? flown : [];
     } },
+  { m: "Meteor", covers: "meteor.impacts", role: "flings the seeds out of dry seed heads beside it", w: 110, h: 60, seed: 186, ticks: 5700,
+    // The two beds above, left to go to seed, then two default-brush showers on the path. The witness is the
+    // burst, once a seed has flown: seeds and scraps of husk in the air, on their way from the landing. Not on
+    // both sides, as above: a bed's heads open in two waves, so one side often has none dry yet.
+    paint: (p) => {
+      for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); for (const y of [50, 53]) p(x, y, 1, x > 48 && x < 62 ? M.Stone : M.Soil); }
+      for (const x of [7, 19, 31, 43, 67, 79, 91, 103]) p(x, 47, 0, M.Seed);
+    },
+    act: (p, t) => {
+      if (t === 20 || t === 200) for (const x of [7, 19, 31, 43, 67, 79, 91, 103]) p(x, 42, 1, M.Water, 60);
+      if (t === 5400 || t === 5540) p(55, 6, 4, M.Meteor, 55);
+    },
+    outcome: (g, before, memo) => {
+      const away = (i) => g.hasFlag(i, F.Windborne) && g.hasFlag(i, F.Bedded) && g.hasFlag(i, F.DriftEast) === (i % g.w >= 55);
+      const seeds = g.all(M.Seed).filter(away);
+      if (!(memo.flown ||= seeds.length > 0)) return [];
+      return seeds.concat(g.all(M.Pollen).filter((i) => g.hasFlag(i, F.Rooted) && away(i)));
+    } },
   { m: "Meteor", covers: "meteor.trail", role: "sheds a spark trail as it falls", w: 40, h: 140, seed: 34, ticks: 250,
     // The real board's height, and a meteor at the default brush. On a 40-row board the rock
     // hits bottom almost at once, and a default-brush meteor's trail sits at the 30-tick floor.
@@ -1724,6 +1742,13 @@ export const CHECKS = [
     outcome: (g, before, memo) => {
       memo.peak = Math.max(memo.peak ?? 0, g.count(M.Flower));
       return memo.peak >= 5 && g.count(M.Flower) < memo.peak ? g.all(M.Flower) : [];
+    } },
+  { m: "Flower", covers: "flower.wilts", role: "the middle of the head dries on the stalk", w: 40, h: 40, seed: 100, ticks: 9000,
+    // The same planting. The witness is dried petals still on a crown, and only once its living ones are gone.
+    paint: (p) => { p(20, 34, 4, M.Soil); p(20, 29, 3, M.Seed); p(20, 24, 3, M.Water); },
+    outcome: (g) => {
+      const petals = g.all(M.Flower).filter((i) => !g.hasFlag(i, F.Rooted));
+      return petals.length >= 5 && petals.every((i) => g.hasFlag(i, F.Bedded)) ? petals : [];
     } },
   { m: "Flower", covers: "flower.wilts", role: "a shed petal falls and lies in its flower's colour, not as pollen", w: 40, h: 40, seed: 100, ticks: 6000,
     // The same planting. A shed petal is a pollen cell the sim marks with the rooted bit, of

@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_STRIDE, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { crustHeat } from "./freshCrust";
@@ -130,7 +130,7 @@ export function airColor(cells: Uint8Array, width: number, height: number, x: nu
     const near = kindAt(cells, width, height, x + dx, y + dy);
     if (near === MATERIAL.Flower && petal < 0) {
       const base = ((y + dy) * width + x + dx) * CELL_STRIDE;
-      if (!(readU16(cells, base + 6) & CELL_FLAG.Rooted)) petal = base;
+      if (!(readU16(cells, base + 6) & (CELL_FLAG.Rooted | FLOWER_HUSK))) petal = base;
     }
     if (near !== MATERIAL.Stardust) continue;
     const hash = hashCell(x, y, i);
@@ -156,7 +156,7 @@ function redmean([r1, g1, b1]: Rgb, [r2, g2, b2]: Rgb) {
 // A head's outline: open air touching a petal is drawn in a deep shade of the plant's own colour,
 // so a head reads as a drawn shape with an edge. Big heads carry a dark rim of their own inside
 // the head (HEAD_ART's O cells); the ring sits outside it. Only petals are ringed, never a rooted
-// crown, so a bud and a seed head stay single cells on a stalk. The ring follows the weather on
+// crown or a dry seed head, whose ring would be the colour of the flower it was. The ring follows the weather on
 // the petal it touches, in `flowerColor`'s order: frosted, silvered under moonlight, and gone
 // into the night when charred, since a burnt head has no lit edge. Frost on a charred petal
 // frosts its ring too.
@@ -511,7 +511,14 @@ const POLLEN_TINTS: readonly Rgb[] = [
   [214, 150, 196], [244, 232, 168], [244, 238, 206], [255, 196, 84],
 ];
 
+// Husk off a dry seed head, flying with the seeds a meteor flung out of it.
+function huskScrapColor({ variant, age, x, y }: ShapeContext) {
+  const out = mixRgb(SEED_HEAD_STRAW, SEED_HEAD_HUSK, (hashCell(x, y, variant) & 3) * 0.12);
+  return mixRgb([9, 14, 20], out, 0.5 + 0.5 * Math.max(0, 1 - age / 110));
+}
+
 function pollenColor(context: ShapeContext) {
+  if ((context.flags & POLLEN_HUSK) === POLLEN_HUSK) return huskScrapColor(context);
   if (context.flags & POLLEN_PETAL) return shedPetalColor(context);
   const { variant, age, flags, time, x, y } = context;
   const hash = hashCell(x, y, variant);
@@ -939,6 +946,8 @@ function seedColor({ variant, age, energy, flags, cells, width, height, x, y }: 
   if ((variant & 7) === 3) out = localX === 1 || localX === 3 ? mixRgb(body, mark, 0.6) : body;
   else if (localX === 1 && localY <= 1) out = mixRgb(body, mark, 0.45);
   else if (localY === 0) out = mixRgb(body, mark, 0.15);
+  // Flung out of a seed head it shows its lit side, or the dark seeds are lost against the night.
+  if ((flags & SEED_FLYING) === SEED_FLYING) out = mixRgb(body, mark, 0.85);
   if (localY === 3 && below === MATERIAL.Seed) out = mixRgb(out, [24, 16, 12], 0.18);
   if (edge) out = mixRgb(out, [24, 16, 12], 0.12);
   if ((hash & 7) === 5) out = mixRgb(out, WHITE, 0.12);
@@ -1273,7 +1282,7 @@ function crownOf(cells: Uint8Array, width: number, height: number, x: number, y:
       if (!(readU16(cells, base + 6) & CELL_FLAG.Rooted)) continue;
       const distance = Math.max(Math.abs(x - cx), Math.abs(y - cy));
       if (distance >= bestDistance || !HEAD_TONES[variant & 7].has(`${x - cx},${y - cy}`)) continue;
-      const open = flowerNeighbours(cells, width, height, cx, cy);
+      const open = flowerNeighbours(cells, width, height, cx, cy, 0);
       if (!open) continue;
       bestDistance = distance;
       best = { dx: x - cx, dy: y - cy, open };
@@ -1282,11 +1291,13 @@ function crownOf(cells: Uint8Array, width: number, height: number, x: number, y:
   return best;
 }
 
-function flowerNeighbours(cells: Uint8Array, width: number, height: number, x: number, y: number) {
+// Flower cells touching this one, but for any that carry a flag in `skip`.
+function flowerNeighbours(cells: Uint8Array, width: number, height: number, x: number, y: number, skip: number) {
   let count = 0;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
-      if ((dx || dy) && sameKind(cells, width, height, x + dx, y + dy, MATERIAL.Flower)) count++;
+      if (!(dx || dy) || !sameKind(cells, width, height, x + dx, y + dy, MATERIAL.Flower)) continue;
+      if (!(readU16(cells, ((y + dy) * width + x + dx) * CELL_STRIDE + 6) & skip)) count++;
     }
   }
   return count;
@@ -1318,7 +1329,8 @@ function seedHeadColour(variant: number, x: number, y: number, hash: number): Rg
 function flowerColor({ variant, age, energy, flags, time, cells, width, height, x, y }: ShapeContext) {
   const hash = hashCell(x, y, variant);
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Flower);
-  const neighbours = flowerNeighbours(cells, width, height, x, y);
+  // Not the husks: a crown watered awake inside its old seed head is a bud again.
+  const neighbours = flowerNeighbours(cells, width, height, x, y, FLOWER_HUSK);
   const cosmic = Boolean(flags & CELL_FLAG.Cosmic) || hasNearbyKind(cells, width, height, x, y, COSMIC_LIGHT_KINDS);
   // Energy is the bloom's remaining lifetime, not moisture. Reading it as wetness — the
   // old `energy > 70` — now tints every healthy flower, because a fresh bloom starts at 200.
@@ -1341,6 +1353,7 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   // head. Reading the same three terms as the sow rule in `Universe::slow_step` means the picture
   // and the rule cannot drift: what looks like a seed head IS what sows while you are away.
   const spent = rooted && age > PETAL_SHED_AGE && energy < POLLEN_RESERVE;
+  const husk = !rooted && Boolean(flags & FLOWER_HUSK);
   // A bud says wait for it; so does a crown with only its first petal or two out, whose
   // heart is still hidden under them.
   const budding = rooted && !spent && (neighbours === 0 || isOpening(species, neighbours));
@@ -1359,6 +1372,12 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
     // it worth looking at, and it is the cell the slow world sows from.
     const ripe = Math.max(0, Math.sin(time * 0.0011 + hash * 0.97));
     if (ripe > 0.86) out = mixRgb(out, [236, 220, 168], (ripe - 0.86) * 2.4);
+  } else if (husk) {
+    // The rest of the seed head: dried petals round the crown, lit from the top left as a bloom is, or
+    // a head reads as a flat brown tag on a pole.
+    out = seedHeadColour(variant, x, y, hash);
+    if (edge.top || edge.left) out = mixRgb(out, [236, 220, 168], 0.16);
+    else out = mixRgb(out, BLACK, edge.right ? 0.3 : 0.12);
   } else if (budding) {
     // Unopened bud. A bud is one cell, so it gets one flat colour and cannot show sepals
     // wrapping a tip — all four of its edges face open air, so top/bottom shading would
@@ -1401,7 +1420,7 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
 
   // The generic dulling is the APPROACH to spent; once a head is actually spent it has its
   // own finished palette and mixing more grey into husk only mutes the pips.
-  if (fade > 0 && !spent) out = mixRgb(out, [122, 108, 88], fade);
+  if (fade > 0 && !spent && !husk) out = mixRgb(out, [122, 108, 88], fade);
   // Each state is drawn as what it is rather than as one tint over the whole head. The rim
   // is any cell open to the air on a side, which is where weather lands.
   const rimCell = edge.count > 0;

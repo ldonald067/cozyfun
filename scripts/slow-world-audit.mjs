@@ -29,7 +29,7 @@ import { redmeanDistance } from "./redmean.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const app = compileApp("slow-world-cjs", ["engine.ts", "materials.ts", "slowWorld.ts", "rendering/materialColor.ts"]);
-const { createFallbackEngine, BLOOM_SHAPES } = app.load("engine");
+const { createFallbackEngine, BLOOM_SHAPES, SEED_HEADS } = app.load("engine");
 // The SAME absence policy the app runs, not a copy of it. `wakeTerrarium` owns the
 // step count, the tick count, and the order they are applied in, so this gate cannot
 // certify a return path that production does not perform.
@@ -37,7 +37,7 @@ const { aHeadIsOpen, catchUpRemaining, nextCatchUpChunk, openCrowns, planAbsence
 const { colorForCell } = app.load("rendering/materialColor");
 // Material ids, their names and the flags all come from the compiled materials.ts: hand-typed
 // copies here drifted silently the first time a material was added.
-const { MATERIAL: M, CELL_FLAG } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, FLOWER_HUSK } = app.load("materials");
 
 const STRIDE = 8;
 // Id -> lower-case name, for the "what changed" table.
@@ -54,6 +54,9 @@ const MIN_CONTRAST = 24; // below this a changed cell is the same colour as befo
 const MIN_CHANGED_CELLS_AFTER_A_DAY = 20;
 
 const W = 96, H = 48, SEED = 20260810;
+// Whether a longer absence shows more is asked of these gardens together, never of one. On one garden the
+// dice of the catch-up outweigh the night: with the game working, a day showed no more than an hour in 4 of 21.
+const CURVE_SEEDS = [SEED, 1, 2, 3, 4, 5];
 
 /** A scene somebody built: a garden bed, a hearth, and things that must not move. */
 function paintScene(p) {
@@ -71,33 +74,32 @@ function paintScene(p) {
   for (let x = 76; x <= 90; x++) p(x, H - 12, 1, M.Glass);
 }
 
-function freshEngine() {
-  const engine = createFallbackEngine(W, H, SEED);
-  paintScene((x, y, r, mat, d = 100) => engine.paint(x, y, r, mat, d));
-  return engine;
+function playIn(seed) {
+  const played = createFallbackEngine(W, H, seed);
+  paintScene((x, y, r, mat, d = 100) => played.paint(x, y, r, mat, d));
+  for (let t = 0; t < PLAY_IN_TICKS; t++) played.tick();
+  // ...and then waters the bed one last time before closing the tab. This is not a
+  // convenience: a seed only comes up in ground that is still damp, so a garden left
+  // dry cannot spread no matter what a spent head sows. That is the intended shape of
+  // the rule — a tended garden travels, an abandoned one holds still — but it means a
+  // gate measured on a bone-dry scene would understate the feature to the point of
+  // looking broken. It was, in fact, measured that way first: scattered seeds sat as
+  // inert grains for 4,000 ticks and the whole arm read as clutter.
+  // Poured from high above, deliberately: `paint` lays down a 3x3 blob at radius 1, and
+  // a pour at bed height wrote water straight through the plant that the whole scatter
+  // arm depends on. From up here the water is still falling when the slow steps run, so
+  // it also cannot block the open cells a seed needs to land in.
+  for (let x = 8; x <= 40; x++) played.paint(x, 10, 1, M.Water);
+  const cells = played.getCellBytes();
+  played.dispose();
+  return cells;
 }
-
-const played = freshEngine();
-for (let t = 0; t < PLAY_IN_TICKS; t++) played.tick();
-// ...and then waters the bed one last time before closing the tab. This is not a
-// convenience: a seed only comes up in ground that is still damp, so a garden left
-// dry cannot spread no matter what a spent head sows. That is the intended shape of
-// the rule — a tended garden travels, an abandoned one holds still — but it means a
-// gate measured on a bone-dry scene would understate the feature to the point of
-// looking broken. It was, in fact, measured that way first: scattered seeds sat as
-// inert grains for 4,000 ticks and the whole arm read as clutter.
-// Poured from high above, deliberately: `paint` lays down a 3x3 blob at radius 1, and
-// a pour at bed height wrote water straight through the plant that the whole scatter
-// arm depends on. From up here the water is still falling when the slow steps run, so
-// it also cannot block the open cells a seed needs to land in.
-for (let x = 8; x <= 40; x++) played.paint(x, 10, 1, M.Water);
-const playedIn = played.getCellBytes();
-played.dispose();
+const playedIn = playIn(SEED);
 
 /** Restore the played-in scene, be away for `secondsAway`, and come back. */
-function visitAfter(secondsAway) {
-  const engine = createFallbackEngine(W, H, SEED);
-  if (!engine.loadCellBytes(playedIn)) throw new Error("slow-world audit: could not restore the scene");
+function visitAfter(secondsAway, seed = SEED, saved = playedIn) {
+  const engine = createFallbackEngine(W, H, seed);
+  if (!engine.loadCellBytes(saved)) throw new Error("slow-world audit: could not restore the scene");
   const plan = wakeTerrarium(engine, secondsAway);
   // The board the instant the slow world is done and before a single ordinary tick.
   // Only here can the "it touched nothing I did not leave alive" claim be checked
@@ -169,11 +171,15 @@ const ABSENCES = [
 // assumed — deleting both slow-world writes while keeping every `chance()` roll leaves
 // 5 changed cells and 0 new plant columns, against the floors of 20 and 1 below. The
 // signal sits well clear of the noise, and the assertions fail hard without the rules.
-const control = createFallbackEngine(W, H, SEED);
-control.loadCellBytes(playedIn);
-for (let t = 0; t < planAbsence(24 * 3600).catchUpTicks; t++) control.tick();
-const baseline = control.getCellBytes();
-control.dispose();
+function withoutTheNight(seed, saved) {
+  const control = createFallbackEngine(W, H, seed);
+  control.loadCellBytes(saved);
+  for (let t = 0; t < planAbsence(24 * 3600).catchUpTicks; t++) control.tick();
+  const cells = control.getCellBytes();
+  control.dispose();
+  return cells;
+}
+const baseline = withoutTheNight(SEED, playedIn);
 
 console.log(`Slow-world audit: a ${W}x${H} scene played in for ${PLAY_IN_TICKS} ticks, then left alone.\n`);
 console.log("  absence      steps   cells changed   visibly   median contrast");
@@ -203,10 +209,18 @@ if (day.visible < MIN_CHANGED_CELLS_AFTER_A_DAY) {
 }
 
 // 2. Longer absences have to mean more, or "come back tomorrow" is a lie.
-const hour = results.find((r) => r.label === "an hour");
-if (day.visible <= hour.visible) {
+const curve = { hour: 0, day: 0 };
+for (const seed of CURVE_SEEDS) {
+  const saved = playIn(seed);
+  const without = withoutTheNight(seed, saved);
+  curve.hour += compare(without, visitAfter(3600, seed, saved).cells).visible;
+  curve.day += compare(without, visitAfter(24 * 3600, seed, saved).cells).visible;
+}
+const perGarden = (n) => Math.round(n / CURVE_SEEDS.length);
+console.log(`\n  over ${CURVE_SEEDS.length} gardens: an hour shows ${perGarden(curve.hour)} cells each, a day ${perGarden(curve.day)}`);
+if (curve.day <= curve.hour) {
   failures.push(
-    `a day away (${day.visible} cells) is no more visible than an hour away (${hour.visible}).\n` +
+    `a day away (${perGarden(curve.day)} cells a garden) is no more visible than an hour away (${perGarden(curve.hour)}).\n` +
       `    The absence curve has flattened, so the game no longer rewards actually being away.`,
   );
 }
@@ -319,6 +333,21 @@ const headAt = (cy, rooted) => {
   if (left !== 4000) {
     failures.push(`a head that FELL with its cut stalk read as a new bloom and cut the catch-up to ${left} ticks`);
   }
+}
+
+// 3e. A dry seed head is not an open flower. Its petals are still on the stalk, so counted as one it would be
+//     in the baseline, and rain waking it during the catch-up would never read as a head opening.
+{
+  const dry = headAt(4, true);
+  for (const [i, [dx, dy]] of BLOOM_SHAPES[0].entries()) {
+    const o = ((4 + dy) * w + 5 + dx) * STRIDE;
+    if (i < SEED_HEADS[0]) dry[o + 6] = FLOWER_HUSK;
+    else dry[o] = 0;
+  }
+  const crowns = openCrowns(dry, w);
+  if (crowns.length) failures.push(`a dry seed head reads as an open flower (${crowns.length} crowns)`);
+  const left = catchUpRemaining(headAt(4, true), 4000, w, new Set(crowns));
+  if (left !== 600) failures.push(`a seed head that woke and opened during the catch-up should leave only the tail, got ${left} ticks`);
 }
 
 // 4. What the player did not leave living must come back untouched — and that is a
@@ -466,8 +495,8 @@ if (failures.length) {
 }
 
 console.log(
-  `\nSlow-world audit passed: a day away visibly changes ${day.visible} cells at median ` +
-    `contrast ${day.median.toFixed(1)} (against ${hour.visible} for an hour), grows the garden into ` +
+  `\nSlow-world audit passed: a day away visibly changes ${perGarden(curve.day)} cells a garden ` +
+    `(${perGarden(curve.hour)} for an hour, over ${CURVE_SEEDS.length} gardens) at median contrast ${day.median.toFixed(1)}, grows the garden into ` +
     `${grown.length} new column${grown.length === 1 ? "" : "s"}, leaves the inert zone alone, ` +
     `and turns a flooded sand bed to rock (${lakeDay.bedded} cells in a day, ${lakeHour.bedded} in an hour).`,
 );

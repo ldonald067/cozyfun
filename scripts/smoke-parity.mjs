@@ -21,10 +21,10 @@ const root = resolve(import.meta.dirname, "..");
 
 // The TS engine as CommonJS, through the one compile every harness shares.
 const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
-const { createFallbackEngine, MUSHROOM_SHAPES } = app.load("engine");
+const { createFallbackEngine, BLOOM_SHAPES, MUSHROOM_SHAPES, SEED_HEADS } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise.
-const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, POLLEN_HUSK } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -1835,7 +1835,9 @@ const scenarios = [
     paint() {},
     observe(seen, cells, w) {
       const at = (x, y) => (y * w + x) * STRIDE;
-      const open = TURN_CROWNS.map(([cx]) => [[0, -1], [-1, 0], [1, 0]].some(([dx, dy]) => cells[at(cx + dx, 13 + dy)] === M.Flower));
+      // A dry seed head is not an open one.
+      const petal = (o) => cells[o] === M.Flower && !(cells[o + 6] & CELL_FLAG.Bedded);
+      const open = TURN_CROWNS.map(([cx]) => [[0, -1], [-1, 0], [1, 0]].some(([dx, dy]) => petal(at(cx + dx, 13 + dy))));
       if (open[0] && open[1]) seen.bothOpen = (seen.bothOpen ?? 0) + 1;
       if (seen.first === undefined && (open[0] || open[1])) seen.first = open[0] ? 0 : 1;
       if (seen.first !== undefined && open[1 - seen.first]) seen.secondOpened = true;
@@ -2051,6 +2053,76 @@ const scenarios = [
       if (seen.past) return "the wall did not shelter the bed behind it";
       if (seen.burnt < 2) return `only ${seen.burnt} motes burnt up under a falling rock (floor 2)`;
       return seen.most >= 40 ? null : `only ${seen.most} rode the gust at once (floor 40)`;
+    },
+  },
+  {
+    // One old flower of every species, two of them moonlit and one half off the board. The middles dry on
+    // the stalk, two showers fling the seeds out, and a watered head drops its husk and opens again. A
+    // frozen head and one behind a thick wall keep their seeds.
+    name: "flowers go to seed on the stalk and a landing flings the seeds out",
+    w: 150, h: 84, seed: 87, ticks: 2400,
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      const put = (x, y, kind, variant = 0, energy = 0, flags = 0, age = 30) => {
+        if (x < 0) return;
+        const o = (y * w + x) * STRIDE;
+        bytes[o] = kind; bytes[o + 1] = variant; bytes[o + 2] = age & 255; bytes[o + 3] = age >> 8;
+        bytes[o + 4] = energy; bytes[o + 6] = flags & 255; bytes[o + 7] = flags >> 8;
+      };
+      for (let x = 0; x < w; x++) for (let y = 80; y < h; y++) put(x, y, M.Wall);
+      for (let y = 30; y < 80; y++) { put(94, y, M.Wall); put(95, y, M.Wall); }
+      for (const [cx, variant, flags] of DRY_CROWNS) {
+        for (let y = 69; y < 80; y++) put(cx, y, M.Wall);
+        // Frost and moonlight go with the last of a petal's energy. A frozen petal does not dry, so that head starts dry.
+        BLOOM_SHAPES[variant].forEach(([dx, dy], i) => {
+          if (flags & CELL_FLAG.Frozen && i >= SEED_HEADS[variant]) return;
+          put(cx + dx, 68 + dy, M.Flower, variant, flags ? 40 : 0, flags & CELL_FLAG.Frozen ? flags | CELL_FLAG.Bedded : flags, 3700);
+        });
+        put(cx, 68, M.Flower, variant, 0, CELL_FLAG.Rooted | flags, 3700);
+      }
+      return bytes;
+    },
+    paint() {},
+    act(p, t) {
+      // The first before a moonlit head has lost its charge, which goes with the last of its energy.
+      if (t === 20) p(78, 8, 4, M.Meteor, 55);
+      if (t === 1200) p(24, 8, 4, M.Meteor, 55);
+      if (t >= 600 && t < 660 && t % 6 === 0) p(WATERED, 40, 0, M.Water);
+    },
+    observe(seen, cells, w, h, tick) {
+      const at = (x, y) => (y * w + x) * STRIDE;
+      const on = ([cx, variant], want) => BLOOM_SHAPES[variant].filter(([dx, dy]) => {
+        const o = at(cx + dx, 68 + dy);
+        return cx + dx >= 0 && cells[o] === M.Flower && Boolean(cells[o + 6] & CELL_FLAG.Bedded) === want;
+      }).length;
+      if (tick === 20) seen.dry = DRY_CROWNS.map((crown) => on(crown, true));
+      seen.flung ??= [0, 0]; seen.husk ??= [0, 0]; seen.moonlit ??= 0; seen.glided ??= 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        const flags = cells[o + 6], east = flags & CELL_FLAG.DriftEast ? 1 : 0, made = !cells[o + 2] && !cells[o + 3];
+        if (cells[o] === M.Pollen && made && (flags & POLLEN_HUSK) === POLLEN_HUSK) seen.husk[east]++;
+        if (cells[o] !== M.Seed || !(flags & CELL_FLAG.Windborne)) continue;
+        if (!(flags & CELL_FLAG.Bedded)) seen.glided++;
+        else if (made) { seen.flung[east]++; if (flags & CELL_FLAG.Cosmic) seen.moonlit++; }
+      }
+      const watered = DRY_CROWNS.find(([cx]) => cx === WATERED);
+      if (tick > 660) seen.reopened = Math.max(seen.reopened ?? 0, on(watered, false));
+      if (tick === 150) {
+        const head = (o) => cells[o] === M.Flower && Boolean(cells[o + 6] & CELL_FLAG.Frozen);
+        seen.kept = [FROZEN_CROWN, SHELTERED_CROWN].map((i) => on(DRY_CROWNS[i], true));
+        seen.frozen = BLOOM_SHAPES[6].slice(0, SEED_HEADS[6]).filter(([dx, dy]) => head(at(DRY_CROWNS[FROZEN_CROWN][0] + dx, 68 + dy))).length;
+      }
+    },
+    expect(seen) {
+      const heads = DRY_CROWNS.map(([, variant]) => SEED_HEADS[variant]);
+      if (seen.dry.slice(1).some((n, i) => n !== heads[i + 1])) return `the heads dried at ${seen.dry.join(" ")} petals, not ${heads.join(" ")}`;
+      if (seen.dry[0] < 1 || seen.dry[0] >= heads[0]) return `the head half off the board dried at ${seen.dry[0]} petals`;
+      if (Math.min(...seen.flung) < 4) return `seeds flung west and east: ${seen.flung.join(" and ")} (floor 4 each)`;
+      if (Math.min(...seen.husk) < 1) return `scraps of husk west and east: ${seen.husk.join(" and ")} (floor 1 each)`;
+      if (!seen.moonlit) return "no moonlit seed was flung";
+      if (!seen.glided) return "no seed rolled off a plant";
+      if (seen.frozen !== heads[FROZEN_CROWN]) return `the frozen head had thawed to ${seen.frozen} petals before the check`;
+      if (seen.kept[0] !== heads[FROZEN_CROWN] || seen.kept[1] !== heads[SHELTERED_CROWN]) return `the frozen and the sheltered head kept ${seen.kept.join(" and ")}`;
+      return seen.reopened >= 15 ? null : `the watered head reopened ${seen.reopened} petals (floor 15)`;
     },
   },
   {
@@ -2387,6 +2459,13 @@ const scenarios = [
     };
   })(),
 ];
+
+// [crown x, species, flags] for the dry heads. The first shower lands at 78 and the second at 24; a landing
+// reaches 26 cells. FROZEN_CROWN and SHELTERED_CROWN stand well inside the first one's reach.
+const DRY_CROWNS = [[1, 3, 0], [20, 5, 0], [32, 0, 0], [44, 1, 0], [56, 4, CELL_FLAG.Cosmic], [66, 6, CELL_FLAG.Frozen], [86, 2, 0], [102, 7, 0]];
+const FROZEN_CROWN = 5;
+const SHELTERED_CROWN = 7;
+const WATERED = 20;
 
 // BLOOM_SHAPES 0 (cornflower) and 5 (lavender) from sim/src/lib.rs, for the cut-bloom scenario.
 const CUT_BLOOM_SHAPES = {

@@ -19,7 +19,7 @@
 // a module rather than a private helper in `App.tsx`.
 
 import { BLOOM_SHAPES } from "./engine";
-import { CELL_FLAG, CELL_STRIDE, MATERIAL } from "./materials";
+import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, MATERIAL } from "./materials";
 
 /** Slow steps added by each doubling of the time away. */
 const SLOW_STEPS_PER_DOUBLING = 4;
@@ -44,7 +44,7 @@ const MAX_AWAY_GROWTH_TICKS = 4000;
  * it — with the stop-early rule sabotaged, the "arrived in flower" assertion still passed.
  * An opened head is a crown ringed by petals, so it is ADJACENCY that separates a flower
  * from its own leftovers: an unopened bud has no Flower neighbours by construction, and a
- * shed crown is alone again.
+ * spent crown has only the dried petals of its seed head, which are not counted.
  */
 const CROWN_NEIGHBOURS = 3;
 /**
@@ -163,12 +163,21 @@ export function openCrowns(cells: Uint8Array, width: number): number[] {
         const nx = x + dx;
         const ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= width || ny * width + nx >= count) continue;
-        if (cells[(ny * width + nx) * CELL_STRIDE] === MATERIAL.Flower) petals++;
+        const p = (ny * width + nx) * CELL_STRIDE;
+        if (cells[p] === MATERIAL.Flower && !isHusk(cells, p)) petals++;
       }
     }
     if (petals >= CROWN_NEIGHBOURS) crowns.push(i);
   }
   return crowns;
+}
+
+/**
+ * A petal dried on its stalk. Counted as a petal, a dry seed head reads as open already, and one that rain
+ * wakes during the catch-up blooms with nobody watching.
+ */
+function isHusk(cells: Uint8Array, o: number): boolean {
+  return ((cells[o + 6] | (cells[o + 7] << 8)) & FLOWER_HUSK) !== 0;
 }
 
 /**
@@ -192,7 +201,7 @@ function standingHeads(cells: Uint8Array, width: number): Set<number> {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const p = (ny * width + nx) * CELL_STRIDE;
-      if (cells[p] === MATERIAL.Flower && cells[p + 1] === cells[o + 1]) standing.add(ny * width + nx);
+      if (cells[p] === MATERIAL.Flower && cells[p + 1] === cells[o + 1] && !isHusk(cells, p)) standing.add(ny * width + nx);
     }
   }
   return standing;
