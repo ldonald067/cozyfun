@@ -150,16 +150,17 @@ a number that differs from this list may be old rather than new.
 ## The design canvas
 
 **"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
-is up to date as of 2026-12-23. It has the eight species, a poppy's life and its weather, October beside
+is up to date as of 2026-12-24. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
-things; new rock cooling; meteor dust; and ink in a pond. Every plant and scene on it was played by the engine, not
+things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; and seeds flung out of dry
+flowers. Every plant and scene on it was played by the engine, not
 drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py` and `gust.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py` and `gustboard.py` write the boards. Each edits the canvas as it was before its own
+`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py` and `seeds.py` cut theirs from films) and
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py` and `seedsboard.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -233,6 +234,12 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **Seeds flung from dry heads:** `.tmp/seedshake/` — `find2.mjs` (grows and saves gardens with dry heads by a
+  landing), `film2.mjs` + `finalreel.py` (the owner's film; mode 0 is the game before, 9 the build), `amount.mjs`
+  (seeds a landing), `play.mjs` (one audit check over many seeds), `revive.mjs` and `rainroom.mjs` (what
+  watering and the rain room wake), `burn.mjs` (what a landing's fire leaves), `late2.mjs` (long gardens),
+  `speed.mjs`, `sab.py` (35 breaks, on copies), `lanes.sh` (the whole gate in about three minutes), `onsite.mjs` + `onsite.py`
+  (the live site). `patch.py` writes the mocks and needs the engine as of `f93ab77`.
 - **The gust from a landing:** `.tmp/shake/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the game
   before, 9 the build), `amount.mjs` (how much rides the gust, tick by tick), `cost.mjs` (what a shower leaves of a
   garden), `where.mjs` (what each rock landed on), `play.mjs` (one audit check over many seeds), `sab.py` (38 breaks,
