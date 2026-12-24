@@ -5042,3 +5042,262 @@ fn a_mushroom_rots_back_to_soil_after_its_life() {
     }
     assert!(gone, "an old mushroom should rot away");
 }
+
+/// A daisy in full bloom, its crown at (`cx`, 44), and a rock about to land at (40, 55) on a wall floor:
+/// what one landing does to one flower.
+fn daisy_beside_a_landing(seed: u32, cx: i32, flags: u16) -> Universe {
+    let mut u = Universe::new(80, 60, seed);
+    for x in 0..80 {
+        set_cell(&mut u, x, 56, Material::Wall);
+    }
+    for y in 45..56 {
+        set_cell(&mut u, cx as u32, y, Material::Wall);
+    }
+    for (n, &(dx, dy)) in [(0, 0)].iter().chain(BLOOM_SHAPES[2]).enumerate() {
+        let (x, y) = ((cx + dx) as u32, (44 + dy) as u32);
+        let crown = if n == 0 { FLAG_ROOTED } else { 0 };
+        set_cell_state(&mut u, x, y, Material::Flower, 400, 200, flags | crown);
+        let idx = u.idx(x, y);
+        u.cells[idx].variant = 2;
+    }
+    set_cell(&mut u, 40, 55, Material::Meteor);
+    u
+}
+
+/// The petals and the pollen a gust is carrying.
+fn riding(u: &Universe) -> (Vec<Cell>, Vec<Cell>) {
+    u.cells
+        .iter()
+        .filter(|c| c.kind == Material::Pollen as u8 && c.flags & FLAG_WINDBORNE != 0)
+        .partition(|c| c.flags & FLAG_PETAL != 0)
+}
+
+#[test]
+fn a_landing_shakes_petals_and_pollen_off_the_flowers_beside_it() {
+    for (cx, east) in [(52, true), (28, false)] {
+        let (mut petals, mut pollen) = (0, 0);
+        for seed in 1..=20 {
+            let mut u = daisy_beside_a_landing(seed, cx, 0);
+            let head = count_kind(&u, Material::Flower);
+            u.tick();
+            assert_eq!(count_kind(&u, Material::Flower), head, "what is shaken loose is extra: the head stays whole");
+            let (shed, puffed) = riding(&u);
+            for mote in shed.iter().chain(&puffed) {
+                assert_eq!(mote.variant & 7, 2, "a daisy sheds daisy petals and daisy pollen");
+                assert_eq!(mote.flags & FLAG_DRIFT_EAST != 0, east, "the gust carries it away from the rock");
+                assert_eq!(mote.flags & FLAG_COSMIC, 0, "and a plain flower's is plain");
+            }
+            assert!(puffed.iter().all(|m| m.flags & FLAG_LIFTED != 0), "pollen rises first");
+            petals += shed.len();
+            pollen += puffed.len();
+        }
+        // 38 open petals a head, twelve cells from the rock.
+        assert!(petals >= 20, "20 landings should shake petals loose, got {petals}");
+        assert!(pollen > petals, "and more pollen than petals: {pollen} against {petals}");
+    }
+}
+
+#[test]
+fn a_landing_shakes_nothing_off_a_flower_it_cannot_reach() {
+    let nothing = |u: &mut Universe, why: &str| {
+        u.tick();
+        assert_ne!(count_kind(u, Material::Meteor), 1, "the rock should have landed");
+        let (petals, pollen) = riding(u);
+        assert_eq!(petals.len() + pollen.len(), 0, "{why}");
+    };
+    for seed in 1..=20 {
+        nothing(&mut daisy_beside_a_landing(seed, 40 + GUST_REACH + 7, 0), "a flower too far off stands still");
+        nothing(&mut daisy_beside_a_landing(seed, 52, FLAG_FROZEN), "a frozen flower holds its petals");
+        // A bud is a crown alone, with no petal to lose.
+        let mut bud = daisy_beside_a_landing(seed, 52, 0);
+        for i in 0..bud.cells.len() {
+            if bud.cells[i].kind == Material::Flower as u8 && bud.cells[i].flags & FLAG_ROOTED == 0 {
+                bud.cells[i] = Cell::empty();
+            }
+        }
+        nothing(&mut bud, "a bud has nothing to shake loose");
+        // No landing, no gust.
+        let mut calm = daisy_beside_a_landing(seed, 52, 0);
+        set_cell(&mut calm, 40, 55, Material::Stone);
+        nothing(&mut calm, "a rock already lying there shakes nothing");
+    }
+}
+
+/// Two cells of wall, stone, glass or wood between a landing and a flower shelter it. One does not, or the
+/// first pebble of a shower would shelter a garden from the rest of it.
+#[test]
+fn a_thick_wall_shelters_a_flower_from_a_landing_and_a_pebble_does_not() {
+    let shaken = |thick: u32, kind: Material| -> usize {
+        (1..=20)
+            .map(|seed| {
+                let mut u = daisy_beside_a_landing(seed, 54, 0);
+                for x in 43..43 + thick {
+                    for y in 20..56 {
+                        set_cell(&mut u, x, y, kind);
+                    }
+                }
+                u.tick();
+                let (petals, pollen) = riding(&u);
+                petals.len() + pollen.len()
+            })
+            .sum()
+    };
+    for kind in [Material::Wall, Material::Stone, Material::Glass, Material::Wood] {
+        assert_eq!(shaken(2, kind), 0, "two cells of {} shelter a flower", kind as u8);
+        assert!(shaken(1, kind) > 40, "one cell of {} does not", kind as u8);
+    }
+    assert!(shaken(2, Material::Sand) > 40, "sand is ground, and the gust rolls over it");
+}
+
+/// A rock that falls into a hole in a stone path still shakes the garden round it, and one that lands under
+/// a roof does not reach over the roof.
+#[test]
+fn a_gust_climbs_out_of_a_hole_but_not_through_a_roof() {
+    let shaken = |hole: bool, roofed: bool| -> usize {
+        (1..=20)
+            .map(|seed| {
+                let mut u = daisy_beside_a_landing(seed, 54, 0);
+                for x in 36..45 {
+                    for y in 53..56 {
+                        if hole && x != 40 {
+                            set_cell(&mut u, x, y, Material::Stone);
+                        }
+                    }
+                }
+                for x in 36..45 {
+                    for y in 51..53 {
+                        if roofed {
+                            set_cell(&mut u, x, y, Material::Wall);
+                        }
+                    }
+                }
+                u.tick();
+                let (petals, pollen) = riding(&u);
+                petals.len() + pollen.len()
+            })
+            .sum()
+    };
+    assert_eq!(shaken(true, false), shaken(false, false), "the sides of a hole are not a wall in front of the garden");
+    assert_eq!(shaken(true, true), 0, "a roof keeps the gust in");
+}
+
+#[test]
+fn a_shaken_petal_is_as_fresh_as_its_flower_and_moonlit_if_it_was() {
+    let mut petals = 0;
+    for seed in 1..=20 {
+        let mut u = daisy_beside_a_landing(seed, 52, FLAG_COSMIC);
+        for cell in u.cells.iter_mut().filter(|c| c.kind == Material::Flower as u8) {
+            cell.energy = 90;
+        }
+        u.tick();
+        let (shed, puffed) = riding(&u);
+        for petal in &shed {
+            assert_eq!(petal.energy, 90, "a fading head sheds faded petals");
+        }
+        assert!(shed.iter().chain(&puffed).all(|m| m.flags & FLAG_COSMIC != 0), "a moonlit flower's stay moonlit");
+        petals += shed.len();
+    }
+    assert!(petals > 0, "some petal should have shaken loose");
+}
+
+/// Forty motes in open air, each alone in its own tray, followed by age: (up, along the wind).
+fn ride(flags: u16, ages: &[u16]) -> Vec<(f32, f32)> {
+    let mut sums = vec![(0.0, 0.0); ages.len()];
+    for seed in 1..=40 {
+        let mut u = Universe::new(120, 80, seed);
+        set_cell_state(&mut u, 60, 40, Material::Pollen, 0, 150, flags | FLAG_WINDBORNE);
+        // Half of them start on an odd tick: a rule on alternate ticks must not depend on which.
+        if seed % 2 == 0 {
+            u.tick_count += 1;
+        }
+        let wind = if flags & FLAG_DRIFT_EAST != 0 { 1.0 } else { -1.0 };
+        for _ in 0..=*ages.last().unwrap() {
+            let at = u.cells.iter().position(|c| c.kind == Material::Pollen as u8).expect("the mote is still in the air");
+            if let Some(n) = ages.iter().position(|&age| age == u.cells[at].age) {
+                sums[n].0 += (40.0 - (at / 120) as f32) / 40.0;
+                sums[n].1 += wind * ((at % 120) as f32 - 60.0) / 40.0;
+            }
+            u.tick();
+        }
+    }
+    sums
+}
+
+#[test]
+fn shaken_pollen_rises_hangs_and_then_blows_away() {
+    for east in [FLAG_DRIFT_EAST, 0] {
+        let at = ride(FLAG_LIFTED | east, &[POLLEN_RISES, POLLEN_HANGS, POLLEN_BLOWS, POLLEN_SETTLES]);
+        let [risen, hung, blown, settled] = at[..] else { panic!("four ages") };
+        assert!(risen.0 > 5.0 && risen.1.abs() < 1.5, "it rises off the head on every side: {risen:?}");
+        assert_eq!(risen, hung, "and hangs there");
+        assert!(blown.1 - hung.1 > 10.0, "then the wind takes it: {hung:?} to {blown:?}");
+        assert!(blown.0 - settled.0 > 5.0 && settled.1 > blown.1, "and it settles as it goes: {blown:?} to {settled:?}");
+    }
+}
+
+#[test]
+fn a_shaken_petal_is_thrown_at_once_and_comes_down_after_the_pollen_has_only_risen() {
+    for east in [FLAG_DRIFT_EAST, 0] {
+        let at = ride(FLAG_PETAL | east, &[PETAL_THROWN, PETAL_SAILS, PETAL_SETTLES]);
+        let [thrown, sailed, settled] = at[..] else { panic!("three ages") };
+        assert!(thrown.0 > 5.0 && thrown.1 > 10.0, "it flies up and away: {thrown:?}");
+        assert!(sailed.1 - thrown.1 > 8.0 && sailed.0 < thrown.0, "sails on, dropping: {thrown:?} to {sailed:?}");
+        assert!(sailed.0 - settled.0 > 5.0, "and comes down: {sailed:?} to {settled:?}");
+    }
+}
+
+/// A board saved with a gust in the air must go on blowing: the marks have to pass `load_cells`.
+#[test]
+fn a_shaken_mote_saved_in_the_air_goes_on_riding() {
+    let mut u = Universe::new(80, 60, 5);
+    set_cell_state(&mut u, 20, 40, Material::Pollen, POLLEN_HANGS, 100, FLAG_WINDBORNE | FLAG_LIFTED | FLAG_DRIFT_EAST);
+    set_cell_state(&mut u, 60, 40, Material::Pollen, 2, 100, FLAG_WINDBORNE | FLAG_PETAL);
+    let bytes: Vec<u8> = u
+        .cells
+        .iter()
+        .flat_map(|c| {
+            let (age, energy, flags) = (c.age.to_le_bytes(), c.energy.to_le_bytes(), c.flags.to_le_bytes());
+            [c.kind, c.variant, age[0], age[1], energy[0], energy[1], flags[0], flags[1]]
+        })
+        .collect();
+    let mut reloaded = Universe::new(80, 60, 9);
+    assert!(reloaded.load_cells(&bytes), "the saved board should load");
+    for _ in 0..20 {
+        reloaded.tick();
+    }
+    let xs: Vec<usize> = (0..reloaded.cells.len())
+        .filter(|&i| reloaded.cells[i].kind == Material::Pollen as u8)
+        .map(|i| i % 80)
+        .collect();
+    assert_eq!(xs.len(), 2);
+    assert!(xs.iter().any(|&x| x > 28 && x < 45) && xs.iter().any(|&x| x < 50 && x > 34), "pollen blew east and the petal west: {xs:?}");
+}
+
+/// The pollen the first rocks of a shower shake loose hangs in the way of the rest of it.
+#[test]
+fn a_rock_falls_through_pollen_and_lands_on_the_ground() {
+    for seed in 1..=20 {
+        let mut u = Universe::new(30, 60, seed);
+        for x in 0..30 {
+            set_cell(&mut u, x, 56, Material::Wall);
+            // Lying on the ground too: a mote is no more a landing there.
+            set_cell(&mut u, x, 55, Material::Pollen);
+            for y in 20..40 {
+                if (x + y) % 2 == 0 {
+                    set_cell(&mut u, x, y, Material::Pollen);
+                }
+            }
+        }
+        set_cell(&mut u, 15, 4, Material::Meteor);
+        let mut at = u.idx(15, 4);
+        for _ in 0..200 {
+            u.tick();
+            match u.cells.iter().position(|c| c.kind == Material::Meteor as u8) {
+                Some(i) => at = i,
+                None => break,
+            }
+        }
+        assert_eq!(count_kind(&u, Material::Meteor), 0, "the rock should come down");
+        assert_eq!(at / 30, 55, "it should burst on the ground, not on pollen");
+    }
+}

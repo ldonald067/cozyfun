@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_LIFTED, POLLEN_PETAL, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -1056,6 +1056,13 @@ class JsSandboxEngine implements SandboxEngine {
 
   private pollen(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
     if (next[idx] !== MATERIAL.Pollen) return;
+    const flags = readU16(cell, 6);
+    if (flags & CELL_FLAG.Windborne && readU16(cell, 2) < (flags & POLLEN_LIFTED ? POLLEN_SETTLES : PETAL_SETTLES)) {
+      for (const [dx, dy] of this.rideGust(cell)) {
+        if (this.move(idx, x + dx, y + dy, cell, old, next)) return;
+      }
+      return;
+    }
     // Pollination: a mote brushing the side of a flower of its own kind is taken in, and the
     // flower sets a seed that glides off on the breeze, away from it. See update_pollen in lib.rs.
     if (readU16(cell, 2) > POLLINATE_AGE) {
@@ -1081,6 +1088,31 @@ class JsSandboxEngine implements SandboxEngine {
     }
   }
 
+  // Mirrors Universe::ride_gust: where a mote riding a gust tries to go this tick, best first. Nothing when
+  // it holds still.
+  private rideGust(cell: Uint8Array): [number, number][] {
+    const flags = readU16(cell, 6);
+    const age = readU16(cell, 2);
+    const away = flags & CELL_FLAG.DriftEast ? 1 : -1;
+    const odd = this.ticks % 2 === 1;
+    if (flags & POLLEN_LIFTED) {
+      if (age < POLLEN_RISES) {
+        if (!odd) return [];
+        const dx = this.chance(3) ? 0 : this.chance(2) ? 1 : -1;
+        return [[dx, this.chance(6) ? 0 : -1], [0, -1]];
+      }
+      if (age < POLLEN_HANGS) return [];
+      if (age < POLLEN_BLOWS) {
+        if (this.chance(3)) return [];
+        return [[away, this.chance(8) ? 1 : 0], [away, -1], [0, -1]];
+      }
+    } else {
+      if (age < PETAL_THROWN) return [[away, this.chance(3) ? 0 : -1], [away, 0], [0, -1]];
+      if (age < PETAL_SAILS) return odd ? [[away, this.chance(3) ? 1 : 0], [away, 0], [0, 1]] : [];
+    }
+    return this.ticks % 3 === 0 ? [[this.chance(2) ? away : 0, 1], [0, 1]] : [];
+  }
+
   private stardust(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
     if (this.ticks % 2 === 0) return;
     const side = this.chance(2) ? 1 : -1;
@@ -1089,18 +1121,62 @@ class JsSandboxEngine implements SandboxEngine {
     }
   }
 
+  // Mirrors Universe::shake_flowers: a landing shakes extra petals and pollen off the open flowers near it.
+  private shakeFlowers(x: number, y: number, old: Uint8Array, next: Uint8Array) {
+    let top = y;
+    while (top > 0 && top > y - GUST_CLIMBS && !stopsGust(old[this.index(x, top - 1)])) top -= 1;
+    for (let fy = Math.max(0, y - GUST_ABOVE); fy <= Math.min(this.h - 1, y + GUST_BELOW); fy += 1) {
+      for (let fx = Math.max(0, x - GUST_REACH); fx <= Math.min(this.w - 1, x + GUST_REACH); fx += 1) {
+        const idx = this.index(fx, fy);
+        const flags = readU16(old, idx + 6);
+        if (old[idx] !== MATERIAL.Flower || next[idx] !== MATERIAL.Flower || flags & (CELL_FLAG.Rooted | CELL_FLAG.Frozen)) continue;
+        const faces: number[] = [];
+        for (const [dx, dy] of GUST_FACES) {
+          if (!this.inBounds(fx + dx, fy + dy)) continue;
+          const face = this.index(fx + dx, fy + dy);
+          if (old[face] === MATERIAL.Empty && next[face] === MATERIAL.Empty) faces.push(face);
+        }
+        if (!faces.length || this.isSheltered(x, top, fx, fy, old)) continue;
+        const far = Math.abs(fx - x);
+        const petal = this.chance(PETAL_SHAKES + Math.floor(far / PETAL_SHAKES_FADE));
+        if (!petal && !this.chance(POLLEN_SHAKES + Math.floor(far / POLLEN_SHAKES_FADE))) continue;
+        const face = faces[this.rand() % faces.length];
+        writeCellBytes(next, face, MATERIAL.Pollen, old[idx + 1], petal ? readU16(old, idx + 4) : 150, 0,
+          (flags & CELL_FLAG.Cosmic) | CELL_FLAG.Windborne | (petal ? POLLEN_PETAL : POLLEN_LIFTED) | (fx >= x ? CELL_FLAG.DriftEast : 0));
+      }
+    }
+  }
+
+  // Mirrors Universe::is_sheltered.
+  private isSheltered(x: number, y: number, fx: number, fy: number, old: Uint8Array) {
+    const dx = fx - x;
+    const dy = fy - y;
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    let thick = 0;
+    for (let step = 1; step < steps; step += 1) {
+      if (stopsGust(old[this.index(x + Math.trunc((dx * step) / steps), y + Math.trunc((dy * step) / steps))])) thick += 1;
+    }
+    return thick >= GUST_SHELTER;
+  }
+
   private meteor(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
     if (next[idx] !== MATERIAL.Meteor) return;
     if (this.move(idx, x, y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
     if (this.move(idx, x + (this.ticks % 2 === 0 ? 1 : -1), y + 1, cell, old, next)) return this.leaveMeteorTrail(idx, next);
-    // Its own shower is not the ground: over a spark or another rock it hangs a tick, then follows.
+    // Its own shower is not the ground: over a spark or another rock it hangs a tick, then follows. Nor is
+    // a mote, which it burns up.
     // See update_meteor.
     if (this.inBounds(x, y + 1)) {
-      const under = next[this.index(x, y + 1)];
-      if (under === MATERIAL.Spark || under === MATERIAL.Meteor) return;
+      const below = this.index(x, y + 1);
+      if (next[below] === MATERIAL.Spark || next[below] === MATERIAL.Meteor) return;
+      if (next[below] === MATERIAL.Pollen) {
+        next.fill(0, below, below + CELL_STRIDE);
+        return;
+      }
     }
     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
+    this.shakeFlowers(x, y, old, next);
     for (const nidx of this.neighbors(x, y)) {
       if (next[nidx] === MATERIAL.Meteor) continue; // The strike spares the rest of its shower.
       if (old[nidx] === MATERIAL.Moonwater) {
@@ -2255,6 +2331,24 @@ const INK_DRIFTS_LEVEL = 4;
 const INK_STOPS = 5;
 const INK_SPREADS = 10;
 const SETTLED_MOTE_STIRS = 3;
+// A meteor's landing shakes the flowers near it. See lib.rs, which says why for each.
+const GUST_REACH = 26;
+const GUST_ABOVE = 34;
+const GUST_BELOW = 8;
+const GUST_SHELTER = 2;
+const GUST_CLIMBS = 4;
+const GUST_FACES: readonly (readonly [number, number])[] = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+const PETAL_SHAKES = 4;
+const PETAL_SHAKES_FADE = 3;
+const POLLEN_SHAKES = 2;
+const POLLEN_SHAKES_FADE = 6;
+const POLLEN_RISES = 18;
+const POLLEN_HANGS = 24;
+const POLLEN_BLOWS = 46;
+const POLLEN_SETTLES = 95;
+const PETAL_THROWN = 12;
+const PETAL_SAILS = 34;
+const PETAL_SETTLES = 80;
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
 const METEOR_GLASSES_SAND = 2;
@@ -2515,6 +2609,11 @@ function holdsMushroom(kind: number) {
 
 function waterLike(kind: number) {
   return kind === MATERIAL.Water || kind === MATERIAL.Moonwater;
+}
+
+// Mirrors stops_gust in lib.rs.
+function stopsGust(kind: number) {
+  return kind === MATERIAL.Wall || kind === MATERIAL.Stone || kind === MATERIAL.Glass || kind === MATERIAL.Wood;
 }
 
 // Mirrors is_mote: pollen and stardust, which float on a pond instead of sinking.

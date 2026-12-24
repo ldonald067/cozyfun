@@ -53,3 +53,4 @@ One rule stands over all of them:
 | [0036](0036-new-rock-cools.md) | 2026-12-23 | The rock water makes of lava glows while it cools |
 | [0037](0037-landing-dust.md) | 2026-12-23 | A meteor's landing rolls dust out along the ground |
 | [0038](0038-ink-in-the-pond.md) | 2026-12-23 | Stardust's violet sinks through a pond like ink |
+| [0039](0039-landing-shakes-flowers.md) | 2026-12-23 | A meteor's landing shakes petals and pollen loose |

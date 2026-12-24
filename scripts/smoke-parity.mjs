@@ -2005,6 +2005,55 @@ const scenarios = [
     },
   },
   {
+    // A garden grown from seed, a small dab of meteors on the stone path through it, then a shower on the
+    // garden itself: petals and pollen shake loose, ride the gust away from the rock on both sides, and come
+    // down. A wall two cells thick, footed on the floor because a shower digs, shelters the last bed, which must
+    // lose nothing; and rocks fall on through the pollen.
+    name: "a landing shakes petals and pollen loose and blows them away",
+    w: 150, h: 84, seed: 83, ticks: 1820,
+    paint(p) {
+      for (let x = 0; x < 150; x += 2) { p(x, 81, 1, M.Wall); for (const y of [71, 74, 77]) p(x, y, 1, x > 64 && x < 86 ? M.Stone : M.Soil); }
+      for (const x of [16, 30, 44, 57, 93, 106, 128]) p(x, 68, 0, M.Seed);
+      for (let y = 30; y <= 80; y += 2) for (const x of [116, 118]) p(x, y, 1, M.Wall);
+    },
+    act(p, t) {
+      if (t === 20 || t === 200) for (const x of [16, 30, 44, 57, 93, 106, 128]) p(x, 63, 1, M.Water, 60);
+      if (t === 1500) p(75, 8, 1, M.Meteor);
+      if (t === 1660) p(100, 8, 4, M.Meteor, 55);
+      // Into the pollen the shower before it threw up.
+      if (t === 1690) p(96, 8, 4, M.Meteor, 55);
+    },
+    observe(seen, cells, w) {
+      seen.petals ??= [0, 0]; seen.pollen ??= [0, 0]; seen.risen ??= 0; seen.blown ??= 0; seen.burnt ??= 0;
+      let riding = 0;
+      // A mote gone from under a rock that held its place: the rock burnt it up.
+      if (seen.was) for (let o = w * STRIDE; o < cells.length; o += STRIDE) {
+        const over = o - w * STRIDE;
+        if (seen.was[o] === M.Pollen && !cells[o] && seen.was[over] === M.Meteor && cells[over] === M.Meteor) seen.burnt++;
+      }
+      Object.defineProperty(seen, "was", { value: cells.slice(), configurable: true });
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Pollen || !(cells[o + 6] & CELL_FLAG.Windborne)) continue;
+        const age = cells[o + 2] | (cells[o + 3] << 8), east = cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0, petal = cells[o + 6] & CELL_FLAG.Rooted;
+        riding++;
+        // A mote made this tick reads age 0.
+        if (age === 0) (petal ? seen.petals : seen.pollen)[east]++;
+        if (!petal && age === 20) seen.risen++;
+        if (!petal && age === 60) seen.blown++;
+        if ((o / STRIDE) % w > 119) seen.past = true;
+      }
+      seen.most = Math.max(seen.most ?? 0, riding);
+    },
+    expect(seen) {
+      if (Math.min(...seen.petals) < 5) return `petals shaken loose west and east: ${seen.petals.join(" and ")} (floor 5 each)`;
+      if (Math.min(...seen.pollen) < 10) return `pollen shaken loose west and east: ${seen.pollen.join(" and ")} (floor 10 each)`;
+      if (seen.risen < 20 || seen.blown < 20) return `only ${seen.risen} motes rose and ${seen.blown} blew on (floor 20 each)`;
+      if (seen.past) return "the wall did not shelter the bed behind it";
+      if (seen.burnt < 2) return `only ${seen.burnt} motes burnt up under a falling rock (floor 2)`;
+      return seen.most >= 40 ? null : `only ${seen.most} rode the gust at once (floor 40)`;
+    },
+  },
+  {
     // Two dabs of dust, a few seconds apart, on a pond: violet sinks from each in wisps. Wide enough
     // that wisps bend both ways, and long enough that the columns they start from move on.
     name: "ink sinks through a pond from where the dust landed",

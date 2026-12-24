@@ -260,6 +260,34 @@ const POLLINATE_ODDS: u32 = 30;
 /// Below the 70 that counts as wet: a set seed waits for water before it can sprout.
 const SET_SEED_ENERGY: u16 = 40;
 
+/// A meteor's landing shakes petals and pollen off the flowers this far to either side of it, this far
+/// above it and this far below (`docs/decisions/0039-landing-shakes-flowers.md`).
+const GUST_REACH: i32 = 26;
+const GUST_ABOVE: i32 = 34;
+const GUST_BELOW: i32 = 8;
+/// The odds that an open petal lets one go beside the rock, one in this many, and how many cells
+/// farther off make that one more.
+const PETAL_SHAKES: u32 = 4;
+const PETAL_SHAKES_FADE: u32 = 3;
+const POLLEN_SHAKES: u32 = 2;
+const POLLEN_SHAKES_FADE: u32 = 6;
+/// Cells of wall, stone, glass or wood in the way that shelter a flower. Two, because the rocks of
+/// one shower land beside each other as pebbles, and one pebble would hide a flower from the next.
+const GUST_SHELTER: u32 = 2;
+/// A gust rises this far out of a hole before it spreads, unless a roof stops it, or the sides of a dent
+/// in a rubble path would shelter the garden around it.
+const GUST_CLIMBS: i32 = 4;
+/// The ages at which shaken pollen stops rising, starts to blow away, begins to settle, and falls as
+/// any mote does. The pause is what makes it a cloud that the wind then takes.
+const POLLEN_RISES: u16 = 18;
+const POLLEN_HANGS: u16 = 24;
+const POLLEN_BLOWS: u16 = 46;
+const POLLEN_SETTLES: u16 = 95;
+/// The same for a petal, which is thrown at once.
+const PETAL_THROWN: u16 = 12;
+const PETAL_SAILS: u16 = 34;
+const PETAL_SETTLES: u16 = 80;
+
 /// Mushrooms: a mat that is still feeding pushes one up into open air now and then
 /// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
 /// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
@@ -330,11 +358,15 @@ const FLAG_INK: u16 = FLAG_ROOTED;
 /// carries the species. Every other reader of `FLAG_ROOTED` is guarded on its own kind, and a
 /// mote that sets seed builds the seed's flags afresh, so a petal never lands a rooted seed.
 const FLAG_PETAL: u16 = FLAG_ROOTED;
+/// On pollen, the windborne bit marks a mote or petal a meteor shook loose, still riding the gust
+/// (`ride_gust`), and the drift bit which way. The bedded bit, otherwise read only on stone,
+/// marks the pollen, which rises before it blows away; a petal is thrown at once.
+const FLAG_LIFTED: u16 = FLAG_BEDDED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
-/// otherwise read only on oil and on a gliding seed.
+/// otherwise read only on oil, a gliding seed and a mote in a gust.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
 /// On fungus, the windborne bit marks a mushroom: a cell a fungus mat pushed up into the air
-/// (`update_mushroom`), not mat. The bit is otherwise read only on a gliding seed. Kept by
+/// (`update_mushroom`), not mat. The bit is otherwise read only on a gliding seed or mote. Kept by
 /// `FLAG_MASK`, so a saved mushroom stays one.
 const FLAG_FRUIT: u16 = FLAG_WINDBORNE;
 /// On a mushroom, the rooted bit marks its base: the stalk's bottom cell, standing on the mat,
@@ -3093,6 +3125,16 @@ impl Universe {
             return;
         }
         let (x, y) = self.xy(idx);
+        if cell.flags & FLAG_WINDBORNE != 0
+            && cell.age < if cell.flags & FLAG_LIFTED != 0 { POLLEN_SETTLES } else { PETAL_SETTLES }
+        {
+            for (dx, dy) in self.ride_gust(cell) {
+                if (dx, dy) != (0, 0) && self.try_move(idx, x + dx, y + dy, cell, old, next, true) {
+                    return;
+                }
+            }
+            return;
+        }
         if cell.age > POLLINATE_AGE {
             for dx in [-1, 1] {
                 if !self.in_bounds(x + dx, y) || !self.in_bounds(x - dx, y + 1) {
@@ -3134,6 +3176,107 @@ impl Universe {
         }
     }
 
+    /// Where a mote riding a gust tries to go this tick, best first.
+    fn ride_gust(&mut self, cell: Cell) -> [(i32, i32); 3] {
+        const STILL: (i32, i32) = (0, 0);
+        let away = if cell.flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        let (odd, third) = (self.tick_count % 2 == 1, self.tick_count % 3 == 0);
+        if cell.flags & FLAG_LIFTED != 0 {
+            if cell.age < POLLEN_RISES {
+                if !odd {
+                    return [STILL; 3];
+                }
+                let dx = if self.chance(3) { 0 } else if self.chance(2) { 1 } else { -1 };
+                return [(dx, if self.chance(6) { 0 } else { -1 }), (0, -1), STILL];
+            }
+            if cell.age < POLLEN_HANGS {
+                return [STILL; 3];
+            }
+            if cell.age < POLLEN_BLOWS {
+                if self.chance(3) {
+                    return [STILL; 3];
+                }
+                // Against a flower head it climbs over, or it would stick to it.
+                return [(away, if self.chance(8) { 1 } else { 0 }), (away, -1), (0, -1)];
+            }
+        } else {
+            if cell.age < PETAL_THROWN {
+                return [(away, if self.chance(3) { 0 } else { -1 }), (away, 0), (0, -1)];
+            }
+            if cell.age < PETAL_SAILS {
+                if !odd {
+                    return [STILL; 3];
+                }
+                return [(away, if self.chance(3) { 1 } else { 0 }), (away, 0), (0, 1)];
+            }
+        }
+        if !third {
+            return [STILL; 3];
+        }
+        [(if self.chance(2) { away } else { 0 }, 1), (0, 1), STILL]
+    }
+
+    /// A meteor landing at (x, y) shakes petals and pollen off the open flowers near it, and its gust
+    /// carries them away from the rock. They are extra: taken from the head, they left a sunflower
+    /// ragged, because a head that has finished opening never fills a gap.
+    fn shake_flowers(&mut self, x: i32, y: i32, old: &[Cell], next: &mut [Cell]) {
+        let mut top = y;
+        while top > 0 && top > y - GUST_CLIMBS && !stops_gust(old[self.idx(x as u32, (top - 1) as u32)].kind) {
+            top -= 1;
+        }
+        for fy in (y - GUST_ABOVE).max(0)..=(y + GUST_BELOW).min(self.height as i32 - 1) {
+            for fx in (x - GUST_REACH).max(0)..=(x + GUST_REACH).min(self.width as i32 - 1) {
+                let idx = self.idx(fx as u32, fy as u32);
+                let flower = old[idx];
+                // The crown is rooted, and a bud is a crown alone: it has nothing to lose.
+                if flower.kind != Material::Flower as u8
+                    || next[idx].kind != Material::Flower as u8
+                    || flower.flags & (FLAG_ROOTED | FLAG_FROZEN) != 0
+                {
+                    continue;
+                }
+                let mut faces = [0; 4];
+                let mut open = 0;
+                for (dx, dy) in [(0, 1), (1, 0), (-1, 0), (0, -1)] {
+                    if self.in_bounds(fx + dx, fy + dy) {
+                        let face = self.idx((fx + dx) as u32, (fy + dy) as u32);
+                        if old[face].is_empty() && next[face].is_empty() {
+                            faces[open] = face;
+                            open += 1;
+                        }
+                    }
+                }
+                if open == 0 || self.is_sheltered(x, top, fx, fy, old) {
+                    continue;
+                }
+                let far = (fx - x).unsigned_abs();
+                let petal = self.chance(PETAL_SHAKES + far / PETAL_SHAKES_FADE);
+                if !petal && !self.chance(POLLEN_SHAKES + far / POLLEN_SHAKES_FADE) {
+                    continue;
+                }
+                let face = faces[self.rand() as usize % open];
+                // A petal keeps its flower's energy, so it is as fresh or as faded as the head it left.
+                next[face] = Cell::new(Material::Pollen as u8, flower.variant, if petal { flower.energy } else { 150 });
+                next[face].flags = (flower.flags & FLAG_COSMIC)
+                    | FLAG_WINDBORNE
+                    | if petal { FLAG_PETAL } else { FLAG_LIFTED }
+                    | if fx >= x { FLAG_DRIFT_EAST } else { 0 };
+            }
+        }
+    }
+
+    /// Whether enough stands between (x, y) and (fx, fy) to stop a gust.
+    fn is_sheltered(&self, x: i32, y: i32, fx: i32, fy: i32, old: &[Cell]) -> bool {
+        let (dx, dy) = (fx - x, fy - y);
+        let steps = dx.abs().max(dy.abs());
+        let mut thick = 0;
+        for step in 1..steps {
+            let at = self.idx((x + dx * step / steps) as u32, (y + dy * step / steps) as u32);
+            thick += u32::from(stops_gust(old[at].kind));
+        }
+        thick >= GUST_SHELTER
+    }
+
     fn update_meteor(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
         if next[idx].kind != Material::Meteor as u8 {
             return;
@@ -3153,8 +3296,15 @@ impl Universe {
         // dab came down (`docs/decisions/0034-meteor-shower.md`). It cannot hang for long: a spark
         // burns out, and the lowest rock lands.
         if self.in_bounds(x, y + 1) {
-            let under = next[self.idx(x as u32, (y + 1) as u32)].kind;
+            let below = self.idx(x as u32, (y + 1) as u32);
+            let under = next[below].kind;
             if under == Material::Spark as u8 || under == Material::Meteor as u8 {
+                return;
+            }
+            // Nor is a mote: it burns up, and the rock falls on. Taken for a landing, the pollen the first
+            // rocks of a shower shake loose burst one in ten of the rest in the air.
+            if under == Material::Pollen as u8 {
+                next[below] = Cell::empty();
                 return;
             }
         }
@@ -3164,6 +3314,7 @@ impl Universe {
         } else {
             Cell::new(Material::Stone as u8, cell.variant, 0)
         };
+        self.shake_flowers(x, y, old, next);
         for nidx in self.neighbor_indices(x, y) {
             // The strike spares the rest of its shower: a rock can have dropped this tick into a cell
             // that `old` still shows as air, moonwater or sand.
@@ -3671,6 +3822,14 @@ fn ink_in(cell: Cell) -> u16 {
 
 fn is_water_like(kind: u8) -> bool {
     kind == Material::Water as u8 || kind == Material::Moonwater as u8
+}
+
+/// What a meteor's gust cannot blow through. Soil, sand and moss are ground, and it rolls over them.
+fn stops_gust(kind: u8) -> bool {
+    kind == Material::Wall as u8
+        || kind == Material::Stone as u8
+        || kind == Material::Glass as u8
+        || kind == Material::Wood as u8
 }
 
 /// Pollen and stardust: light enough to float on a pond, so they move with `try_move`

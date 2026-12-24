@@ -479,18 +479,25 @@ function soilColor({ variant, energy, flags, cells, width, height, x, y }: Shape
   return out;
 }
 
+// The last of the arc: a bloom dulls toward grey before its petals let go, so a garden past its peak
+// reads as past its peak rather than staying showroom-fresh until cells start vanishing.
+const BLOOM_FULL_FADE = 0.4;
+const bloomFade = (energy: number) => energy < 80 ? Math.min(BLOOM_FULL_FADE, (80 - energy) / 150) : 0;
+
 // A petal a flower shed is a pollen cell the sim marks POLLEN_PETAL, with the species in its
 // variant. It is drawn as its flower's petal, not as pollen (or a wilting garden dusts the ground
 // gold), as dulled as it was on the head when it let go, browning as it lies until it ages out.
 // Falling, it tumbles, showing its pale face and its dark one by turns.
-function shedPetalColor({ variant, age, time, cells, width, height, x, y }: ShapeContext) {
+function shedPetalColor({ energy, flags, variant, age, time, cells, width, height, x, y }: ShapeContext) {
   const species = SPECIES[variant & 7];
   const hash = hashCell(x, y, variant);
   const falling = kindAt(cells, width, height, x, y + 1) === MATERIAL.Empty;
   const turn = falling ? (Math.sin(time * 0.012 + hash * 1.7) + 1) * 0.5 : (hash & 3) === 0 ? 0.7 : 0.15;
   let out = mixRgb(species.light, species.dark, turn);
-  // A shed petal is spent, so it leaves the head at the head's full fade (0.4) and browns on.
-  out = mixRgb(out, [122, 108, 88], 0.4 + Math.min(1, age / 150) * 0.25);
+  // A shed petal is spent, so it leaves the head at the head's full fade and browns on. One a meteor
+  // shook loose left a live head, and dulls as it dries: pollen's energy drains two a tick.
+  const dull = flags & CELL_FLAG.Windborne ? bloomFade(energy) : BLOOM_FULL_FADE;
+  out = mixRgb(out, [122, 108, 88], dull + Math.min(1, age / 150) * 0.25);
   // No moonlit tint: starlight pulled a white daisy petal to 48 from a moonlit puff, and a
   // petal is rarely still moonlit when it lets go (its energy, and the flag, run out first).
   const fade = Math.max(0, 1 - age / 150);
@@ -1325,10 +1332,7 @@ function flowerColor({ variant, age, energy, flags, time, cells, width, height, 
   const species = SPECIES[variant & 7];
   const petalLight = species.light;
   const petalDark = species.dark;
-  // The last of the arc: a bloom dulls toward grey before its petals let go, so a garden
-  // past its peak reads as past its peak rather than staying showroom-fresh until cells
-  // start vanishing.
-  const fade = energy < 80 ? Math.min(0.4, (80 - energy) / 150) : 0;
+  const fade = bloomFade(energy);
 
   const rooted = Boolean(flags & CELL_FLAG.Rooted);
   // Spent is the SIM's own three-term test — rooted, past PETAL_SHED_AGE, budget below

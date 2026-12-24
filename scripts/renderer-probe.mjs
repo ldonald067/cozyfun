@@ -2018,6 +2018,19 @@ function assertFloor(label, floor, worst, detail) {
     // Worst 232.
     assertFloor("pollen vs the night, every flower's, young to old", 190, Math.round(night),
       `worst at ${nightAt}. A puff the night swallows is pollen nobody sees.`);
+
+    // 4. A petal a meteor shook off a live head is its flower's own bright petal, not a spent one: apart from
+    //    the spent petal in every species, and never the duller of the two. Worst 65.
+    let fresh = Infinity, freshAt = null;
+    for (let v = 0; v < 8; v++) {
+      const petal = (shaken) => mean(TIMES.map((t) => airAt(airBoard((put) => put(2, 2, MATERIAL.Pollen, shaken ? 200 : 150, 4,
+        CELL_FLAG.Rooted | (shaken ? CELL_FLAG.Windborne : 0), v)), 2, 2, t)));
+      const [loose, spent] = [petal(true), petal(false)], strength = (c) => 2 * Math.max(...c) - Math.min(...c);
+      const d = strength(loose) > strength(spent) ? redmean(loose, spent) : 0;
+      if (d < fresh) { fresh = d; freshAt = NAMES[v]; }
+    }
+    assertFloor("a petal shaken off a live head vs a spent one", 45, Math.round(fresh),
+      `worst at ${freshAt}. A landing would seem to blow dead petals about.`);
   }
 }
 

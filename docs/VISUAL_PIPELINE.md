@@ -286,6 +286,7 @@ Current substrate rules:
 
 Current cosmic rules:
 
+- A meteor's landing shakes petals and pollen loose from the open flowers near it (`shake_flowers`, [0039](decisions/0039-landing-shakes-flowers.md)): petals fly off away from the rock, and pollen lifts, hangs and then blows after them (`ride_gust`). The head stays whole. A shaken petal is drawn by the energy it kept from its flower, so it is as fresh as the head; a wilted one is drawn spent. Two cells of anything solid shelter a flower.
 - Stardust touching ordinary water charges it into moonwater, and the violet sinks through the pond in wisps like ink (`sink_ink`, [0038](decisions/0038-ink-in-the-pond.md)). Each cell it turns costs one ink, the ink comes out of the grain, and painted moonwater has none.
 - Moonwater can clean oil into stardust instead of being blocked like ordinary water.
 - Meteor contact with moonwater produces a stardust burst, giving cosmic materials a visible special-case outcome.

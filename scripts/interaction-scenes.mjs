@@ -974,6 +974,24 @@ export const CHECKS = [
     // and 0 of 32 with the stardust it lands as living a single tick.
     paint: (p) => { p(15, 28, 3, M.Stone); p(15, 8, 3, M.Meteor); },
     outcome: driftingStardust(M.Meteor) },
+  { m: "Meteor", covers: "meteor.impacts", role: "shakes petals and pollen loose from the flowers beside it", w: 110, h: 60, seed: 185, ticks: 1700,
+    // Two beds, grown from seed and a few drops, with a stone path between them; then one small dab on the
+    // path. The witness is motes riding the gust, counted once a petal and pollen have each flown on both
+    // sides of the landing, and away from it: a mote's side is where it stands, and its drift must agree.
+    paint: (p) => {
+      for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); for (const y of [50, 53]) p(x, y, 1, x > 48 && x < 62 ? M.Stone : M.Soil); }
+      for (const x of [7, 19, 31, 43, 67, 79, 91, 103]) p(x, 47, 0, M.Seed);
+    },
+    act: (p, t) => {
+      if (t === 20 || t === 200) for (const x of [7, 19, 31, 43, 67, 79, 91, 103]) p(x, 42, 1, M.Water, 60);
+      if (t === 1500) p(55, 6, 1, M.Meteor);
+    },
+    outcome: (g, before, memo) => {
+      const flown = g.all(M.Pollen).filter((i) => g.hasFlag(i, F.Windborne) && g.hasFlag(i, F.DriftEast) === (i % g.w >= 55));
+      memo.kinds ??= new Set();
+      for (const i of flown) memo.kinds.add(`${g.hasFlag(i, F.Rooted)} ${i % g.w >= 55}`);
+      return memo.kinds.size === 4 ? flown : [];
+    } },
   { m: "Meteor", covers: "meteor.trail", role: "sheds a spark trail as it falls", w: 40, h: 140, seed: 34, ticks: 250,
     // The real board's height, and a meteor at the default brush. On a 40-row board the rock
     // hits bottom almost at once, and a default-brush meteor's trail sits at the 30-tick floor.
