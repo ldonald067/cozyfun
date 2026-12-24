@@ -1,0 +1,5 @@
+// Scratch: how a garden stands before the rocks come, and what they leave. node today.mjs <scene> <seed>
+import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [n, seed] = [process.argv[2], +(process.argv[3] ?? 7)], a = compileApp(`shake-today-${n}-${seed}`, ["engine.ts", "materials.ts"], {}), M = a.load("materials").MATERIAL, name = Object.fromEntries(Object.entries(M).map(([k, v]) => [v, k])), sc = scenes(M)[n], e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d);
+const say = (t) => { const c = e.getCellBytes(), k = {}; for (let i = 0; i < W * H; i++) if (c[i * 8]) k[name[c[i * 8]]] = (k[name[c[i * 8]]] ?? 0) + 1; for (const x of ["Wall", "Soil"]) delete k[x]; console.log(n, seed, t, JSON.stringify(k)); };
+sc.build(p); for (let t = 0; t < sc.warm; t++) { sc.grow?.(p, t); e.tick(); if (t % 500 === 499) say(t); } for (let t = 0; t < 600; t++) { sc.act(p, t); e.tick(); if ([40, 80, 150, 300, 599].includes(t)) say("+" + t); }

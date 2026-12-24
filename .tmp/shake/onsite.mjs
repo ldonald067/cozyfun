@@ -1,0 +1,15 @@
+// Scratch: a grown garden with a small dab of meteors over it, loaded into the LIVE site in a throwaway browser, photographed as they land. node onsite.mjs [url]
+import { writeFileSync } from "node:fs"; import { connectToFirstPage, evaluate, sleep, startBrowser, statusText, waitUntil } from "../../scripts/browser-qa-helpers.mjs"; import { showcaseTables } from "../../scripts/material-showcase.mjs";
+const url = process.argv[2] ?? "https://pixelfun.littlealbumclub.net", out = import.meta.dirname + "/out", { MATERIAL: M } = showcaseTables();
+import { compileApp } from "../../scripts/compile-app.mjs"; const e = compileApp("shake-onsite", ["engine.ts", "materials.ts"]).load("engine").createFallbackEngine(220, 140, 5), p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d), xs = Array.from({ length: 14 }, (_, i) => 32 + i * 12);
+for (let x = 0; x < 220; x += 2) { p(x, 125, 1, M.Wall); for (const y of [114, 117, 120, 122]) p(x, y, 1, M.Soil); } for (const x of xs) p(x, 112, 0, M.Seed); for (let t = 0; t < 1500; t++) { if (t === 20 || t === 200) for (const x of xs) p(x, 107, 1, M.Water, 60); e.tick(); }
+p(110, 62, 3, M.Meteor, 55); const save = Buffer.from(e.getCellBytes()).toString("base64");
+const browser = await startBrowser({ profilePrefix: "cozy-gust-", windowSize: "1280,900" });
+try {
+  const cdp = await connectToFirstPage(browser.debugPort); await cdp.send("Page.enable"); await cdp.send("Runtime.enable"); await cdp.send("Page.navigate", { url });
+  await waitUntil(() => evaluate(cdp, `document.readyState === "complete" && Boolean(document.querySelector('[data-testid="load-scene"]'))`), "app"); await waitUntil(async () => (await statusText(cdp)).includes("online"), "engine"); console.log("engine:", await statusText(cdp));
+  await evaluate(cdp, `(() => { localStorage.setItem("cozy-pixel-sandbox:scene:v1", JSON.stringify({ format: "CXS2", width: 220, height: 140, tick: 0, engine: "wasm", cells: "${save}", savedAt: new Date().toISOString(), metadata: { app: "cozy-pixel-sandbox", title: "garden", room: "snow-window", mood: "rain", musicProvider: "generated" } })); document.querySelector('[data-testid="load-scene"]').click(); return true; })()`);
+  await waitUntil(async () => (await statusText(cdp)).includes("browser save loaded"), "scene");
+  for (let k = 0; k < 12; k++) { await sleep(k ? 250 : 700); const shot = await evaluate(cdp, `(() => { const b = document.querySelector(".base-canvas"), g = document.querySelector(".glow-canvas"), a = document.createElement("canvas"); a.width = 440; a.height = 336; const x = a.getContext("2d"); x.fillStyle = "#0b1022"; x.fillRect(0, 0, 440, 336); x.imageSmoothingEnabled = false; x.drawImage(b, 55, 46, 110, 84, 0, 0, 440, 336); x.globalCompositeOperation = "screen"; x.globalAlpha = 0.9; x.filter = "blur(16px) saturate(1.35)"; x.drawImage(g, 55, 46, 110, 84, 0, 0, 440, 336); return a.toDataURL("image/png"); })()`); writeFileSync(`${out}/onsite-${k}.png`, Buffer.from(shot.split(",")[1], "base64")); }
+  await cdp.close();
+} finally { await browser.close?.(); await browser.stop?.(); }

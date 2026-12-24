@@ -1,0 +1,6 @@
+import { CHECKS, loadWasmEngine, M, STRIDE as S } from "../../scripts/interaction-scenes.mjs";
+const e = await loadWasmEngine(), c = CHECKS.find((k) => k.role.includes("shakes petals")), stride = S ?? 8;
+for (const seed of [185, 1]) { const u = e.create(c.w, c.h, seed), p = (x, y, r, m, d = 100) => u.paint(x, y, r, m, d); c.paint(p); for (let x = 1; x < c.w; x += 3) p(x, c.h - 4, 1, M.Wall); let line = "", land = []; const w = c.w, seen = {}; let was;
+  for (let t = 1; t <= 1640; t++) { c.act(p, t); u.tick(); const v = u.view(); if (t === 1500) { const cols = {}; for (let i = 0; i < w * c.h; i++) if (v[i * stride] === M.Flower) cols[Math.floor((i % w) / 14) * 14] = (cols[Math.floor((i % w) / 14) * 14] ?? 0) + 1; line = JSON.stringify(cols); }
+    if (t > 1500) { for (let i = 0; i < w * c.h; i++) { if (was && was[i * stride] === M.Meteor && (v[i * stride] === M.Stone || v[i * stride] === M.Stardust) && v[i * stride + 2] === 0) land.push(`${i % w},${(i / w) | 0}`); if (v[i * stride] === M.Pollen && v[i * stride + 6] & 64 && v[i * stride + 2] === 0) { const k = (v[i * stride + 6] & 2 ? "petal" : "pollen") + (i % w >= 55 ? "E" : "W"); seen[k] = (seen[k] ?? 0) + 1; } } was = v.slice(); } }
+  console.log(seed, "flower cells by column", line, "landed", land.join(" "), JSON.stringify(seen)); u.free(); }

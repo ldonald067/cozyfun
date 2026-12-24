@@ -11,7 +11,7 @@ project.
 - Added 2026-12-21: `.tmp/living/`, `.tmp/heads/`, `.tmp/mushrooms/`, `.tmp/solids/walls*`, the comment
   audit's report and the design review's tools (`.tmp/review-1221/`).
 - `design-canvas/` — the source of the "Flowers and Interactions" design canvas on claude.ai, as of
-  2026-12-22: nine boards and the index. Its pictures are claude.ai uploads and are not here; the
+  2026-12-23: every board and the index. Its pictures are claude.ai uploads and are not here; the
   newer ones can be drawn again with `.tmp/canvas/` (`flowers.mjs`, `elements.mjs`).
 - Added 2026-12-22: `.tmp/cosmic/` (the stardust, meteor, rocket and spark look, with the two shower mocks as
   diffs of `app/src/engine.ts` at `bdd3f1f`) and `.tmp/shower/` (the meteor shower rule, decision 0034). Run
@@ -36,3 +36,8 @@ the owner chose from; `final.mjs` with `finalreel.py` films the built light over
 the light part of `renderer:probe`, and `sab.py` breaks the light 36 ways against it. `states.mjs`,
 `embers.mjs`, `swatch.mjs` and `steady.mjs` measure states, coals, the roster and flicker; `fps.mjs` and
 `real.mjs` time it. `lanes.sh` is the gate in four lanes, after `build` and the quick stages.
+
+## `.tmp/shake/` — a landing shakes petals and pollen loose (decision 0039)
+
+`shake.ts` and `patch.py` are the five mocks the owner chose from; `patch.py` needs the engine as of `5dbd1d7`.
+`film.mjs` takes a mode: 0 is the game before, 1 to 5 the mocks, 9 the built rule. The rest is listed in the handoff.

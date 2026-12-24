@@ -1,0 +1,6 @@
+// Scratch: ms a tick through the heaviest shower on a full board in bloom, wasm. node speed.mjs <wasm> <label>
+import { readFileSync } from "node:fs"; import { wasmEngine, M } from "../../scripts/interaction-scenes.mjs";
+const { instance } = await WebAssembly.instantiate(readFileSync(process.argv[2]), {}), en = wasmEngine(instance.exports), out = [];
+for (const seed of [1, 2, 3]) { const e = en.create(220, 140, seed), p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d); for (let x = 0; x < 220; x += 2) { p(x, 137, 1, M.Wall); for (const y of [128, 131, 134]) p(x, y, 1, M.Soil); } const xs = Array.from({ length: 18 }, (_, i) => 6 + i * 12); for (const x of xs) p(x, 124, 0, M.Seed);
+  for (let t = 0; t < 1500; t++) { if (t === 20 || t === 200) for (const x of xs) p(x, 119, 1, M.Water, 60); e.tick(); } const calm = [], hot = []; for (let t = 0; t < 60; t++) { const a = performance.now(); e.tick(); calm.push(performance.now() - a); } for (const x of [30, 75, 110, 150, 190]) p(x, 30, 12, M.Meteor, 100); for (let t = 0; t < 260; t++) { const a = performance.now(); e.tick(); hot.push(performance.now() - a); } const q = (l, f) => [...l].sort((a, b) => a - b)[Math.floor((l.length - 1) * f)].toFixed(2); out.push(`calm ${q(calm, .5)} | shower median ${q(hot, .5)} 95% ${q(hot, .95)} worst ${q(hot, 1)}`); e.free(); }
+console.log(process.argv[3], out.join(" ; "));

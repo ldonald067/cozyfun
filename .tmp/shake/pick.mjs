@@ -1,0 +1,6 @@
+// Scratch: which seeds grow a garden worth filming: many species, big heads, a clear path, little standing water. node pick.mjs <scene> <from> <to>
+import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [n, f, l] = [process.argv[2], +process.argv[3], +process.argv[4]], a = compileApp(`shake-pick-${n}-${f}`, ["engine.ts", "materials.ts"], {}), M = a.load("materials").MATERIAL, sc = scenes(M)[n];
+for (let seed = f; seed <= l; seed++) { const e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); sc.build(p); for (let t = 0; t < sc.warm; t++) { sc.grow(p, t); e.tick(); }
+  const c = e.getCellBytes(), kinds = {}; let water = 0, flower = 0, inPath = 0; for (let i = 0; i < W * H; i++) { const x = i % W; if (c[i * 8] === M.Water) water++; if (c[i * 8] === M.Flower) { flower++; kinds[c[i * 8 + 1] & 7] = (kinds[c[i * 8 + 1] & 7] ?? 0) + 1; if (x > 64 && x < 86) inPath++; } }
+  const big = Object.values(kinds).filter((k) => k > 24).length; console.log(`${n} seed ${seed}: score ${big * 100 + flower - water - (n === "path" ? inPath * 20 : 0)} species>24 ${big} flower ${flower} water ${water} on the path ${inPath} ${JSON.stringify(kinds)}`); }
