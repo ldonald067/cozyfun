@@ -42,7 +42,7 @@ The owner hits usage limits early.
 
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. Every batch agreed so far is done, every element has had its
-turn, and nothing is chosen next.
+turn, and nothing is chosen next. The Roster board on the design canvas holds one new idea for each element.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
@@ -157,8 +157,8 @@ drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py` and `ink.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py` and `inkboard.py` write the boards. Each edits the canvas as it was before its own
+`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py` and `gust.py` cut theirs from films) and
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py` and `gustboard.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -232,6 +232,10 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **The gust from a landing:** `.tmp/shake/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the game
+  before, 9 the build), `amount.mjs` (how much rides the gust, tick by tick), `cost.mjs` (what a shower leaves of a
+  garden), `where.mjs` (what each rock landed on), `play.mjs` (one audit check over many seeds), `sab.py` (38 breaks,
+  on copies), `onsite.mjs` (the live site). `patch.py` writes the mocks and needs the engine as of `5dbd1d7`.
 - **Ink in a pond:** `.tmp/pond/` — `sweep.mjs` (how violet a dab, a pinch or a shower turns a pond, over 12
   seeds, for any setting; start here to change the amount), `show.mjs` + `showreel.py` (the owner's film),
   `effects.mjs` (gardens, springs, lava and boulders, today against the build), `sab.py` (31 breaks, on copies),
