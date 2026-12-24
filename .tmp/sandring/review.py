@@ -1,0 +1,13 @@
+import re,subprocess
+D=".tmp/sandring/review/"; lens=open(".claude/skills/adversarial-review/references/reviewer-lenses.md").read()
+def L(n): return re.search(rf"^## {n}\n.*?(?=^## |\Z)",lens,re.S|re.M).group(0)
+diff=subprocess.run(["git","diff"],capture_output=True,text=True).stdout; open(D+"diff.txt","w").write(diff)
+head='''You are an adversarial reviewer. Find real problems, do not validate the work. You may read any file in this repository; change nothing. Be specific: file, line, and a concrete sequence of events that goes wrong. Rate each finding high (blocks ship), medium (should fix) or low. Say what you checked and found sound in one short paragraph. Write a numbered markdown list, at most 8 findings, worst first.
+
+INTENT. A meteor landing on sand used to turn a few grains to glass and raise a little drawn dust. Now it digs a shallow dent and throws the sand itself: up in a tall splash, down, then one low hop outward, spreading wide with a raised rim. The heat fuses the floor of the dent instead of the grains beside the rock. Thrown grains are marked with FLAG_THROWN (the windborne bit, free on sand) and carry the stage of the flight in their age. The rule is in Rust (sim/src/lib.rs, source of truth) and mirrored byte for byte in app/src/engine.ts, with the same order of random rolls. The drawn dust (app/src/rendering/landingDust.ts) now leaves loose sand alone and keeps every other ground. The look and the amounts were chosen by the owner from moving samples, and landings are meant to reshape sand: do not argue with the feature itself.
+CLAIMS to attack: (1) the engines agree byte for byte in every reachable state, not just the tested one; (2) no grain is overwritten or duplicated while it flies, none hangs in the air for good, and none stays marked for good (sand sliding back into the dent as ordinary sand can still cover a grain, as in any pour: known); (3) sand in a box, on a ledge, under water, wet, frozen, mid-pour, beside lava or fire, or at the edge of the board behaves; (4) nothing else that reads the windborne or drift-east bits, or the age of sand, is confused, including saving, the slow world (slow_step), fusing to glass, sandstone and the renderer; (5) a landing on anything but loose sand, or where sand is only beside the rock, does what it did before; (6) the tests and checks would fail if the rule were broken.
+
+YOUR LENS
+'''
+for n,ls in {"skeptic":["Skeptic","Drift"],"parity":["Parity"],"perceptual":["Perceptual"]}.items():
+    open(D+n+".prompt","w").write(head+"\n".join(L(x) for x in ls)+"\n\nTHE REVIEW BAR: docs/CODE_REVIEW.md. Rules: CLAUDE.md, sim/CLAUDE.md, app/src/rendering/CLAUDE.md.\n\nTHE DIFF\n"+diff)

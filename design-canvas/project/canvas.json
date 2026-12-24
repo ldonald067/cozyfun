@@ -114,6 +114,13 @@
       "w": 1440,
       "h": 1980,
       "title": "A landing flings seeds from dry flowers"
+    },
+    "Sand.dc.html": {
+      "x": 4560,
+      "y": 15100,
+      "w": 1440,
+      "h": 1660,
+      "title": "A meteor splashes sand and leaves a dent"
     }
   },
   "order": [
@@ -131,7 +138,8 @@
     "Dust.dc.html",
     "Ink.dc.html",
     "Gust.dc.html",
-    "Seeds.dc.html"
+    "Seeds.dc.html",
+    "Sand.dc.html"
   ],
   "notes": {
     "flowers": {

@@ -48,3 +48,9 @@ the light part of `renderer:probe`, and `sab.py` breaks the light 36 ways agains
 `f93ab77`, and so does `base/` (`git archive f93ab77 app/src`). `find2.mjs` grows the gardens the films start
 from. `film2.mjs` takes modes: 0 is the game before, 1 to 3 the mocks, 9 the built rule. The rest is listed in
 the handoff.
+
+## `.tmp/sandring/` — a landing on sand throws it up and digs a dent (decision 0041)
+
+`sandring.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
+engine as of `c91ea03`, and so does `base/` (`git archive c91ea03 app/src`). `film.mjs` takes modes: 0 is the game
+before, 1 to 5 the mocks (5 was picked), 9 the built rule. The rest is listed in the handoff.
