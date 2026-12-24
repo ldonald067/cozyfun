@@ -307,6 +307,25 @@ const SEED_FLUNG: u16 = 9;
 const SEED_ARCS: u16 = 16;
 const SEED_FALLS: u16 = 71;
 
+/// How many grains deep a landing digs into sand, by how many columns off the strike they are
+/// (`docs/decisions/0041-sand-splash.md`). The last column is dug half the time, or every dent is the same.
+const SAND_DUG: [u32; 5] = [3, 3, 2, 1, 1];
+/// A stone this young is a pebble the shower left, and a rock landing on it still strikes the sand below.
+/// An older one is a path, which shelters what it lies on. `landingDust.ts` tells them apart the same way.
+const PEBBLE_AGE: u16 = 200;
+/// Thrown sand starts at an age below this, so no two grains climb quite as high.
+const SAND_STARTS: u16 = 5;
+/// The ages at which it stops climbing, starts to come down, and drops straight.
+const SAND_CLIMBS: u16 = 14;
+const SAND_TOPS: u16 = 18;
+const SAND_FALLS: u16 = 60;
+/// Coming down on sand it takes one low hop more. It is told by its age, which jumps ahead to here, and
+/// the ages after that end the hop's climb, its run, and the hop. Past the last it only comes to rest.
+const SAND_HOPS: u16 = 104;
+const HOP_CLIMBS: u16 = 106;
+const HOP_RUNS: u16 = 110;
+const HOP_FALLS: u16 = 140;
+
 /// Mushrooms: a mat that is still feeding pushes one up into open air now and then
 /// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
 /// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
@@ -390,6 +409,8 @@ const FLAG_HUSK: u16 = FLAG_BEDDED;
 /// On a seed, the bedded bit with the windborne one marks a seed a meteor flung out of its head, which
 /// arcs away instead of gliding.
 const FLAG_FLUNG: u16 = FLAG_BEDDED;
+/// On sand, the windborne bit marks a grain a meteor threw up, until it comes to rest.
+const FLAG_THROWN: u16 = FLAG_WINDBORNE;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
 /// otherwise read only on oil, a gliding seed and a mote in a gust.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
@@ -493,6 +514,9 @@ const SETTLED_MOTE_STIRS: u32 = 3;
 const METEOR_LEAVES_STARDUST: u32 = 2;
 const METEOR_SPLASHES_FIRE: u32 = 3;
 const METEOR_GLASSES_SAND: u32 = 2;
+const PIT_STAYS_SAND: u32 = 4;
+const THROWN_SAND_LANDS: u32 = 4;
+const BURIED_SAND_LATE: u32 = 6;
 const METEOR_TRAIL_SPARKS: u32 = 3;
 const ROCKET_SWAYS: u32 = 3;
 const ROCKET_SHEDS_SPARK: u32 = 3;
@@ -2059,6 +2083,10 @@ impl Universe {
     }
 
     fn update_sand(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        if cell.flags & FLAG_THROWN != 0 {
+            self.fly_sand(idx, cell, old, next);
+            return;
+        }
         let wet = cell.flags & FLAG_WET != 0 || cell.energy > 35;
         if wet {
             self.update_powder(idx, cell, old, next, 2);
@@ -3500,10 +3528,20 @@ impl Universe {
             Cell::new(Material::Stone as u8, cell.variant, 0)
         };
         self.shake_flowers(x, y, old, next);
+        let struck = self.sand_under(x, y, old, next);
         for nidx in self.neighbor_indices(x, y) {
             // The strike spares the rest of its shower: a rock can have dropped this tick into a cell
             // that `old` still shows as air, moonwater or sand.
             if next[nidx].kind == Material::Meteor as u8 {
+                continue;
+            }
+            // Nor does it burn or fuse sand it is about to throw, or sand already flying past. The heat
+            // fuses the floor of the dent instead (`throw_sand`), and thaws what is frozen as it always does.
+            if next[nidx].kind == Material::Sand as u8
+                && old[nidx].kind != Material::Glass as u8
+                && old[nidx].flags & FLAG_FROZEN == 0
+                && (struck.is_some() || next[nidx].flags & FLAG_THROWN != 0)
+            {
                 continue;
             }
             if old[nidx].kind == Material::Moonwater as u8 {
@@ -3512,7 +3550,11 @@ impl Universe {
                 next[nidx] = Cell::new(Material::Fire as u8, cell.variant, 190);
             } else if heat_softens_cell(next, nidx, old[nidx], 72) {
                 continue;
-            } else if old[nidx].kind == Material::Sand as u8 && self.chance(METEOR_GLASSES_SAND) {
+            } else if old[nidx].kind == Material::Sand as u8
+                // A grain thrown out this tick has left nothing here to fuse.
+                && next[nidx].kind == Material::Sand as u8
+                && self.chance(METEOR_GLASSES_SAND)
+            {
                 next[nidx] = Cell::new(Material::Glass as u8, old[nidx].variant, 0);
             } else if old[nidx].kind == Material::Glass as u8 {
                 // The crack runs one pane-width further than the strike: converting only the cells
@@ -3536,6 +3578,144 @@ impl Universe {
                 next[nidx] = ignited_cell(old[nidx], 230);
             }
         }
+        if let Some(ground) = struck {
+            self.throw_sand(x, ground, old, next);
+        }
+    }
+
+    /// The row of the sand a rock landing at (x, y) strikes, through the pebbles and stardust its shower
+    /// left on it. Glass lying on sand is the floor of an earlier dent, already shattered by the time the
+    /// sand is thrown; any other glass only shatters. Frozen sand holds, and is asked for in `old` because
+    /// the rock has thawed what it touches by now.
+    fn sand_under(&self, x: i32, y: i32, old: &[Cell], next: &[Cell]) -> Option<i32> {
+        for ground in y + 1..=y + 4 {
+            if !self.in_bounds(x, ground) {
+                return None;
+            }
+            let at = self.idx(x as u32, ground as u32);
+            let cell = next[at];
+            if is_pebble(cell) || cell.kind == Material::Stardust as u8 {
+                continue;
+            }
+            let on_sand = || self.in_bounds(x, ground + 1) && next[self.idx(x as u32, (ground + 1) as u32)].kind == Material::Sand as u8;
+            let strikes = (cell.kind == Material::Sand as u8 && old[at].flags & FLAG_FROZEN == 0)
+                || (cell.kind == Material::Glass as u8 && on_sand());
+            return if strikes { Some(ground) } else { None };
+        }
+        None
+    }
+
+    /// A landing on sand digs a dent and throws the sand up out of it, away to both sides. The grains are
+    /// only marked here, and go when they are free to (`fly_sand`), so the throw itself makes none and
+    /// loses none. A column is dug from its top, and not at all under anything that is not loose.
+    fn throw_sand(&mut self, x: i32, ground: i32, old: &[Cell], next: &mut [Cell]) {
+        let side = if self.tick_count % 2 == 0 { 1 } else { -1 };
+        let last = SAND_DUG.len() as i32 - 1;
+        for step in 0..=last * 2 {
+            let off = (step + 1) / 2;
+            if off == last && self.chance(2) {
+                continue;
+            }
+            let dx = if step % 2 == 1 { side * off } else { -side * off };
+            let mut left = SAND_DUG[off as usize];
+            for cy in ground - 3..=ground + 4 {
+                if !self.in_bounds(x + dx, cy) {
+                    continue;
+                }
+                let at = self.idx((x + dx) as u32, cy as u32);
+                if next[at].kind != Material::Sand as u8 {
+                    if left == SAND_DUG[off as usize] && lies_loose(next[at]) {
+                        continue;
+                    }
+                    break;
+                }
+                if old[at].flags & FLAG_FROZEN != 0 {
+                    break;
+                }
+                if next[at].flags & FLAG_THROWN != 0 {
+                    continue;
+                }
+                if left == 0 {
+                    if off < 2 && !self.chance(PIT_STAYS_SAND) {
+                        next[at] = Cell::new(Material::Glass as u8, next[at].variant, 0);
+                    }
+                    break;
+                }
+                let east = if dx == 0 { self.chance(2) } else { dx > 0 };
+                next[at].age = (self.rand() % SAND_STARTS as u32) as u16;
+                next[at].flags = (next[at].flags & !FLAG_DRIFT_EAST) | FLAG_THROWN | if east { FLAG_DRIFT_EAST } else { 0 };
+                left -= 1;
+            }
+        }
+    }
+
+    /// Sand a meteor threw: up in a tall splash, over, and down, then one low hop outward from where it
+    /// comes down on sand. It counts as flying until it lies still, and moves only into open air: a grain that
+    /// falls as other sand does can overwrite another, or be overwritten (`try_move`).
+    fn fly_sand(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        if next[idx].kind != Material::Sand as u8 {
+            return;
+        }
+        let (x, y) = self.xy(idx);
+        let away = if cell.flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        let at = |dx: i32, dy: i32| self.in_bounds(x + dx, y + dy).then(|| self.idx((x + dx) as u32, (y + dy) as u32));
+        let is_sand = |c: Cell| c.kind == Material::Sand as u8;
+        let (above, beside, below) = (at(0, -1), at(away, 0), at(0, 1));
+        // Under other sand it waits its turn, or the grains above drop into the gap it leaves and the bed
+        // fills with holes. One that waits long goes late, when there is only a hop left in it.
+        if cell.age < SAND_CLIMBS
+            && above.is_some_and(|i| is_sand(next[i]))
+            && !beside.is_some_and(|i| next[i].is_empty())
+        {
+            next[idx].age = if self.chance(BURIED_SAND_LATE) { SAND_CLIMBS } else { cell.age % SAND_STARTS };
+            return;
+        }
+        if (SAND_FALLS..SAND_HOPS).contains(&cell.age) || cell.age >= HOP_FALLS {
+            next[idx].age = HOP_FALLS;
+        }
+        for (dx, dy) in self.ride_throw(cell.age, away) {
+            let open = self.in_bounds(x + dx, y + dy) && next[self.idx((x + dx) as u32, (y + dy) as u32)].is_empty();
+            if open && self.try_move(idx, x + dx, y + dy, cell, old, next, true) {
+                return;
+            }
+        }
+        if cell.age < SAND_TOPS || (SAND_HOPS..HOP_RUNS).contains(&cell.age) {
+            return;
+        }
+        let on_sand = below.is_some_and(|i| is_sand(next[i]) && next[i].flags & FLAG_THROWN == 0);
+        if cell.age < SAND_FALLS && on_sand && !self.chance(THROWN_SAND_LANDS) {
+            next[idx].age = SAND_HOPS + (self.rand() % SAND_STARTS as u32) as u16;
+            return;
+        }
+        next[idx].flags &= !(FLAG_THROWN | FLAG_DRIFT_EAST);
+    }
+
+    /// Where thrown sand tries to go this tick, best first.
+    fn ride_throw(&mut self, age: u16, away: i32) -> [(i32, i32); 4] {
+        const STILL: (i32, i32) = (0, 0);
+        let settle = [(0, 1), (away, 1), (-away, 1), STILL];
+        if age < SAND_CLIMBS {
+            return [(if self.chance(3) { away } else { 0 }, -1), (0, -1), (away, -1), (away, 0)];
+        }
+        if age < SAND_TOPS {
+            return [(if self.chance(2) { away } else { 0 }, if self.chance(2) { -1 } else { 0 }), (away, 0), STILL, STILL];
+        }
+        if age < SAND_FALLS {
+            return [(if self.chance(3) { away } else { 0 }, 1), (0, 1), (away, 1), STILL];
+        }
+        if age < SAND_HOPS {
+            return settle;
+        }
+        if age < HOP_CLIMBS {
+            return [(away, -1), (0, -1), (away, 0), STILL];
+        }
+        if age < HOP_RUNS {
+            return [(away, if self.chance(3) { -1 } else { 0 }), (away, 0), STILL, STILL];
+        }
+        if age < HOP_FALLS {
+            return [(if self.chance(4) { 0 } else { away }, 1), (away, 1), (0, 1), STILL];
+        }
+        settle
     }
 
     /// A meteor occasionally sheds a spark from the cell it just left, flung straight down or
@@ -3778,6 +3958,11 @@ impl Universe {
         if target_next.kind == Material::Meteor as u8 {
             return false;
         }
+        // Nor sand in flight, or the rest of the shower eats what it throws up. It moves only into open air
+        // itself (`fly_sand`).
+        if target_next.kind == Material::Sand as u8 && target_next.flags & FLAG_THROWN != 0 {
+            return false;
+        }
         // Nor oil oil, or a pour shrinks to a few dots within seconds. Its sink spares a slick:
         // only oil a spring poured fades (`OIL_SPRING_FADES`), and oil a player pours is kept.
         if moving_cell.kind == Material::Oil as u8 && target_next.kind == Material::Oil as u8 {
@@ -4015,6 +4200,22 @@ fn stops_gust(kind: u8) -> bool {
         || kind == Material::Stone as u8
         || kind == Material::Glass as u8
         || kind == Material::Wood as u8
+}
+
+/// A stone a meteor has only just left. See `PEBBLE_AGE`.
+fn is_pebble(cell: Cell) -> bool {
+    cell.kind == Material::Stone as u8 && cell.age < PEBBLE_AGE
+}
+
+/// What does not shelter the sand it lies on, or hangs over, from a landing. A rock still falling does: it is
+/// about to dig there itself.
+fn lies_loose(cell: Cell) -> bool {
+    cell.is_empty()
+        || is_gas(cell.kind)
+        || is_mote(cell.kind)
+        || is_pebble(cell)
+        || cell.kind == Material::Fire as u8
+        || cell.kind == Material::Spark as u8
 }
 
 /// Pollen and stardust: light enough to float on a pond, so they move with `try_move`

@@ -3930,16 +3930,33 @@ fn lava_vitrifies_dry_sand_into_glass() {
 #[test]
 fn meteor_impact_vitrifies_nearby_sand() {
     let mut u = Universe::new(16, 16, 7);
+    for x in 0..16 {
+        set_cell(&mut u, x, 9, Material::Wall);
+    }
     set_cell(&mut u, 8, 8, Material::Meteor);
-    set_cell(&mut u, 8, 9, Material::Wall);
     set_cell(&mut u, 7, 8, Material::Sand);
-    set_cell(&mut u, 7, 9, Material::Wall);
     set_cell(&mut u, 9, 8, Material::Sand);
-    set_cell(&mut u, 9, 9, Material::Wall);
     for _ in 0..4 {
         u.tick();
     }
     assert!(u.cells.iter().any(|cell| cell.kind == Material::Glass as u8));
+}
+
+/// Fused by where the sand was when the tick began, a grain that had just slid away left a pane behind it
+/// and went on as sand: one grain became two, and the pane hung in the air.
+#[test]
+fn a_landing_fuses_no_glass_where_the_sand_has_gone() {
+    for seed in 1..=40 {
+        let mut u = Universe::new(16, 16, seed);
+        for x in 7..=9 {
+            set_cell(&mut u, x, 9, Material::Wall);
+        }
+        set_cell(&mut u, 8, 8, Material::Meteor);
+        set_cell(&mut u, 7, 8, Material::Sand);
+        set_cell(&mut u, 9, 8, Material::Sand);
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Sand) + count_kind(&u, Material::Glass), 2, "seed {seed}");
+    }
 }
 
 #[test]
@@ -5628,4 +5645,273 @@ fn a_seed_head_and_a_flung_seed_survive_a_save() {
     assert_eq!(husks(&reloaded, 3, 60).len(), SEED_HEADS[3]);
     let at = reloaded.cells.iter().position(|c| c.kind == Material::Seed as u8).unwrap();
     assert!(at % 80 >= 30, "it should fly on, not drop where it hung: column {}", at % 80);
+}
+
+/// Sand twelve deep on a wall floor, its surface at row 44, and one rock about to land on it at column 40.
+fn sand_bed(seed: u32) -> Universe {
+    let mut u = Universe::new(80, 60, seed);
+    for x in 0..80 {
+        for y in 44..56 {
+            set_cell(&mut u, x, y, Material::Sand);
+        }
+        for y in 56..60 {
+            set_cell(&mut u, x, y, Material::Wall);
+        }
+    }
+    u
+}
+
+fn thrown(u: &Universe) -> Vec<(i32, i32, Cell)> {
+    let sand = |c: &Cell| c.kind == Material::Sand as u8 && c.flags & FLAG_THROWN != 0;
+    u.cells.iter().enumerate().filter(|(_, c)| sand(c)).map(|(i, c)| ((i % 80) as i32, (i / 80) as i32, *c)).collect()
+}
+
+/// The first row down column `x` that holds something other than air.
+fn surface(u: &Universe, x: u32) -> i32 {
+    (0..60).find(|&y| kind_at(u, x, y) != Material::Empty as u8).unwrap() as i32
+}
+
+#[test]
+fn a_landing_on_sand_digs_a_dent_with_a_rim() {
+    for seed in 1..=12 {
+        let mut u = sand_bed(seed);
+        let had = count_kind(&u, Material::Sand);
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        u.tick();
+        let up = thrown(&u);
+        let east = up.iter().filter(|(_, _, c)| c.flags & FLAG_DRIFT_EAST != 0).count();
+        let west = up.len() - east;
+        assert!(west >= 5 && east >= 5, "seed {seed}: thrown {west} west and {east} east");
+        let away = |&(x, _, c): &(i32, i32, Cell)| x == 40 || (x > 40) == (c.flags & FLAG_DRIFT_EAST != 0);
+        assert!(up.iter().all(away), "seed {seed}: sand flies away from the rock");
+        for _ in 0..200 {
+            u.tick();
+        }
+        assert_eq!(thrown(&u).len(), 0, "seed {seed}: every grain comes to rest");
+        let left = count_kind(&u, Material::Sand) + count_kind(&u, Material::Glass);
+        // Sand sliding back into the dent can cover a grain, as sand sliding anywhere can.
+        assert!((had - 2..=had).contains(&left), "seed {seed}: {left} grains of {had}");
+        let ground = |x: u32| (0..60).find(|&y| [Material::Sand as u8, Material::Glass as u8].contains(&kind_at(&u, x, y))).unwrap();
+        let deepest = (37..=43).map(ground).max().unwrap();
+        let highest = (24..=56).map(ground).min().unwrap();
+        assert!(deepest >= 45, "seed {seed}: no dent, the ground is at {deepest}");
+        assert!(highest < 44, "seed {seed}: no rim, nothing stands above {highest}");
+    }
+}
+
+/// Fire, falling dust and the rest of the shower all cross the splash, and grains come down on each other.
+#[test]
+fn no_grain_is_lost_while_it_flies() {
+    let mut flown = 0;
+    for seed in 1..=12 {
+        // Only what a landing digs, in a bowl of wall, so nothing slides and every grain that moves is flying.
+        let mut u = sand_bed(seed);
+        for y in 44..56 {
+            for x in (0..80).filter(|x| y > 46 || !(38..=42).contains(x)) {
+                set_cell(&mut u, x, y, Material::Wall);
+            }
+        }
+        let had = count_kind(&u, Material::Sand);
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        for _ in 0..16 {
+            u.tick();
+        }
+        flown += thrown(&u).len();
+        assert_eq!(count_kind(&u, Material::Sand), had, "seed {seed}");
+    }
+    assert!(flown >= 60, "only {flown} grains flew");
+}
+
+#[test]
+fn thrown_sand_splashes_up_and_then_hops_outward() {
+    let (mut tallest, mut hopped, mut climbed_again) = (0, 0, 0);
+    for seed in 1..=12 {
+        let mut u = sand_bed(seed);
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        for _ in 0..100 {
+            let was = thrown(&u);
+            u.tick();
+            for (x, y, c) in thrown(&u) {
+                tallest = tallest.max(44 - y);
+                if (SAND_HOPS..SAND_HOPS + SAND_STARTS).contains(&c.age) && was.iter().any(|&(wx, wy, w)| (wx, wy) == (x, y) && w.age < SAND_HOPS) {
+                    hopped += 1;
+                    assert!(kind_at(&u, x as u32, y as u32 + 1) != Material::Empty as u8, "it hops from the ground, not from the air");
+                }
+                if c.age >= SAND_HOPS && was.iter().any(|&(wx, wy, w)| w.age >= SAND_HOPS && wy == y + 1 && (wx - x).abs() <= 1) {
+                    climbed_again += 1;
+                }
+            }
+        }
+    }
+    assert!(tallest >= 9, "the splash is only {tallest} high");
+    assert!(hopped >= 40, "only {hopped} grains of twelve landings hopped on");
+    assert!(climbed_again >= 10, "a hop leaves the ground, and only {climbed_again} did");
+}
+
+#[test]
+fn a_stone_path_shelters_the_sand_under_it_and_a_pebble_does_not() {
+    for (age, thrown_any) in [(PEBBLE_AGE, false), (0, true)] {
+        let mut u = sand_bed(3);
+        for x in 30..=50 {
+            set_cell_state(&mut u, x, 43, Material::Stone, age, 0, 0);
+        }
+        set_cell(&mut u, 40, 42, Material::Meteor);
+        u.tick();
+        assert_eq!(!thrown(&u).is_empty(), thrown_any, "stone of age {age}");
+    }
+}
+
+#[test]
+fn frozen_sand_holds_when_a_rock_lands_on_it() {
+    let mut u = sand_bed(3);
+    for cell in u.cells.iter_mut().filter(|c| c.kind == Material::Sand as u8) {
+        (cell.flags, cell.energy) = (FLAG_FROZEN, 250);
+    }
+    set_cell(&mut u, 40, 43, Material::Meteor);
+    u.tick();
+    assert!(thrown(&u).is_empty(), "ice should hold the sand");
+    assert!((39..=41).any(|x| flags_at(&u, x, 44) & FLAG_FROZEN == 0), "and the heat still thaws it");
+    // Nor does loose sand beside a frozen strike fly.
+    let mut u = sand_bed(3);
+    for x in 39..=41 {
+        set_cell_state(&mut u, x, 44, Material::Sand, 0, 250, FLAG_FROZEN);
+    }
+    set_cell(&mut u, 40, 43, Material::Meteor);
+    u.tick();
+    assert!(thrown(&u).is_empty(), "the rock struck ice");
+    // A frozen patch beside a loose strike holds too, and the heat thaws the grain it touches.
+    let mut u = sand_bed(3);
+    for y in 44..56 {
+        for x in 41..80 {
+            set_cell_state(&mut u, x, y, Material::Sand, 0, 250, FLAG_FROZEN);
+        }
+    }
+    set_cell(&mut u, 40, 43, Material::Meteor);
+    u.tick();
+    let up = thrown(&u);
+    assert!(!up.is_empty() && up.iter().all(|&(x, _, _)| x <= 40), "only the loose side should fly");
+    assert_eq!(flags_at(&u, 41, 44) & FLAG_FROZEN, 0, "it touched this one");
+    assert_ne!(flags_at(&u, 42, 44) & FLAG_FROZEN, 0, "and not this one");
+}
+
+#[test]
+fn a_landing_beside_sand_or_on_other_ground_throws_none() {
+    for ground in [Material::Soil, Material::Wall, Material::Wood, Material::Ice] {
+        let mut u = sand_bed(5);
+        for x in 38..=42 {
+            set_cell(&mut u, x, 44, ground);
+        }
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        u.tick();
+        assert!(thrown(&u).is_empty(), "{ground:?} is not sand");
+    }
+}
+
+#[test]
+fn a_landing_digs_no_sand_from_under_what_stands_on_it() {
+    let mut u = sand_bed(5);
+    for x in 41..=46 {
+        set_cell(&mut u, x, 43, Material::Wood);
+    }
+    set_cell(&mut u, 40, 43, Material::Meteor);
+    u.tick();
+    let up = thrown(&u);
+    assert!(!up.is_empty() && up.iter().all(|&(x, _, _)| x <= 40), "the log stands on its sand");
+}
+
+#[test]
+fn the_heat_fuses_the_floor_of_the_dent_and_none_of_it_hangs() {
+    let mut fused = 0;
+    for seed in 1..=24 {
+        let mut u = sand_bed(seed);
+        u.paint(40, 20, 1, Material::Meteor as u8, 100);
+        for _ in 0..240 {
+            u.tick();
+        }
+        let panes: Vec<usize> = (0..u.cells.len()).filter(|&i| u.cells[i].kind == Material::Glass as u8).collect();
+        fused += usize::from(!panes.is_empty());
+        for i in panes {
+            assert!(!u.cells[i + 80].is_empty(), "seed {seed}: glass hangs at {}, {}", i % 80, i / 80);
+        }
+    }
+    assert!(fused >= 20, "only {fused} dents of 24 kept any glass");
+}
+
+#[test]
+fn a_glass_floor_shatters_where_it_lies() {
+    let mut u = sand_bed(3);
+    for x in 0..80 {
+        for y in 44..46 {
+            set_cell(&mut u, x, y, Material::Glass);
+        }
+        for y in 46..56 {
+            set_cell(&mut u, x, y, Material::Wall);
+        }
+    }
+    set_cell(&mut u, 40, 43, Material::Meteor);
+    u.tick();
+    assert!(count_kind(&u, Material::Sand) >= 3, "the pane should shatter");
+    assert!(thrown(&u).is_empty(), "with no sand under it nothing is dug");
+}
+
+#[test]
+fn nothing_that_moves_deletes_sand_in_flight() {
+    let mut u = Universe::new(16, 16, 7);
+    for (flags, taken) in [(FLAG_THROWN, false), (0, true)] {
+        let old = vec![Cell::empty(); u.cells.len()];
+        let mut next = old.clone();
+        let (from, to) = (u.idx(8, 7), u.idx(8, 8));
+        let falling = Cell::new(Material::Stardust as u8, 0, 180);
+        next[from] = falling;
+        next[to] = Cell::new(Material::Sand as u8, 0, 0);
+        next[to].flags = flags;
+        assert_eq!(u.try_move(from, 8, 8, falling, &old, &mut next, true), taken, "flags {flags}");
+        assert_eq!(next[to].kind == Material::Sand as u8, !taken);
+    }
+    // Nor does a landing's fire burn over a grain on its way past.
+    for seed in 1..=40 {
+        u = Universe::new(16, 16, seed);
+        for x in 0..16 {
+            set_cell(&mut u, x, 10, Material::Wall);
+        }
+        set_cell(&mut u, 8, 9, Material::Meteor);
+        // One to each side, because the rock moves after one of them and before the other.
+        set_cell_state(&mut u, 6, 9, Material::Sand, SAND_CLIMBS, 0, FLAG_THROWN | FLAG_DRIFT_EAST);
+        set_cell_state(&mut u, 10, 9, Material::Sand, SAND_CLIMBS, 0, FLAG_THROWN);
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Sand), 2, "seed {seed}");
+    }
+    // And a grain in flight deletes nothing: these are cells something moved into this tick.
+    for age in [2, 16, 30, 70, 105, 108, 120, HOP_FALLS] {
+        u = Universe::new(16, 16, 7);
+        let grain = Cell { age, flags: FLAG_THROWN, ..Cell::new(Material::Sand as u8, 0, 0) };
+        let at = u.idx(8, 8);
+        let mut old = vec![Cell::empty(); u.cells.len()];
+        old[at] = grain;
+        let mut next = vec![Cell::new(Material::Soil as u8, 0, 0); u.cells.len()];
+        next[at] = grain;
+        u.fly_sand(at, grain, &old, &mut next);
+        assert_eq!(next.iter().filter(|c| c.kind == Material::Soil as u8).count(), next.len() - 1, "age {age}");
+    }
+}
+
+#[test]
+fn sand_in_flight_survives_a_save() {
+    let mut u = Universe::new(80, 60, 7);
+    set_cell_state(&mut u, 20, 50, Material::Sand, 1, 0, FLAG_THROWN | FLAG_DRIFT_EAST);
+    let bytes: Vec<u8> = u
+        .cells
+        .iter()
+        .flat_map(|c| {
+            let (age, energy, flags) = (c.age.to_le_bytes(), c.energy.to_le_bytes(), c.flags.to_le_bytes());
+            [c.kind, c.variant, age[0], age[1], energy[0], energy[1], flags[0], flags[1]]
+        })
+        .collect();
+    let mut reloaded = Universe::new(80, 60, 9);
+    assert!(reloaded.load_cells(&bytes), "the saved board should load");
+    for _ in 0..8 {
+        reloaded.tick();
+    }
+    let (x, y, _) = thrown(&reloaded)[0];
+    assert!(y < 46 && x >= 20, "it should climb on, not drop where it hung: {x}, {y}");
 }

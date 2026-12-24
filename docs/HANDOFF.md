@@ -3,10 +3,10 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-24.*
 
-**Nothing is half done.** The last batch was the seeds (0040), which the owner picked from three moving mocks:
-flowers dry into fuller seed heads, and where a meteor lands the seeds fly out of them, away from the rock. The
-batch before was the gust (0039), petals and pollen shaken loose the same way. Both are sim rules in both engines.
-Before it came ink in the pond (0038), also a sim rule; landing dust
+**Nothing is half done.** The last batch was sand (0041), which the owner picked as a mix of two moving mocks: a
+meteor landing on sand throws it up, it hops outward as it lands, and a dent is left. Before it came the seeds
+(0040), flung out of fuller dry seed heads by a landing, and the gust (0039), petals and pollen shaken loose the same
+way. All three are sim rules in both engines. Before those came ink in the pond (0038), also a sim rule; landing dust
 (0037), the one drawing that remembers the tick before, so a harness must draw every tick to see it; new
 rock that glows as it cools (0036); and light that lands on things (0035). A look that must be judged with
 its light on goes through `renderSandbox`; `colorForCell` alone does not show it.
@@ -128,7 +128,7 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 186 checks, bound to all 118 role ids, on the audit's seed. The last
+`npm run interaction:audit` passes 192 checks, bound to all 118 role ids, on the audit's seed. The last
 32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
 news:
 
@@ -234,6 +234,11 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **Sand thrown by a landing:** `.tmp/sandring/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
+  game before, 5 the mix they picked, 9 the build), `count.mjs` (grains in the air, dent, rim, glass and grains lost,
+  over many seeds), `one.mjs` and `who.mjs` (what took each lost grain), `storm.mjs` (eight minutes of showers),
+  `rollwho.mjs` (what lies under each landing), `sab.py` (30 breaks, on copies), `lanes.sh` (the whole gate in
+  parallel). `patch.py` writes the mocks and needs the engine as of `c91ea03`.
 - **Seeds flung from dry heads:** `.tmp/seedshake/` — `find2.mjs` (grows and saves gardens with dry heads by a
   landing), `film2.mjs` + `finalreel.py` (the owner's film; mode 0 is the game before, 9 the build), `amount.mjs`
   (seeds a landing), `play.mjs` (one audit check over many seeds), `revive.mjs` and `rainroom.mjs` (what

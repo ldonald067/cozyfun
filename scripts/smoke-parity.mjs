@@ -24,7 +24,7 @@ const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
 const { createFallbackEngine, BLOOM_SHAPES, MUSHROOM_SHAPES, SEED_HEADS } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise.
-const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, POLLEN_HUSK } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, POLLEN_HUSK, SAND_THROWN } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -2053,6 +2053,57 @@ const scenarios = [
       if (seen.past) return "the wall did not shelter the bed behind it";
       if (seen.burnt < 2) return `only ${seen.burnt} motes burnt up under a falling rock (floor 2)`;
       return seen.most >= 40 ? null : `only ${seen.most} rode the gust at once (floor 40)`;
+    },
+  },
+  {
+    // A beach that ends in a cliff. A small dab, then showers on the same spot, on the cliff's edge, and on an old
+    // stone path, which shelters its sand; and one more into the sand the shower before it still has in the air.
+    name: "a landing on sand throws it up and digs a dent",
+    w: 150, h: 84, seed: 91, ticks: 900,
+    paint(p) {
+      for (let x = 0; x < 150; x += 2) p(x, 82, 1, M.Wall);
+      for (let y = 48; y <= 80; y += 2) for (let x = 0; x <= 108; x += 2) p(x, y, 1, M.Wall);
+      for (let y = 36; y <= 46; y++) for (let x = 0; x <= 106; x++) p(x, y, 0, M.Sand);
+      for (let x = 2; x <= 22; x++) p(x, 35, 0, M.Stone);
+    },
+    act(p, t) {
+      if (t === 260) p(48, 8, 1, M.Meteor);
+      if (t === 380) p(48, 8, 4, M.Meteor, 55);
+      if (t === 392) p(48, 8, 4, M.Meteor, 55);
+      if (t === 560) p(97, 8, 4, M.Meteor, 55);
+      if (t === 700) p(12, 8, 1, M.Meteor);
+    },
+    observe(seen, cells, w, h, tick) {
+      seen.thrown ??= [0, 0]; seen.hops ??= 0; seen.over ??= 0; seen.path ??= 0; seen.glass ??= 0;
+      let air = 0, sand = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] === M.Glass) { sand++; seen.glass++; }
+        if (cells[o] !== M.Sand) continue;
+        sand++;
+        if (!(cells[o + 6] & SAND_THROWN)) continue;
+        const age = cells[o + 2] | (cells[o + 3] << 8), x = (o / STRIDE) % w;
+        air++;
+        if (age === 8) seen.thrown[cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0]++;
+        if (age === 112) seen.hops++;
+        if (x > 112) seen.over++;
+        if (tick > 700 && x < 24) seen.path++;
+      }
+      seen.most = Math.max(seen.most ?? 0, air);
+      if (tick === 259) seen.had = sand;
+      if (tick === 370) seen.dabKept = sand;
+      if (tick === 370) for (let x = 44; x <= 52; x++) for (let y = 30; y < 48; y++) if ([M.Sand, M.Glass].includes(cells[(y * w + x) * STRIDE])) { seen.dent = Math.max(seen.dent ?? 0, y - 36); break; }
+      seen.kept = sand;
+    },
+    expect(seen) {
+      if (Math.min(...seen.thrown) < 20) return `sand thrown west and east: ${seen.thrown.join(" and ")} (floor 20 each)`;
+      if (seen.hops < 20) return `only ${seen.hops} grains hopped on (floor 20)`;
+      if (!seen.over) return "none went over the cliff";
+      if (seen.path) return "the stone path did not shelter the sand under it";
+      if (!seen.glass) return "the heat fused none of it";
+      if (!(seen.dent >= 1)) return `the small dab left a dent ${seen.dent} deep (floor 1)`;
+      if (seen.dabKept !== seen.had) return `the small dab left ${seen.dabKept} grains of ${seen.had}`;
+      if (Math.abs(seen.kept - seen.had) > 12) return `${seen.kept} grains left of ${seen.had}`;
+      return seen.most >= 40 ? null : `only ${seen.most} in the air at once (floor 40)`;
     },
   },
   {

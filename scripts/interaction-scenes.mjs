@@ -2296,6 +2296,27 @@ export const CHECKS = [
       memo.tracked = next;
       return [...next];
     } },
+  { m: "Meteor", covers: "meteor.impacts", role: "throws the sand it lands on up and outward", w: 110, h: 60, seed: 187, ticks: 300,
+    // A beach poured from the brush and one default dab on it. The witness is thrown grains above the beach, on
+    // their way from the landing, counted once some have flown to each side.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); p(x, 51, 3, M.Sand); } },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const up = g.all(M.Sand).filter((i) => i < 46 * g.w && g.hasFlag(i, F.Windborne) && g.hasFlag(i, F.DriftEast) === (i % g.w >= 55));
+      memo.sides ??= new Set();
+      for (const i of up) memo.sides.add(i % g.w >= 55);
+      return memo.sides.size === 2 ? up : [];
+    } },
+  { m: "Meteor", covers: "meteor.impacts", role: "leaves a dent in the sand", w: 110, h: 60, seed: 188, ticks: 300,
+    // The scene above. The witness is air where the beach was, once every grain has come to rest.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); p(x, 51, 3, M.Sand); } },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const flying = g.all(M.Sand).some((i) => g.hasFlag(i, F.Windborne));
+      memo.flew ||= flying;
+      if (!memo.flew || flying) return [];
+      return before.all(M.Sand).filter((i) => g.kindOf(i) === M.Empty);
+    } },
   { m: "Meteor", covers: "meteor.vitrifies", role: "vitrifies nearby sand on impact", w: 30, h: 34, seed: 121, ticks: 900,
     paint: (p) => { p(15, 28, 6, M.Sand); p(15, 5, 1, M.Meteor); p(21, 5, 1, M.Meteor); p(9, 5, 1, M.Meteor); },
     outcome: (g, before, memo) => {

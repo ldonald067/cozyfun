@@ -1,4 +1,4 @@
-import { CELL_STRIDE, MATERIAL } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, MATERIAL } from "../materials";
 import { kindAt, readU16 } from "./cells";
 import { mixRgb, type Rgb } from "./color";
 import { hashCell } from "./hash";
@@ -26,7 +26,7 @@ const TOGETHER = 2;
 const AT_ONCE = 5;
 
 const THROWS_DUST = new Set<number>([
-  MATERIAL.Wall, MATERIAL.Sand, MATERIAL.Soil, MATERIAL.Stone, MATERIAL.Wood, MATERIAL.Ember,
+  MATERIAL.Wall, MATERIAL.Soil, MATERIAL.Stone, MATERIAL.Wood, MATERIAL.Ember,
   MATERIAL.Moss, MATERIAL.Fungus, MATERIAL.Seed, MATERIAL.Ice, MATERIAL.Glass
 ]);
 // What a rock falls through or leaves lying about, and dust rolls past.
@@ -44,6 +44,17 @@ let board: object | null = null;
 let seen = 0;
 let falling: number[] = [];
 let rolls: Roll[] = [];
+
+/**
+ * Sand is thrown up itself, from under a dent's glass floor too (`sand_under` in the sim), and dust would hide
+ * it. Frozen sand holds and gets dust; the rock has thawed the grain it touched, so the one below is asked too.
+ */
+function throwsDust(cells: Uint8Array, width: number, at: number) {
+  const under = at + width * CELL_STRIDE;
+  if (cells[at] === MATERIAL.Sand) return Boolean((readU16(cells, at + 6) | readU16(cells, under + 6)) & CELL_FLAG.Frozen);
+  if (cells[at] === MATERIAL.Glass && cells[under] === MATERIAL.Sand) return Boolean(readU16(cells, under + 6) & CELL_FLAG.Frozen);
+  return THROWS_DUST.has(cells[at]);
+}
 
 /**
  * The row of the ground under a rock that has just stopped, or -1 where it burst in the air. The bottom of
@@ -111,7 +122,7 @@ export function noteLandings(engine: object, tick: number, cells: Uint8Array, wi
       const x = i % width;
       const y = Math.floor(i / width);
       const ground = groundUnder(cells, width, height, x, y);
-      if (ground < 0 || (ground < height && !THROWS_DUST.has(kindAt(cells, width, height, x, ground)))) continue;
+      if (ground < 0 || (ground < height && !throwsDust(cells, width, (ground * width + x) * CELL_STRIDE))) continue;
       if (rolls.some((roll) => tick - roll.born < AT_ONCE && Math.abs(roll.x - x) <= TOGETHER && Math.abs(roll.y - y) <= TOGETHER)) continue;
       rolls.push({ x, y, born: tick, color: ground < height ? dustOf(cells, width, height, x, ground, time) : ROCK_DUST, seed: hashCell(x, y, tick) & 1023 });
     }

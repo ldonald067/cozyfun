@@ -40,6 +40,8 @@ export const POLLEN_LIFTED = CELL_FLAG.Bedded;
 export const POLLEN_HUSK = POLLEN_PETAL | POLLEN_LIFTED;
 export const FLOWER_HUSK = CELL_FLAG.Bedded;
 export const SEED_FLYING = CELL_FLAG.Windborne | CELL_FLAG.Bedded;
+// On sand, a grain a meteor threw up, until it comes to rest. FLAG_THROWN in sim/src/lib.rs.
+export const SAND_THROWN = CELL_FLAG.Windborne;
 // On fungus, a mushroom the mat pushed up (FLAG_FRUIT in sim/src/lib.rs), and on a mushroom
 // its base, the stalk's bottom cell that holds it up (FLAG_FRUIT_BASE).
 export const MUSHROOM_FRUIT = CELL_FLAG.Windborne;

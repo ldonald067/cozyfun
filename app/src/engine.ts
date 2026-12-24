@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SAND_THROWN, SEED_FLYING, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -877,6 +877,10 @@ class JsSandboxEngine implements SandboxEngine {
   }
 
   private sand(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+    if (readU16(cell, 6) & SAND_THROWN) {
+      this.flySand(idx, x, y, cell, old, next);
+      return;
+    }
     const wet = Boolean(readU16(old, idx + 6) & CELL_FLAG.Wet) || readU16(old, idx + 4) > 35;
     // Gate only wet-sand movement on odd ticks (sluggishness 2); the WET-flag
     // reapplication below still runs every tick, matching Rust's update_sand.
@@ -1215,14 +1219,17 @@ class JsSandboxEngine implements SandboxEngine {
     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
     this.shakeFlowers(x, y, old, next);
+    const struck = this.sandUnder(x, y, old, next);
     for (const nidx of this.neighbors(x, y)) {
       if (next[nidx] === MATERIAL.Meteor) continue; // The strike spares the rest of its shower.
+      // Nor does it burn or fuse sand it throws, or sand flying past. See update_meteor.
+      if (next[nidx] === MATERIAL.Sand && old[nidx] !== MATERIAL.Glass && !(readU16(old, nidx + 6) & CELL_FLAG.Frozen) && (struck >= 0 || readU16(next, nidx + 6) & SAND_THROWN)) continue;
       if (old[nidx] === MATERIAL.Moonwater) {
         writeCellBytes(next, nidx, MATERIAL.Stardust, old[nidx + 1], 190);
       } else if (old[nidx] === MATERIAL.Empty && this.chance(METEOR_SPLASHES_FIRE)) {
         writeCellBytes(next, nidx, MATERIAL.Fire, cell[1], 190);
       } else if (heatSoftens(next, nidx, old, 72)) continue;
-      else if (old[nidx] === MATERIAL.Sand && this.chance(METEOR_GLASSES_SAND)) {
+      else if (old[nidx] === MATERIAL.Sand && next[nidx] === MATERIAL.Sand && this.chance(METEOR_GLASSES_SAND)) {
         writeCellBytes(next, nidx, MATERIAL.Glass, old[nidx + 1]);
       } else if (old[nidx] === MATERIAL.Glass) {
         // The crack runs one pane-width further than the strike. Converting only the cells
@@ -1239,6 +1246,93 @@ class JsSandboxEngine implements SandboxEngine {
         writeIgnitedCell(next, nidx, old[nidx], old[nidx + 1], 230, readU16(old, nidx + 6));
       }
     }
+    if (struck >= 0) this.throwSand(x, struck, old, next);
+  }
+
+  // Mirrors Universe::sand_under: the row of the sand a landing strikes, or -1.
+  private sandUnder(x: number, y: number, old: Uint8Array, next: Uint8Array) {
+    for (let ground = y + 1; ground <= y + 4; ground += 1) {
+      if (!this.inBounds(x, ground)) return -1;
+      const at = this.index(x, ground);
+      if (isPebble(next, at) || next[at] === MATERIAL.Stardust) continue;
+      const strikes =
+        (next[at] === MATERIAL.Sand && !(readU16(old, at + 6) & CELL_FLAG.Frozen)) ||
+        (next[at] === MATERIAL.Glass && this.inBounds(x, ground + 1) && next[this.index(x, ground + 1)] === MATERIAL.Sand);
+      return strikes ? ground : -1;
+    }
+    return -1;
+  }
+
+  // Mirrors Universe::throw_sand: a landing on sand digs a dent and throws up what was in it.
+  private throwSand(x: number, ground: number, old: Uint8Array, next: Uint8Array) {
+    const side = this.ticks % 2 === 0 ? 1 : -1;
+    const last = SAND_DUG.length - 1;
+    for (let step = 0; step <= last * 2; step += 1) {
+      const off = Math.floor((step + 1) / 2);
+      if (off === last && this.chance(2)) continue;
+      const dx = step % 2 === 1 ? side * off : -side * off;
+      let left = SAND_DUG[off];
+      for (let cy = ground - 3; cy <= ground + 4; cy += 1) {
+        if (!this.inBounds(x + dx, cy)) continue;
+        const at = this.index(x + dx, cy);
+        if (next[at] !== MATERIAL.Sand) {
+          if (left === SAND_DUG[off] && liesLoose(next, at)) continue;
+          break;
+        }
+        if (readU16(old, at + 6) & CELL_FLAG.Frozen) break;
+        const flags = readU16(next, at + 6);
+        if (flags & SAND_THROWN) continue;
+        if (left === 0) {
+          if (off < 2 && !this.chance(PIT_STAYS_SAND)) writeCellBytes(next, at, MATERIAL.Glass, next[at + 1]);
+          break;
+        }
+        const east = dx === 0 ? this.chance(2) : dx > 0;
+        writeU16(next, at + 2, this.rand() % SAND_STARTS);
+        writeU16(next, at + 6, (flags & ~CELL_FLAG.DriftEast) | SAND_THROWN | (east ? CELL_FLAG.DriftEast : 0));
+        left -= 1;
+      }
+    }
+  }
+
+  // Mirrors Universe::fly_sand: sand a meteor threw, until it lies still.
+  private flySand(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+    if (next[idx] !== MATERIAL.Sand) return;
+    const age = readU16(cell, 2);
+    const away = readU16(cell, 6) & CELL_FLAG.DriftEast ? 1 : -1;
+    if (
+      age < SAND_CLIMBS &&
+      this.inBounds(x, y - 1) && next[this.index(x, y - 1)] === MATERIAL.Sand &&
+      !(this.inBounds(x + away, y) && next[this.index(x + away, y)] === MATERIAL.Empty)
+    ) {
+      writeU16(next, idx + 2, this.chance(BURIED_SAND_LATE) ? SAND_CLIMBS : age % SAND_STARTS);
+      return;
+    }
+    if ((age >= SAND_FALLS && age < SAND_HOPS) || age >= HOP_FALLS) writeU16(next, idx + 2, HOP_FALLS);
+    for (const [dx, dy] of this.rideThrow(age, away)) {
+      const open = this.inBounds(x + dx, y + dy) && next[this.index(x + dx, y + dy)] === MATERIAL.Empty;
+      if (open && this.move(idx, x + dx, y + dy, cell, old, next)) return;
+    }
+    if (age < SAND_TOPS || (age >= SAND_HOPS && age < HOP_RUNS)) return;
+    const under = this.inBounds(x, y + 1) ? this.index(x, y + 1) : -1;
+    const onSand = under >= 0 && next[under] === MATERIAL.Sand && !(readU16(next, under + 6) & SAND_THROWN);
+    if (age < SAND_FALLS && onSand && !this.chance(THROWN_SAND_LANDS)) {
+      writeU16(next, idx + 2, SAND_HOPS + (this.rand() % SAND_STARTS));
+      return;
+    }
+    writeU16(next, idx + 6, readU16(next, idx + 6) & ~(SAND_THROWN | CELL_FLAG.DriftEast));
+  }
+
+  // Mirrors Universe::ride_throw: where thrown sand tries to go this tick, best first.
+  private rideThrow(age: number, away: number): [number, number][] {
+    const settle: [number, number][] = [[0, 1], [away, 1], [-away, 1]];
+    if (age < SAND_CLIMBS) return [[this.chance(3) ? away : 0, -1], [0, -1], [away, -1], [away, 0]];
+    if (age < SAND_TOPS) return [[this.chance(2) ? away : 0, this.chance(2) ? -1 : 0], [away, 0]];
+    if (age < SAND_FALLS) return [[this.chance(3) ? away : 0, 1], [0, 1], [away, 1]];
+    if (age < SAND_HOPS) return settle;
+    if (age < HOP_CLIMBS) return [[away, -1], [0, -1], [away, 0]];
+    if (age < HOP_RUNS) return [[away, this.chance(3) ? -1 : 0], [away, 0]];
+    if (age < HOP_FALLS) return [[this.chance(4) ? 0 : away, 1], [away, 1], [0, 1]];
+    return settle;
   }
 
   // A meteor occasionally sheds a spark from the cell it just left, flung straight down or
@@ -2242,6 +2336,8 @@ class JsSandboxEngine implements SandboxEngine {
     if (next[target] === MATERIAL.Lava) return false;
     // Nor a falling rock — see Universe::try_move.
     if (next[target] === MATERIAL.Meteor) return false;
+    // Nor sand in flight — see Universe::try_move.
+    if (next[target] === MATERIAL.Sand && readU16(next, target + 6) & SAND_THROWN) return false;
     if (movingCell[0] === MATERIAL.Oil && next[target] === MATERIAL.Oil) return false;
     // A gas never deletes a gas — see Universe::try_move.
     if (isGas(movingCell[0]) && isGas(next[target])) return false;
@@ -2457,10 +2553,23 @@ const SEED_HUSKS = 2;
 const SEED_FLUNG = 9;
 const SEED_ARCS = 16;
 const SEED_FALLS = 71;
+const SAND_DUG: readonly number[] = [3, 3, 2, 1, 1];
+const PEBBLE_AGE = 200;
+const SAND_STARTS = 5;
+const SAND_CLIMBS = 14;
+const SAND_TOPS = 18;
+const SAND_FALLS = 60;
+const SAND_HOPS = 104;
+const HOP_CLIMBS = 106;
+const HOP_RUNS = 110;
+const HOP_FALLS = 140;
 const HUSK_FACES: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]];
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
 const METEOR_GLASSES_SAND = 2;
+const PIT_STAYS_SAND = 4;
+const THROWN_SAND_LANDS = 4;
+const BURIED_SAND_LATE = 6;
 const METEOR_TRAIL_SPARKS = 3;
 const ROCKET_SWAYS = 3;
 const ROCKET_SHEDS_SPARK = 3;
@@ -2735,6 +2844,16 @@ function isHusk(cells: Uint8Array, at: number, variant: number) {
 // Mirrors stops_gust in lib.rs.
 function stopsGust(kind: number) {
   return kind === MATERIAL.Wall || kind === MATERIAL.Stone || kind === MATERIAL.Glass || kind === MATERIAL.Wood;
+}
+
+// Mirrors is_pebble and lies_loose in lib.rs.
+function isPebble(cells: Uint8Array, idx: number) {
+  return cells[idx] === MATERIAL.Stone && readU16(cells, idx + 2) < PEBBLE_AGE;
+}
+
+function liesLoose(cells: Uint8Array, idx: number) {
+  const kind = cells[idx];
+  return kind === MATERIAL.Empty || isGas(kind) || isMote(kind) || isPebble(cells, idx) || kind === MATERIAL.Fire || kind === MATERIAL.Spark;
 }
 
 // Mirrors is_mote: pollen and stardust, which float on a pond instead of sinking.

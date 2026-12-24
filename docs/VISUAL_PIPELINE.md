@@ -79,7 +79,7 @@ Pulsing heat cores that dim into cold char, with spark flecks above hot beds and
 
 A dark, cold rock inside a warm halo: the heat lives on the glow layer (`#ff7a30`), never in the rock, which has no hot nose and no glint in flight, and in the burning tail behind it (see Streaks). `airborne` mirrors the sim's own movement test, so a rock falling through smoke or steam, or inside a falling mass, is drawn in flight. `meteorColor`. `renderer:probe` gate 8 holds it apart from fire, sparks and stardust. Why: [0006](decisions/0006-meteor-cold-core.md).
 
-**Where it lands** a low roll of dust spreads out both ways along the ground, in a pale version of whatever was hit. `rendering/landingDust.ts`, drawn before the streaks. `noteLandings` sets each tick beside the one before to find the landings, so a harness has to draw every tick through `renderSandbox`: a single frame of a finished board has no dust in it. `renderer:probe` "dust where a meteor lands". Why: [0037](decisions/0037-landing-dust.md).
+**Where it lands** a low roll of dust spreads out both ways along the ground, in a pale version of whatever was hit. Not on loose sand: the sim throws the sand itself ([0041](decisions/0041-sand-splash.md)), and dust hid it. `rendering/landingDust.ts`, drawn before the streaks. `noteLandings` sets each tick beside the one before to find the landings, so a harness has to draw every tick through `renderSandbox`: a single frame of a finished board has no dust in it. `renderer:probe` "dust where a meteor lands". Why: [0037](decisions/0037-landing-dust.md).
 
 ### Moss, fungus, mushrooms and wood
 
