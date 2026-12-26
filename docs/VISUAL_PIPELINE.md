@@ -41,7 +41,7 @@ Drawn as the seed of the flower it will grow into (`SEED_LOOKS`: a sunflower's s
 
 ### Ice
 
-Pale at a thin rim and bluer through a thick block, long white fracture planes, and trapped bubbles. `iceColor`. Why: [0029](decisions/0029-solids-break.md).
+Pale at a thin rim and bluer through a thick block, long white fracture planes, and trapped bubbles. A crack from a landing is stronger than those planes, with a shaded side, and fades as it closes; a splinter that has set off is a bright glint. The sim marks both cells and their ages carry the timing, so the crack races and nothing here remembers. `iceColor`. `renderer:probe` "ice where a meteor lands". Why: [0029](decisions/0029-solids-break.md), [0042](decisions/0042-ice-cracks.md).
 
 ### Wall
 
@@ -79,7 +79,7 @@ Pulsing heat cores that dim into cold char, with spark flecks above hot beds and
 
 A dark, cold rock inside a warm halo: the heat lives on the glow layer (`#ff7a30`), never in the rock, which has no hot nose and no glint in flight, and in the burning tail behind it (see Streaks). `airborne` mirrors the sim's own movement test, so a rock falling through smoke or steam, or inside a falling mass, is drawn in flight. `meteorColor`. `renderer:probe` gate 8 holds it apart from fire, sparks and stardust. Why: [0006](decisions/0006-meteor-cold-core.md).
 
-**Where it lands** a low roll of dust spreads out both ways along the ground, in a pale version of whatever was hit. Not on loose sand: the sim throws the sand itself ([0041](decisions/0041-sand-splash.md)), and dust hid it. `rendering/landingDust.ts`, drawn before the streaks. `noteLandings` sets each tick beside the one before to find the landings, so a harness has to draw every tick through `renderSandbox`: a single frame of a finished board has no dust in it. `renderer:probe` "dust where a meteor lands". Why: [0037](decisions/0037-landing-dust.md).
+**Where it lands** a low roll of dust spreads out both ways along the ground, in a pale version of whatever was hit. Not on loose sand: the sim throws the sand itself ([0041](decisions/0041-sand-splash.md)), and dust hid it. Nor on ice, which has none in it ([0042](decisions/0042-ice-cracks.md)). `rendering/landingDust.ts`, drawn before the streaks. `noteLandings` sets each tick beside the one before to find the landings, so a harness has to draw every tick through `renderSandbox`: a single frame of a finished board has no dust in it. `renderer:probe` "dust where a meteor lands". Why: [0037](decisions/0037-landing-dust.md).
 
 ### Moss, fungus, mushrooms and wood
 
@@ -103,7 +103,7 @@ White-hot birth, a firework hue that reads apart from cool stardust, glitter bli
 
 ### Streaks
 
-What a fast light leaves behind it in open air: a meteor's tail, a lit rocket's exhaust, a shell spark's ray along the way it was thrown. `rendering/wakes.ts`, called by `renderer.ts` once every cell is down, so a streak never hides a cell. `renderer:probe` judges a ray by where its spark was a tick ago. Why: [0033](decisions/0033-fast-lights-leave-streaks.md).
+What a fast light leaves behind it in open air: a meteor's tail, a lit rocket's exhaust, a shell spark's ray along the way it was thrown, and a splinter of ice while it is quick. `rendering/wakes.ts`, called by `renderer.ts` once every cell is down, so a streak never hides a cell. `renderer:probe` judges a ray by where its spark was a tick ago. Why: [0033](decisions/0033-fast-lights-leave-streaks.md).
 
 ### Wellspring
 

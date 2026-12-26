@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { crustHeat } from "./freshCrust";
@@ -1473,7 +1473,30 @@ function iceDepth(cells: Uint8Array, width: number, height: number, x: number, y
   return thin(3 + wander) ? 2 : 3;
 }
 
-function iceColor({ variant, cells, width, height, x, y }: ShapeContext) {
+// Mirrored from the sim, which marks the cells a landing cracks and breaks off and sets their ages: when a
+// splinter sets off, first slows, and slows again, and when a crack starts to show and has healed.
+export const SPLINTER_GOES = 40;
+export const SPLINTER_SLOWS = 50;
+export const SPLINTER_DRAGS = 64;
+export const CRACK_SHOWS = 1000;
+export const CRACK_HEALS = 1150;
+const CRACK_FADES = 70;
+const CRACK_SHADE_GOES = 40;
+const CRACK_SHADE: Rgb = [46, 104, 150];
+const SPLINTER_GLINT: Rgb = [188, 232, 246];
+
+/** A splinter that has set off. Until then it is a piece of the block, waiting for the crack to pass. */
+export const skating = (kind: number, age: number, flags: number) =>
+  kind === MATERIAL.Ice && (flags & ICE_SPLINTER) !== 0 && age > SPLINTER_GOES;
+
+/** How strongly the crack in this cell shows, 0 to 1. */
+function crackShows(age: number, flags: number) {
+  if (!(flags & ICE_CRACKED) || age < CRACK_SHOWS || age >= CRACK_HEALS) return 0;
+  return Math.min(1, (CRACK_HEALS - age) / CRACK_FADES);
+}
+
+function iceColor({ kind, variant, age, flags, cells, width, height, x, y }: ShapeContext): Rgb {
+  if (skating(kind, age, flags)) return (hashCell(x, y, 3) & 3) === 0 ? WHITE : SPLINTER_GLINT;
   const hash = hashCell(x, y, variant);
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Ice);
   const heatContact = hasNearbyKind(cells, width, height, x, y, HOT_LIGHT_KINDS);
@@ -1486,6 +1509,16 @@ function iceColor({ variant, cells, width, height, x, y }: ShapeContext) {
   if (edge.top || edge.left) out = mixRgb(out, [245, 254, 255], 0.62);
   if (edge.right || edge.bottom) out = mixRgb(out, [42, 93, 132], 0.34);
   if (heatContact) out = mixRgb(out, [183, 224, 236], 0.34);
+  const crack = crackShows(age, flags);
+  if (crack > 0) return mixRgb(out, WHITE, 0.96 * crack);
+  // A crack has depth: a shade down one side of it, or it is a line drawn on the ice.
+  if (x > 0 && y > 0) {
+    const at = ((y - 1) * width + x - 1) * CELL_STRIDE;
+    const beside = readU16(cells, at + 2);
+    if (cells[at] === MATERIAL.Ice && beside < CRACK_HEALS - CRACK_SHADE_GOES && crackShows(beside, readU16(cells, at + 6)) > 0) {
+      out = mixRgb(out, CRACK_SHADE, 0.42);
+    }
+  }
   return out;
 }
 

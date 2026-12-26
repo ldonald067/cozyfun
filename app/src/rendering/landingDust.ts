@@ -27,7 +27,7 @@ const AT_ONCE = 5;
 
 const THROWS_DUST = new Set<number>([
   MATERIAL.Wall, MATERIAL.Soil, MATERIAL.Stone, MATERIAL.Wood, MATERIAL.Ember,
-  MATERIAL.Moss, MATERIAL.Fungus, MATERIAL.Seed, MATERIAL.Ice, MATERIAL.Glass
+  MATERIAL.Moss, MATERIAL.Fungus, MATERIAL.Seed, MATERIAL.Glass
 ]);
 // What a rock falls through or leaves lying about, and dust rolls past.
 const LOOSE = new Set<number>([
@@ -46,8 +46,8 @@ let falling: number[] = [];
 let rolls: Roll[] = [];
 
 /**
- * Sand is thrown up itself, from under a dent's glass floor too (`sand_under` in the sim), and dust would hide
- * it. Frozen sand holds and gets dust; the rock has thawed the grain it touched, so the one below is asked too.
+ * Ice cracks and sheds splinters, and has no dust in it. Sand is thrown up itself, from under a dent's glass floor
+ * too (`sand_under` in the sim), and dust would hide it. Frozen sand holds and gets dust; the rock has thawed the grain it touched, so the one below is asked too.
  */
 function throwsDust(cells: Uint8Array, width: number, at: number) {
   const under = at + width * CELL_STRIDE;

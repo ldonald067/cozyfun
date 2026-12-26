@@ -33,7 +33,7 @@ const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
 const wakes = app.load("rendering/wakes");
-const { MATERIAL, CELL_FLAG, FLOWER_HUSK, POLLEN_HUSK, SEED_FLYING, WELLSPRING_TAUGHT } = app.load("materials");
+const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
 // The renderer reads a few numbers that BELONG to the simulation, so that a seed head is
@@ -51,6 +51,11 @@ const MIRRORED = [
   { name: "SHELL_FLIGHT", renderer: wakes.RAY_FLIGHT },
   { name: "STAR_SHELL_FLIGHT", renderer: wakes.STAR_RAY_FLIGHT },
   { name: "MOONWATER_CHARGED", renderer: shape.MOONWATER_CHARGED },
+  { name: "CRACK_SHOWS", renderer: shape.CRACK_SHOWS },
+  { name: "CRACK_HEALS", renderer: shape.CRACK_HEALS },
+  { name: "SPLINTER_GOES", renderer: shape.SPLINTER_GOES },
+  { name: "SPLINTER_SLOWS", renderer: shape.SPLINTER_SLOWS },
+  { name: "SPLINTER_DRAGS", renderer: shape.SPLINTER_DRAGS },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -2084,6 +2089,55 @@ function assertFloor(label, floor, worst, detail) {
   }
 }
 
+// ------------------------------------------------------------------ ice where a meteor lands
+//
+// Played on the real engine: a crack has to show against the ice it runs through, whose own markings are pale
+// lines too, and close again; a splinter has to look broken off only once it has set off.
+{
+  const { createFallbackEngine } = compileApp("probe-ice", ["engine.ts", "materials.ts"]).load("engine");
+  const W = 110, H = 60, TOP = 40;
+  const at = (c, x, y) => { const o = (y * W + x) * 8; return { kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8) }; };
+  const crack = [], healed = [], waiting = [], shade = [], trail = [];
+  let most = 0, wrong = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const e = createFallbackEngine(W, H, seed);
+    for (let x = 0; x < W; x++) for (let y = TOP; y < H; y++) e.paint(x, y, 0, y < H - 4 ? MATERIAL.Ice : MATERIAL.Wall);
+    e.paint(55, 10, 1, MATERIAL.Meteor);
+    for (let t = 0; t < 200; t++) {
+      e.tick();
+      const c = e.getCellBytes(), time = t * 50, look = (x, y, extra) => colorForCell({ ...at(c, x, y), time, cells: c, width: W, height: H, x, y, ...extra });
+      const plain = c.slice();
+      for (let o = 0; o < plain.length; o += 8) if (plain[o] === MATERIAL.Ice) plain[o + 6] &= ~ICE_CRACKED;
+      const isCrack = (x, y) => { const q = x < 0 || y < 0 ? {} : at(c, x, y); return q.kind === MATERIAL.Ice && (q.flags & ICE_CRACKED) !== 0 && q.age >= shape.CRACK_SHOWS && q.age < shape.CRACK_HEALS; };
+      for (let y = 0; y < H - 4; y++) for (let x = 0; x < W; x++) {
+        const cell = at(c, x, y);
+        if (cell.kind !== MATERIAL.Ice) continue;
+        if (isCrack(x, y)) {
+          const apart = redmean(look(x, y), look(x, y, { flags: 0 }));
+          if (cell.age < shape.CRACK_SHOWS + 40) crack.push(apart);
+          if (cell.age === shape.CRACK_HEALS - 1) healed.push(apart);
+          if (cell.age < shape.CRACK_SHOWS + 40 && x + 1 < W && !isCrack(x + 1, y + 1) && at(c, x + 1, y + 1).kind === MATERIAL.Ice && !(at(c, x + 1, y + 1).flags & ICE_SPLINTER)) shade.push(look(x + 1, y + 1, { cells: plain })[0] - look(x + 1, y + 1)[0]);
+        }
+        if (!(cell.flags & ICE_SPLINTER)) continue;
+        if (cell.age <= shape.SPLINTER_GOES) { waiting.push(redmean(look(x, y), look(x, y, { flags: 0 }))); continue; }
+        const back = cell.flags & CELL_FLAG.DriftEast ? -1 : 1, streak = [];
+        wakes.drawWake(c, W, H, x, y, time, (nx, ny, color, opacity) => { streak.push(opacity); const gone = (nx - x) * back; if (ny !== y || gone < 1 || gone > 4 || at(c, nx, ny).kind !== MATERIAL.Empty) wrong++; });
+        if (streak.length) trail.push(streak.length);
+        most = Math.max(most, streak.length);
+      }
+    }
+  }
+  const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+  note(`\nIce where a meteor lands: a crack is ${middle(crack).toFixed(0)} from the ice it runs through (${crack.length} cells), and ${Math.max(0, ...healed).toFixed(0)} at the most as it closes (${healed.length}); the ice down one side of it is ${middle(shade).toFixed(0)} of red darker for it; ${trail.length} streaks, the longest ${most}`);
+  if (crack.length < 2000 || healed.length < 100 || waiting.length < 200 || trail.length < 200) failures.push(`ice: too little seen to judge (${crack.length} cells of crack, ${healed.length} closing, ${waiting.length} waiting, ${trail.length} streaks)`);
+  if (wrong) failures.push(`ice: ${wrong} cells of a splinter's streak are not in open air straight behind it`);
+  if (Math.max(...waiting) > 0) failures.push("ice: a piece that has not set off yet is drawn as if it had");
+  assertFloor("a crack shows in the ice it runs through", 90, Math.round(middle(crack)), "The star a landing makes would be lost among the ice's own markings.");
+  assertFloor("and has closed by the time it is healed (30 less what is left)", 0, Math.round(30 - Math.max(0, ...healed)), "A crack that vanishes at a stroke looks like a fault.");
+  assertFloor("a crack has a shaded side (red it loses)", 25, Math.round(middle(shade)), "Without it a crack is a line drawn on the ice.");
+  assertFloor("a quick splinter draws a streak (cells)", 4, most, "A splinter two cells a tick is only a dot that jumps.");
+}
+
 // ------------------------------------------------------- stardust, and the streaks fast lights leave
 //
 // Played from the brush on the real engine, at the app's density, because the two faults this batch
@@ -2166,7 +2220,7 @@ function assertFloor(label, floor, worst, detail) {
         const c = e.getCellBytes().slice(), time = 1000 + t * 50;
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           const me = cellAt(c, x, y);
-          if (!wakes.leavesWake(me.kind, me.energy)) continue;
+          if (!wakes.leavesWake(me.kind, me.energy, me.age, me.flags)) continue;
           const wake = wakeOf(c, x, y, time);
           for (const p of wake) if (kindOf(c, p.x, p.y) !== MATERIAL.Empty) blocked++;
           if (me.kind === MATERIAL.Meteor && me.age >= 6 && kindOf(c, x, y - 1) === MATERIAL.Empty) {
@@ -2616,7 +2670,7 @@ function assertFloor(label, floor, worst, detail) {
     // A small dab on each kind of ground.
     const early = [], late = [], lasts = [], shows = [], hues = new Map();
     let raised = 0;
-    for (const names of [["Wall", "Soil", "Stone"], ["Moss", "Ice", "Wood"]]) for (const seed of [1, 2, 3]) rocks(ground(names.map((n) => M[n])), seed).forEach((frames, k) => {
+    for (const names of [["Wall", "Soil", "Stone"], ["Moss", "Fungus", "Wood"]]) for (const seed of [1, 2, 3]) rocks(ground(names.map((n) => M[n])), seed).forEach((frames, k) => {
       if (frames.length < 30) return;
       const wide = (frame) => Math.max(0, ...[...frame.keys()].map((i) => Math.abs((i % W) - 25 - k * 50))), here = hues.get(names[k]) ?? [];
       raised++;
@@ -2680,6 +2734,7 @@ function assertFloor(label, floor, worst, detail) {
       ["poured sand", quiet(ground([M.Sand]), (e, t) => { if (t < 40) e.paint(75, 20, 4, M.Sand, BRUSH); })],
       // The sand itself goes up (`throw_sand` in the sim), and dust would hide it.
       ["a meteor shower on sand", quiet(ground([M.Sand]), (e, t) => { if (t === 2) e.paint(75, 26, 4, M.Meteor, BRUSH); })],
+      ["a meteor shower on ice", quiet(ground([M.Ice]), (e, t) => { if (t === 2) e.paint(75, 26, 4, M.Meteor, BRUSH); })],
       ["lava in a pond", quiet(pool, (e, t) => { if (t < 40) e.paint(75, 20, 4, M.Lava, BRUSH); })],
       ["a meteor shower over a pond", quiet(pool, (e, t) => { if (t === 2) e.paint(75, 26, 4, M.Meteor, BRUSH); })],
       ["meteors into oil and into lava, beside a rocket going off", quiet((e) => {

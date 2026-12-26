@@ -59,7 +59,7 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       base.data[pixelOffset + 3] = air[3];
       continue;
     }
-    if (leavesWake(kind, energy)) lights.push(i);
+    if (leavesWake(kind, energy, age, flags)) lights.push(i);
     const color = colorForCell({ kind, variant, age, energy, flags, time, cells, width, height, x, y });
 
     base.data[pixelOffset] = color[0];

@@ -56,3 +56,4 @@ One rule stands over all of them:
 | [0039](0039-landing-shakes-flowers.md) | 2026-12-23 | A meteor's landing shakes petals and pollen loose |
 | [0040](0040-seeds-flung.md) | 2026-12-24 | Flowers dry into fuller seed heads, and a landing flings the seeds out |
 | [0041](0041-sand-splash.md) | 2026-12-24 | A meteor landing on sand throws it up and digs a dent |
+| [0042](0042-ice-cracks.md) | 2026-12-26 | A meteor landing on ice cracks it, and splinters skate away |

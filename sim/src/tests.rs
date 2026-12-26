@@ -5666,11 +5666,6 @@ fn thrown(u: &Universe) -> Vec<(i32, i32, Cell)> {
     u.cells.iter().enumerate().filter(|(_, c)| sand(c)).map(|(i, c)| ((i % 80) as i32, (i / 80) as i32, *c)).collect()
 }
 
-/// The first row down column `x` that holds something other than air.
-fn surface(u: &Universe, x: u32) -> i32 {
-    (0..60).find(|&y| kind_at(u, x, y) != Material::Empty as u8).unwrap() as i32
-}
-
 #[test]
 fn a_landing_on_sand_digs_a_dent_with_a_rim() {
     for seed in 1..=12 {
@@ -5914,4 +5909,322 @@ fn sand_in_flight_survives_a_save() {
     }
     let (x, y, _) = thrown(&reloaded)[0];
     assert!(y < 46 && x >= 20, "it should climb on, not drop where it hung: {x}, {y}");
+}
+
+/// Ice twelve deep on a wall floor, its surface at row 44, for a rock to land on at column 40.
+fn ice_bed(seed: u32) -> Universe {
+    let mut u = Universe::new(80, 60, seed);
+    for x in 0..80 {
+        for y in 44..56 {
+            set_cell(&mut u, x, y, Material::Ice);
+        }
+        for y in 56..60 {
+            set_cell(&mut u, x, y, Material::Wall);
+        }
+    }
+    u
+}
+
+/// The ice carrying `flag`, as column, row and cell.
+fn ice_with(u: &Universe, flag: u16) -> Vec<(i32, i32, Cell)> {
+    let marked = |c: &Cell| c.kind == Material::Ice as u8 && c.flags & flag != 0;
+    u.cells.iter().enumerate().filter(|(_, c)| marked(c)).map(|(i, c)| ((i % 80) as i32, (i / 80) as i32, *c)).collect()
+}
+
+#[test]
+fn a_landing_on_ice_cracks_it_and_sends_the_splinters_skating_away() {
+    let mut farthest = 0;
+    for seed in 1..=12 {
+        let mut u = ice_bed(seed);
+        let had = count_kind(&u, Material::Ice);
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        u.tick();
+        assert_eq!(count_kind(&u, Material::Fire) + count_kind(&u, Material::Water), 0, "seed {seed}: ice gives fire no hold");
+        let cracks = ice_with(&u, FLAG_CRACKED);
+        assert!(cracks.iter().any(|&(x, _, _)| x <= 28) && cracks.iter().any(|&(x, _, _)| x >= 52), "seed {seed}: a star of cracks");
+        let broken = ice_with(&u, FLAG_SPLINTER);
+        let east = broken.iter().filter(|(_, _, c)| c.flags & FLAG_DRIFT_EAST != 0).count();
+        assert!(east >= 4 && broken.len() - east >= 4, "seed {seed}: {} broken off, {east} of them bound east", broken.len());
+        let away = |&(x, _, c): &(i32, i32, Cell)| x == 40 || (x > 40) == (c.flags & FLAG_DRIFT_EAST != 0);
+        assert!(broken.iter().all(away), "seed {seed}: splinters go away from the rock");
+        for _ in 0..800 {
+            u.tick();
+        }
+        assert!(ice_with(&u, FLAG_CRACKED | FLAG_SPLINTER).is_empty(), "seed {seed}: the cracks heal and every splinter comes to rest");
+        assert_eq!(count_kind(&u, Material::Ice), had, "seed {seed}: ice is broken, not lost");
+        let dent = (37..=43).map(|x| (0..60).find(|&y| kind_at(&u, x, y) == Material::Ice as u8).unwrap()).max().unwrap();
+        assert!(dent >= 45, "seed {seed}: no dent, the ice is at {dent}");
+        for (x, y, _) in u.cells.iter().enumerate().filter(|(_, c)| c.kind == Material::Ice as u8).map(|(i, c)| ((i % 80) as i32, i / 80, c)) {
+            assert_ne!(kind_at(&u, x as u32, y as u32 + 1), Material::Empty as u8, "seed {seed}: ice hangs at {x}, {y}");
+            if y < 44 {
+                farthest = farthest.max((x - 40).abs());
+            }
+        }
+    }
+    assert!(farthest >= 32, "the farthest splinter lies only {farthest} off");
+}
+
+#[test]
+fn the_cracks_race_out_before_the_ice_gives_way_along_them() {
+    let mut loosened = 0;
+    for seed in 1..=12 {
+        let mut u = ice_bed(seed);
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        u.tick();
+        let cracks = ice_with(&u, FLAG_CRACKED);
+        for &(x, _, piece) in ice_with(&u, FLAG_SPLINTER).iter().filter(|(x, _, _)| (x - 40).abs() > 3) {
+            // A crack that ran along the surface came away with the piece, and leaves nothing to ask.
+            let Some(wait) = cracks.iter().filter(|(cx, _, _)| *cx == x).map(|(_, _, c)| CRACK_SHOWS - c.age).min() else {
+                continue;
+            };
+            loosened += 1;
+            assert!(wait < SPLINTER_GOES - piece.age, "seed {seed}: the piece at {x} goes before the crack comes");
+        }
+        let reach = |u: &Universe| ice_with(u, FLAG_CRACKED).iter().filter(|(_, _, c)| c.age >= CRACK_SHOWS).map(|(x, _, _)| (x - 40).abs()).max().unwrap_or(0);
+        for _ in 0..2 {
+            u.tick();
+        }
+        let (at_first, untouched) = (reach(&u), ice_with(&u, FLAG_SPLINTER).iter().all(|(_, y, c)| *y >= 44 && c.age < SPLINTER_GOES));
+        for _ in 0..8 {
+            u.tick();
+        }
+        assert!(untouched && at_first <= 14 && reach(&u) >= at_first + 8, "seed {seed}: reach {at_first}, then {}", reach(&u));
+    }
+    assert!(loosened >= 60, "only {loosened} pieces came loose along twelve stars");
+}
+
+#[test]
+fn rocks_that_land_together_share_one_star() {
+    let strike = |first: u32, wait: usize, x: u32| {
+        let mut u = ice_bed(3);
+        set_cell(&mut u, first, 43, Material::Meteor);
+        for _ in 0..=wait {
+            u.tick();
+        }
+        let had = ice_with(&u, FLAG_CRACKED).len();
+        set_cell(&mut u, x, 40, Material::Meteor);
+        while count_kind(&u, Material::Meteor) > 0 {
+            u.tick();
+        }
+        ice_with(&u, FLAG_CRACKED).len() as i32 - had as i32
+    };
+    assert!(strike(40, 6, 44) <= 0, "a rock of the same shower adds no star");
+    assert!(strike(40, 40, 44) >= 20, "a later one does");
+    assert!(strike(6, 6, 74) >= 20, "and so does one far off");
+}
+
+/// One splinter bound east from column 10, on a floor of `floor` with its surface at row 44.
+fn splinter_on(floor: Material, age: u16) -> Universe {
+    let mut u = ice_bed(5);
+    for cell in u.cells.iter_mut().filter(|c| c.kind == Material::Ice as u8) {
+        cell.kind = floor as u8;
+    }
+    set_cell_state(&mut u, 10, 43, Material::Ice, age, 90, FLAG_SPLINTER | FLAG_DRIFT_EAST);
+    u
+}
+
+#[test]
+fn a_splinter_skates_slower_and_slower_and_is_ice_again_where_it_stops() {
+    let mut u = splinter_on(Material::Ice, SPLINTER_GOES + 1);
+    let mut went = vec![10];
+    for _ in 0..60 {
+        u.tick();
+        went.extend((0..80).find(|&x| kind_at(&u, x, 43) == Material::Ice as u8));
+    }
+    let steps: Vec<u32> = went.windows(2).map(|w| w[1] - w[0]).collect();
+    assert_eq!((steps[0], steps[15], steps[59]), (2, 1, 0), "fast, then slower, then still: {steps:?}");
+    assert_eq!(went[60], 49, "about forty cells from where it broke off");
+    assert_eq!(flags_at(&u, went[60], 43), 0, "and is plain ice again");
+    // A wall stops it, and it does not pass through.
+    let mut u = splinter_on(Material::Ice, SPLINTER_GOES + 1);
+    for y in 30..44 {
+        set_cell(&mut u, 20, y, Material::Wall);
+    }
+    for _ in 0..60 {
+        u.tick();
+    }
+    assert_eq!((kind_at(&u, 19, 43), flags_at(&u, 19, 43)), (Material::Ice as u8, 0));
+}
+
+#[test]
+fn off_the_ice_a_splinter_grates_to_a_stop_and_melts() {
+    let mut u = splinter_on(Material::Wood, SPLINTER_GOES + 1);
+    for _ in 0..12 {
+        u.tick();
+    }
+    let at = (0..80).find(|&x| kind_at(&u, x, 43) == Material::Ice as u8).unwrap();
+    assert!(at <= 22, "wood is not slick, and it slid to {at}");
+    for _ in 0..900 {
+        u.tick();
+    }
+    assert_eq!(count_kind(&u, Material::Ice), 0, "it melts there");
+    // In water it melts as it lands, rather than freeze the pond from the top.
+    let mut u = ice_bed(5);
+    for (i, cell) in u.cells.iter_mut().enumerate().filter(|(_, c)| c.kind == Material::Ice as u8) {
+        *cell = Cell::new(if i % 80 < 20 { Material::Ice } else { Material::Water } as u8, 0, 90);
+    }
+    for y in 44..56 {
+        set_cell(&mut u, 20, y, Material::Wall);
+        set_cell(&mut u, 21, y, Material::Wall);
+    }
+    set_cell_state(&mut u, 10, 43, Material::Ice, SPLINTER_GOES + 1, 90, FLAG_SPLINTER | FLAG_DRIFT_EAST);
+    for _ in 0..30 {
+        u.tick();
+    }
+    assert_eq!(count_kind(&u, Material::Ice), 240, "the sheet it left is all the ice there is");
+}
+
+#[test]
+fn a_splinter_freezes_nothing_it_passes() {
+    for seed in 1..=20 {
+        let mut u = splinter_on(Material::Soil, SPLINTER_GOES - 20);
+        u.rng = seed;
+        for _ in 0..30 {
+            u.tick();
+        }
+        assert!(u.cells.iter().all(|c| c.flags & FLAG_FROZEN == 0), "seed {seed}: the soil froze");
+    }
+}
+
+/// Melting the ice it falls past leaves water that quenches the next rock before it can strike.
+#[test]
+fn a_rock_melts_no_ice_on_its_way_past_but_does_where_it_lands() {
+    let mut u = Universe::new(16, 40, 7);
+    for y in 0..39 {
+        for x in [6, 7, 9, 10] {
+            set_cell(&mut u, x, y, Material::Ice);
+        }
+    }
+    for x in 0..16 {
+        set_cell(&mut u, x, 39, Material::Wall);
+    }
+    set_cell(&mut u, 8, 1, Material::Meteor);
+    while count_kind(&u, Material::Meteor) > 0 {
+        assert_eq!(count_kind(&u, Material::Water), 0, "tick {}", u.tick_count);
+        u.tick();
+    }
+    assert_eq!((kind_at(&u, 7, 38), kind_at(&u, 9, 38)), (Material::Water as u8, Material::Water as u8), "it came down on the wall, beside them");
+}
+
+#[test]
+fn a_shower_makes_no_ice_or_water_and_loses_none() {
+    for seed in 1..=8 {
+        let mut u = ice_bed(seed);
+        let had = count_kind(&u, Material::Ice);
+        u.paint(40, 8, 4, Material::Meteor as u8, 55);
+        let mut most = 0;
+        for tick in 0..220 {
+            u.tick();
+            most = most.max(ice_with(&u, FLAG_SPLINTER).len());
+            // A splinter that stops on a pebble melts to a drop, and stardust beside a drop makes it moonwater.
+            let water: usize = [Material::Ice, Material::Water, Material::Moonwater].map(|kind| count_kind(&u, kind)).iter().sum();
+            assert_eq!(water, had, "seed {seed}, tick {tick}");
+        }
+        assert!(most >= 60, "seed {seed}: only {most} splinters at once");
+    }
+}
+
+#[test]
+fn what_stands_on_ice_holds_it_and_a_pebble_does_not() {
+    for (kind, age, breaks) in [(Material::Wood, 0, false), (Material::Stone, PEBBLE_AGE, false), (Material::Stone, 0, true)] {
+        let mut u = ice_bed(3);
+        for x in 0..80 {
+            set_cell_state(&mut u, x, 43, kind, age, 0, 0);
+        }
+        set_cell(&mut u, 40, 42, Material::Meteor);
+        u.tick();
+        assert_eq!(!ice_with(&u, FLAG_SPLINTER | FLAG_CRACKED).is_empty(), breaks, "{kind:?} of age {age}");
+    }
+    // A log beside the strike keeps the ice it stands on.
+    for seed in 1..=8 {
+        let mut u = ice_bed(seed);
+        for x in 41..80 {
+            set_cell(&mut u, x, 43, Material::Wood);
+        }
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        u.tick();
+        let broken = ice_with(&u, FLAG_SPLINTER);
+        assert!(!broken.is_empty() && broken.iter().all(|&(x, _, _)| x <= 40), "seed {seed}");
+    }
+}
+
+#[test]
+fn nothing_that_moves_deletes_a_splinter() {
+    let mut u = Universe::new(16, 16, 7);
+    for (flags, taken) in [(FLAG_SPLINTER, false), (0, true)] {
+        let old = vec![Cell::empty(); u.cells.len()];
+        let mut next = old.clone();
+        let (from, to) = (u.idx(8, 7), u.idx(8, 8));
+        let falling = Cell::new(Material::Stardust as u8, 0, 180);
+        next[from] = falling;
+        next[to] = Cell::new(Material::Ice as u8, 0, 90);
+        next[to].flags = flags;
+        assert_eq!(u.try_move(from, 8, 8, falling, &old, &mut next, true), taken, "flags {flags}");
+    }
+    // And one deletes nothing: these are cells something moved into this tick.
+    for age in [SPLINTER_GOES + 1, SPLINTER_SLOWS, SPLINTER_DRAGS + 1] {
+        u = Universe::new(16, 16, 7);
+        let piece = Cell { age, flags: FLAG_SPLINTER, ..Cell::new(Material::Ice as u8, 0, 90) };
+        let at = u.idx(8, 8);
+        let mut old = vec![Cell::empty(); u.cells.len()];
+        old[at] = piece;
+        let mut next = vec![Cell::new(Material::Soil as u8, 0, 0); u.cells.len()];
+        next[at] = piece;
+        u.skate_splinter(at, piece, &old, &mut next);
+        assert_eq!(next.iter().filter(|c| c.kind == Material::Soil as u8).count(), next.len() - 1, "age {age}");
+    }
+}
+
+/// Held up there by the ice above it, a buried splinter left a hole under the surface that never closed.
+#[test]
+fn a_buried_splinter_drops_into_a_gap_below_it() {
+    let mut u = ice_bed(7);
+    set_cell(&mut u, 40, 47, Material::Empty);
+    for y in 45..47 {
+        set_cell_state(&mut u, 40, y, Material::Ice, SPLINTER_GOES + 5, 90, FLAG_SPLINTER);
+    }
+    u.tick();
+    assert_eq!(kind_at(&u, 40, 47), Material::Ice as u8);
+}
+
+#[test]
+fn a_splinter_and_a_crack_survive_a_save() {
+    let mut u = splinter_on(Material::Ice, SPLINTER_GOES + 1);
+    set_cell_state(&mut u, 60, 48, Material::Ice, CRACK_SHOWS, 90, FLAG_CRACKED);
+    let bytes: Vec<u8> = u
+        .cells
+        .iter()
+        .flat_map(|c| {
+            let (age, energy, flags) = (c.age.to_le_bytes(), c.energy.to_le_bytes(), c.flags.to_le_bytes());
+            [c.kind, c.variant, age[0], age[1], energy[0], energy[1], flags[0], flags[1]]
+        })
+        .collect();
+    let mut reloaded = Universe::new(80, 60, 9);
+    assert!(reloaded.load_cells(&bytes), "the saved board should load");
+    for _ in 0..8 {
+        reloaded.tick();
+    }
+    assert!(ice_with(&reloaded, FLAG_SPLINTER)[0].0 > 20, "it should skate on");
+    assert_eq!(ice_with(&reloaded, FLAG_CRACKED).len(), 1, "and the crack still show");
+}
+
+/// A painted sheet is thin and has a ragged top. The two long cracks ran out of it at once.
+#[test]
+fn the_long_cracks_keep_to_a_thin_ragged_sheet() {
+    for seed in 1..=12 {
+        let mut u = ice_bed(seed);
+        for (i, cell) in u.cells.iter_mut().enumerate() {
+            let (x, y) = (i % 80, i / 80);
+            if (y == 44 && x % 2 == 1) || (50..56).contains(&y) {
+                *cell = Cell::empty();
+            }
+        }
+        set_cell(&mut u, 40, 43, Material::Meteor);
+        while count_kind(&u, Material::Meteor) > 0 {
+            u.tick();
+        }
+        let cracks = ice_with(&u, FLAG_CRACKED);
+        let (west, east) = (cracks.iter().map(|c| c.0).min().unwrap(), cracks.iter().map(|c| c.0).max().unwrap());
+        assert!(west <= 24 && east >= 56, "seed {seed}: the star runs only from {west} to {east}");
+    }
 }

@@ -326,6 +326,39 @@ const HOP_CLIMBS: u16 = 106;
 const HOP_RUNS: u16 = 110;
 const HOP_FALLS: u16 = 140;
 
+/// How many cells deep a landing breaks ice, by how many columns off the strike they are
+/// (`docs/decisions/0042-ice-cracks.md`). The last column goes half the time.
+const ICE_BROKEN: [u32; 4] = [2, 2, 1, 1];
+/// A piece broken off lies where it was until this age, so the cracks are seen to run first and the ice to
+/// give way along them. Then it skates, and starts at one of `SPLINTER_STARTS` ages so they string out.
+const SPLINTER_GOES: u16 = 40;
+const SPLINTER_STARTS: u16 = 7;
+/// The ages at which it can no longer climb out of the dent, drops from two cells a tick to one, then to
+/// one every other tick, and stops.
+const SPLINTER_CLIMBS: u16 = 48;
+const SPLINTER_SLOWS: u16 = 50;
+const SPLINTER_DRAGS: u16 = 64;
+const SPLINTER_STOPS: u16 = 78;
+/// How much sooner each tick on anything but ice brings it to a stop.
+const SPLINTER_GRATES: u16 = 6;
+/// The arms of the star a landing cracks into ice: which way each runs, in hundredths of a cell a step, and
+/// about how many steps. Two race out under the surface, two slant down, and one goes nearly straight down.
+const CRACK_ARMS: [(i32, i32, i32); 5] = [(-100, 16, 34), (100, 16, 34), (-100, 60, 22), (100, 60, 22), (25, 100, 16)];
+/// An arm shallower than this runs close enough under the surface to loosen it.
+const CRACK_SHALLOW: i32 = 50;
+const CRACK_STEPS_A_TICK: i32 = 3;
+/// How far a crack bends to stay in the ice: under a notch in the top, which painted ice has all along it, and
+/// back up from the underside of a thin sheet.
+const CRACK_BENDS: i32 = 3;
+/// A crack shows from this age and has healed by the next. It starts younger the farther out it lies,
+/// which is what makes it race. `shapeLanguage.ts` draws it, by the same two numbers.
+const CRACK_SHOWS: u16 = 1000;
+const CRACK_HEALS: u16 = 1150;
+/// The rocks of a shower that land within this age and this far of a crack share its star, or they scribble
+/// the ice white.
+const CRACK_FRESH: u16 = 1024;
+const CRACK_SHARED: i32 = 12;
+
 /// Mushrooms: a mat that is still feeding pushes one up into open air now and then
 /// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
 /// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
@@ -411,6 +444,10 @@ const FLAG_HUSK: u16 = FLAG_BEDDED;
 const FLAG_FLUNG: u16 = FLAG_BEDDED;
 /// On sand, the windborne bit marks a grain a meteor threw up, until it comes to rest.
 const FLAG_THROWN: u16 = FLAG_WINDBORNE;
+/// On ice, the windborne bit marks a splinter a meteor broke off, until it comes to rest, and the drift bit
+/// which way it skates. The bedded bit marks a crack, which its age shows and then heals.
+const FLAG_SPLINTER: u16 = FLAG_WINDBORNE;
+const FLAG_CRACKED: u16 = FLAG_BEDDED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
 /// otherwise read only on oil, a gliding seed and a mote in a gust.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
@@ -517,6 +554,10 @@ const METEOR_GLASSES_SAND: u32 = 2;
 const PIT_STAYS_SAND: u32 = 4;
 const THROWN_SAND_LANDS: u32 = 4;
 const BURIED_SAND_LATE: u32 = 6;
+const CRACK_LOOSENS: u32 = 4;
+const BURIED_SPLINTER_STAYS: u32 = 60;
+const SPLINTER_FALLS_OUT: u32 = 3;
+const SPLINTER_MELTS: u32 = 60;
 const METEOR_TRAIL_SPARKS: u32 = 3;
 const ROCKET_SWAYS: u32 = 3;
 const ROCKET_SHEDS_SPARK: u32 = 3;
@@ -719,6 +760,9 @@ impl Universe {
             let cell = old[idx];
             match cell.kind {
                 x if x == Material::Sand as u8 => self.update_sand(idx, cell, &old, &mut next),
+                x if x == Material::Ice as u8 && cell.flags & FLAG_SPLINTER != 0 => {
+                    self.skate_splinter(idx, cell, &old, &mut next)
+                }
                 x if x == Material::Soil as u8 => self.update_soil(idx, cell, &old, &mut next),
                 x if x == Material::Stone as u8 => self.update_stone(idx, cell, &old, &mut next),
                 x if x == Material::Stardust as u8 => {
@@ -1775,7 +1819,10 @@ impl Universe {
                     }
                 }
                 x if x == Material::Ice as u8 => {
-                    if neighbors.iter().any(|&nidx| is_hot(old[nidx].kind)) {
+                    // Not a falling rock: it is past before the ice can melt, and breaks what it lands on.
+                    // Melting the sides of the dent as it goes by leaves water that quenches the next rock
+                    // of its shower, and only the first or two of five ever strike.
+                    if neighbors.iter().any(|&nidx| is_hot(old[nidx].kind) && old[nidx].kind != Material::Meteor as u8) {
                         next[idx] = Cell::new(Material::Water as u8, cell.variant, 70);
                         continue;
                     }
@@ -1787,6 +1834,13 @@ impl Universe {
                     }
                     if cell.energy > ICE_COLD {
                         next[idx].energy = next[idx].energy.saturating_sub(1);
+                    }
+                    // A splinter is too small and too quick to freeze what it passes.
+                    if cell.flags & FLAG_SPLINTER != 0 {
+                        continue;
+                    }
+                    if cell.flags & FLAG_CRACKED != 0 && cell.age >= CRACK_HEALS {
+                        next[idx].flags &= !FLAG_CRACKED;
                     }
                     for nidx in neighbors {
                         let other = old[nidx];
@@ -3529,10 +3583,20 @@ impl Universe {
         };
         self.shake_flowers(x, y, old, next);
         let struck = self.sand_under(x, y, old, next);
+        let cracked = self.ice_under(x, y, next);
         for nidx in self.neighbor_indices(x, y) {
             // The strike spares the rest of its shower: a rock can have dropped this tick into a cell
             // that `old` still shows as air, moonwater or sand.
             if next[nidx].kind == Material::Meteor as u8 {
+                continue;
+            }
+            // Ice it lands on breaks, and gives fire no hold. A splinter flies on; and where one has just left,
+            // `old` still shows ice, which melted would be water out of nothing.
+            let ice = next[nidx].kind == Material::Ice as u8;
+            if (ice || old[nidx].kind == Material::Ice as u8) && (cracked.is_some() || !ice || next[nidx].flags & FLAG_SPLINTER != 0) {
+                continue;
+            }
+            if cracked.is_some() && old[nidx].is_empty() {
                 continue;
             }
             // Nor does it burn or fuse sand it is about to throw, or sand already flying past. The heat
@@ -3580,6 +3644,10 @@ impl Universe {
         }
         if let Some(ground) = struck {
             self.throw_sand(x, ground, old, next);
+        }
+        if let Some(ground) = cracked {
+            self.crack_ice(x, ground, next);
+            self.break_ice(x, ground, next);
         }
     }
 
@@ -3716,6 +3784,232 @@ impl Universe {
             return [(if self.chance(4) { 0 } else { away }, 1), (away, 1), (0, 1), STILL];
         }
         settle
+    }
+
+    /// The row of the ice a rock landing at (x, y) strikes, through the pebbles and stardust its shower left
+    /// on it and the splinters skating by. A piece still lying where it broke is ice yet.
+    fn ice_under(&self, x: i32, y: i32, next: &[Cell]) -> Option<i32> {
+        for ground in y + 1..=y + 4 {
+            if !self.in_bounds(x, ground) {
+                return None;
+            }
+            let cell = next[self.idx(x as u32, ground as u32)];
+            let ice = cell.kind == Material::Ice as u8;
+            let skating = ice && cell.flags & FLAG_SPLINTER != 0 && cell.age >= SPLINTER_GOES;
+            if is_pebble(cell) || cell.kind == Material::Stardust as u8 || skating {
+                continue;
+            }
+            return if ice { Some(ground) } else { None };
+        }
+        None
+    }
+
+    /// A star of cracks through the ice under a landing, one for all the rocks that land together.
+    fn crack_ice(&mut self, x: i32, ground: i32, next: &mut [Cell]) {
+        for cy in ground - 2..ground + 9 {
+            for cx in x - CRACK_SHARED..=x + CRACK_SHARED {
+                if !self.in_bounds(cx, cy) {
+                    continue;
+                }
+                let cell = next[self.idx(cx as u32, cy as u32)];
+                if cell.kind == Material::Ice as u8 && cell.flags & FLAG_CRACKED != 0 && cell.age < CRACK_FRESH {
+                    return;
+                }
+            }
+        }
+        for (ax, ay, steps) in CRACK_ARMS {
+            let steps = steps - 6 + (self.rand() % 12) as i32;
+            self.crack_arm((x, ground), (ax, ay), steps, 0, true, next);
+        }
+    }
+
+    /// One arm of the star, `late` steps out from the strike: straight for a few cells, then a kink, with one
+    /// fork. One that runs under the surface keeps to a sheet however thin; the others go through and stop.
+    fn crack_arm(&mut self, (x, y): (i32, i32), (ax, ay): (i32, i32), steps: i32, late: i32, forks: bool, next: &mut [Cell]) {
+        let (mut px, mut py) = (x * 100, y * 100);
+        let (mut kx, mut ky) = (ax, ay);
+        let fork = 5 + (self.rand() % 8) as i32;
+        for step in 0..steps {
+            if step % 4 == 0 {
+                kx = ax + ((self.rand() % 7) as i32 - 3) * 13;
+                ky = ay + ((self.rand() % 7) as i32 - 3) * 13;
+            }
+            px += kx;
+            py += ky;
+            let (cx, cy) = ((px + 50).div_euclid(100), (py + 50).div_euclid(100));
+            if cy < y {
+                py = y * 100;
+                continue;
+            }
+            let is_ice = |&row: &i32| self.cell_or_wall(cx, row, next).kind == Material::Ice as u8;
+            let back = if ay < CRACK_SHALLOW { CRACK_BENDS } else { 0 };
+            let Some(row) = (cy..=cy + CRACK_BENDS).find(is_ice).or_else(|| (cy - back..cy).rev().find(is_ice)) else {
+                // The strike itself may have opened the first few.
+                if step < 5 {
+                    continue;
+                }
+                return;
+            };
+            if row < cy {
+                ky = -ky.abs();
+            }
+            if row != cy {
+                py = row * 100;
+            }
+            let at = self.idx(cx as u32, row as u32);
+            if next[at].flags & FLAG_SPLINTER != 0 {
+                continue;
+            }
+            let wait = ((late + step) / CRACK_STEPS_A_TICK) as u16;
+            next[at].age = CRACK_SHOWS - wait;
+            next[at].flags |= FLAG_CRACKED;
+            if forks && ay < CRACK_SHALLOW && step > 4 && self.chance(CRACK_LOOSENS) {
+                self.loosen_ice(cx, y, ax > 0, wait, next);
+            }
+            if forks && step == fork {
+                let slant = if ay > CRACK_SHALLOW { ay * 4 / 10 } else { ay + 60 };
+                self.crack_arm((cx, row), (ax * 7 / 10, slant), steps * 45 / 100, late + step, false, next);
+            }
+        }
+    }
+
+    /// The bit of surface over a crack comes away just after the crack has gone by.
+    fn loosen_ice(&mut self, x: i32, ground: i32, east: bool, wait: u16, next: &mut [Cell]) {
+        for cy in ground - 2..=ground + 2 {
+            if !self.in_bounds(x, cy) {
+                continue;
+            }
+            let at = self.idx(x as u32, cy as u32);
+            if next[at].kind != Material::Ice as u8 {
+                continue;
+            }
+            let bare = !self.in_bounds(x, cy - 1) || lies_loose(next[self.idx(x as u32, (cy - 1) as u32)]);
+            if bare && next[at].flags & FLAG_SPLINTER == 0 {
+                next[at].age = SPLINTER_GOES - 3 - wait - (self.rand() % 3) as u16;
+                next[at].flags = splinter_flags(next[at].flags, east);
+            }
+            return;
+        }
+    }
+
+    /// The pieces the strike itself breaks off, marked where they lie. As with sand, a column is broken from
+    /// its top, and not at all under anything that is not loose.
+    fn break_ice(&mut self, x: i32, ground: i32, next: &mut [Cell]) {
+        let side = if self.tick_count % 2 == 0 { 1 } else { -1 };
+        let last = ICE_BROKEN.len() as i32 - 1;
+        for step in 0..=last * 2 {
+            let off = (step + 1) / 2;
+            if off == last && self.chance(2) {
+                continue;
+            }
+            let dx = if step % 2 == 1 { side * off } else { -side * off };
+            let mut left = ICE_BROKEN[off as usize];
+            for cy in ground - 3..=ground + 5 {
+                if !self.in_bounds(x + dx, cy) {
+                    continue;
+                }
+                let at = self.idx((x + dx) as u32, cy as u32);
+                if next[at].kind != Material::Ice as u8 {
+                    if left == ICE_BROKEN[off as usize] && lies_loose(next[at]) {
+                        continue;
+                    }
+                    break;
+                }
+                if next[at].flags & FLAG_SPLINTER != 0 {
+                    continue;
+                }
+                if left == 0 {
+                    break;
+                }
+                let east = if dx == 0 { self.chance(2) } else { dx > 0 };
+                next[at].age = SPLINTER_GOES - 7 - off as u16 - (self.rand() % 4) as u16;
+                next[at].flags = splinter_flags(next[at].flags, east);
+                left -= 1;
+            }
+        }
+    }
+
+    fn cell_or_wall(&self, x: i32, y: i32, cells: &[Cell]) -> Cell {
+        if self.in_bounds(x, y) {
+            cells[self.idx(x as u32, y as u32)]
+        } else {
+            Cell::new(Material::Wall as u8, 0, 0)
+        }
+    }
+
+    /// A splinter of ice: it lies where it broke, then hops out of the dent and skates away over the ice,
+    /// slower and slower, and is ice again where it stops. Off an edge it drops. On anything but ice it grates
+    /// to a stop and melts to a drop, or one splinter in a garden or a pond would freeze it.
+    fn skate_splinter(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        if next[idx].kind != Material::Ice as u8 || cell.age < SPLINTER_GOES {
+            return;
+        }
+        if cell.age == SPLINTER_GOES {
+            next[idx].age = SPLINTER_GOES + 1 + (self.rand() % SPLINTER_STARTS as u32) as u16;
+            return;
+        }
+        let (x, y) = self.xy(idx);
+        let away = if cell.flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        let is_ice = |c: Cell| c.kind == Material::Ice as u8;
+        let above = self.cell_or_wall(x, y - 1, next);
+        let below = self.cell_or_wall(x, y + 1, next);
+        let settled = !below.is_empty() && !(is_ice(below) && below.flags & FLAG_SPLINTER != 0);
+        let ahead_open = self.cell_or_wall(x + away, y, next).is_empty();
+        // Under other ice with no way out it waits its turn, and in the end stays. Not over a gap, or the ice
+        // it holds up roofs a hole.
+        if is_ice(above) && !ahead_open && !below.is_empty() {
+            next[idx].age = cell.age;
+            if settled && self.chance(BURIED_SPLINTER_STAYS) {
+                next[idx].flags &= !(FLAG_SPLINTER | FLAG_DRIFT_EAST);
+            }
+            return;
+        }
+        if cell.age >= SPLINTER_SLOWS && is_water_like(below.kind) {
+            next[idx] = Cell::new(Material::Water as u8, cell.variant, ICE_TEMP);
+            return;
+        }
+        let pace = if below.is_empty() || cell.age < SPLINTER_SLOWS {
+            2
+        } else if cell.age < SPLINTER_DRAGS {
+            1
+        } else if cell.age < SPLINTER_STOPS {
+            (cell.age & 1) as i32
+        } else {
+            if is_ice(below) && settled {
+                next[idx].flags &= !(FLAG_SPLINTER | FLAG_DRIFT_EAST);
+            } else if settled && self.chance(SPLINTER_MELTS) {
+                next[idx] = Cell::new(Material::Water as u8, cell.variant, ICE_TEMP);
+            }
+            return;
+        };
+        let (mut cx, mut cy) = (x, y);
+        for _ in 0..pace {
+            let open = |dx: i32, dy: i32| self.cell_or_wall(cx + dx, cy + dy, next).is_empty();
+            let (down, out) = (open(0, 1), open(away, 1));
+            if down {
+                if out && (cell.age < SPLINTER_DRAGS || self.chance(SPLINTER_FALLS_OUT)) {
+                    cx += away;
+                }
+                cy += 1;
+            } else if open(away, 0) {
+                cx += away;
+            } else if open(0, -1) && open(away, -1) {
+                cx += away;
+                cy -= 1;
+            } else if open(0, -1) && cell.age < SPLINTER_CLIMBS {
+                cy -= 1;
+            } else {
+                next[idx].age = next[idx].age.max(SPLINTER_DRAGS);
+                break;
+            }
+        }
+        let under = self.cell_or_wall(cx, cy + 1, next);
+        if !is_ice(under) && !under.is_empty() {
+            next[idx].age = cell.age + SPLINTER_GRATES;
+        }
+        if (cx, cy) != (x, y) {
+            self.try_move(idx, cx, cy, cell, old, next, true);
+        }
     }
 
     /// A meteor occasionally sheds a spark from the cell it just left, flung straight down or
@@ -3963,6 +4257,10 @@ impl Universe {
         if target_next.kind == Material::Sand as u8 && target_next.flags & FLAG_THROWN != 0 {
             return false;
         }
+        // Nor a splinter of ice, for the same reason (`skate_splinter`).
+        if target_next.kind == Material::Ice as u8 && target_next.flags & FLAG_SPLINTER != 0 {
+            return false;
+        }
         // Nor oil oil, or a pour shrinks to a few dots within seconds. Its sink spares a slick:
         // only oil a spring poured fades (`OIL_SPRING_FADES`), and oil a player pours is kept.
         if moving_cell.kind == Material::Oil as u8 && target_next.kind == Material::Oil as u8 {
@@ -4205,6 +4503,11 @@ fn stops_gust(kind: u8) -> bool {
 /// A stone a meteor has only just left. See `PEBBLE_AGE`.
 fn is_pebble(cell: Cell) -> bool {
     cell.kind == Material::Stone as u8 && cell.age < PEBBLE_AGE
+}
+
+/// The flags of ice broken off as a splinter: it is still cosmic if it was, and its cracks are gone.
+fn splinter_flags(flags: u16, east: bool) -> u16 {
+    (flags & FLAG_COSMIC) | FLAG_SPLINTER | if east { FLAG_DRIFT_EAST } else { 0 }
 }
 
 /// What does not shelter the sand it lies on, or hangs over, from a landing. A rock still falling does: it is

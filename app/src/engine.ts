@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SAND_THROWN, SEED_FLYING, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SAND_THROWN, SEED_FLYING, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -200,6 +200,7 @@ class JsSandboxEngine implements SandboxEngine {
         const kind = old[idx];
         const cell = old.slice(idx, idx + CELL_STRIDE);
         if (kind === MATERIAL.Sand) this.sand(idx, x, y, cell, old, next);
+        if (kind === MATERIAL.Ice && readU16(cell, 6) & ICE_SPLINTER) this.skateSplinter(idx, x, y, cell, old, next);
         if (kind === MATERIAL.Soil) this.soil(idx, x, y, cell, old, next);
         if (kind === MATERIAL.Stone) this.stone(idx, x, y, cell, old, next);
         if (kind === MATERIAL.Water || kind === MATERIAL.Moonwater) this.liquid(idx, x, y, cell, old, next);
@@ -1220,8 +1221,13 @@ class JsSandboxEngine implements SandboxEngine {
     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
     this.shakeFlowers(x, y, old, next);
     const struck = this.sandUnder(x, y, old, next);
+    const cracked = this.iceUnder(x, y, next);
     for (const nidx of this.neighbors(x, y)) {
       if (next[nidx] === MATERIAL.Meteor) continue; // The strike spares the rest of its shower.
+      // Ice it lands on breaks, and gives fire no hold. See update_meteor.
+      const ice = next[nidx] === MATERIAL.Ice;
+      if ((ice || old[nidx] === MATERIAL.Ice) && (cracked >= 0 || !ice || readU16(next, nidx + 6) & ICE_SPLINTER)) continue;
+      if (cracked >= 0 && old[nidx] === MATERIAL.Empty) continue;
       // Nor does it burn or fuse sand it throws, or sand flying past. See update_meteor.
       if (next[nidx] === MATERIAL.Sand && old[nidx] !== MATERIAL.Glass && !(readU16(old, nidx + 6) & CELL_FLAG.Frozen) && (struck >= 0 || readU16(next, nidx + 6) & SAND_THROWN)) continue;
       if (old[nidx] === MATERIAL.Moonwater) {
@@ -1247,6 +1253,10 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
     if (struck >= 0) this.throwSand(x, struck, old, next);
+    if (cracked >= 0) {
+      this.crackIce(x, cracked, next);
+      this.breakIce(x, cracked, next);
+    }
   }
 
   // Mirrors Universe::sand_under: the row of the sand a landing strikes, or -1.
@@ -1333,6 +1343,177 @@ class JsSandboxEngine implements SandboxEngine {
     if (age < HOP_RUNS) return [[away, this.chance(3) ? -1 : 0], [away, 0]];
     if (age < HOP_FALLS) return [[this.chance(4) ? 0 : away, 1], [away, 1], [0, 1]];
     return settle;
+  }
+
+  // Mirrors Universe::ice_under: the row of the ice a landing strikes, or -1.
+  private iceUnder(x: number, y: number, next: Uint8Array) {
+    for (let ground = y + 1; ground <= y + 4; ground += 1) {
+      if (!this.inBounds(x, ground)) return -1;
+      const at = this.index(x, ground);
+      const ice = next[at] === MATERIAL.Ice;
+      const skating = ice && readU16(next, at + 6) & ICE_SPLINTER && readU16(next, at + 2) >= SPLINTER_GOES;
+      if (isPebble(next, at) || next[at] === MATERIAL.Stardust || skating) continue;
+      return ice ? ground : -1;
+    }
+    return -1;
+  }
+
+  // Mirrors Universe::crack_ice: a star of cracks, one for all the rocks that land together.
+  private crackIce(x: number, ground: number, next: Uint8Array) {
+    for (let cy = ground - 2; cy < ground + 9; cy += 1) {
+      for (let cx = x - CRACK_SHARED; cx <= x + CRACK_SHARED; cx += 1) {
+        if (!this.inBounds(cx, cy)) continue;
+        const at = this.index(cx, cy);
+        if (next[at] === MATERIAL.Ice && readU16(next, at + 6) & ICE_CRACKED && readU16(next, at + 2) < CRACK_FRESH) return;
+      }
+    }
+    for (const [ax, ay, steps] of CRACK_ARMS) this.crackArm(x, ground, ax, ay, steps - 6 + (this.rand() % 12), 0, true, next);
+  }
+
+  // Mirrors Universe::crack_arm, in hundredths of a cell so both engines round alike.
+  private crackArm(x: number, y: number, ax: number, ay: number, steps: number, late: number, forks: boolean, next: Uint8Array) {
+    let px = x * 100;
+    let py = y * 100;
+    let kx = ax;
+    let ky = ay;
+    const fork = 5 + (this.rand() % 8);
+    for (let step = 0; step < steps; step += 1) {
+      if (step % 4 === 0) {
+        kx = ax + ((this.rand() % 7) - 3) * 13;
+        ky = ay + ((this.rand() % 7) - 3) * 13;
+      }
+      px += kx;
+      py += ky;
+      const cx = Math.floor((px + 50) / 100);
+      const cy = Math.floor((py + 50) / 100);
+      if (cy < y) {
+        py = y * 100;
+        continue;
+      }
+      let row = cy;
+      while (row <= cy + CRACK_BENDS && this.kindOrWall(cx, row, next) !== MATERIAL.Ice) row += 1;
+      if (row > cy + CRACK_BENDS) {
+        const highest = ay < CRACK_SHALLOW ? cy - CRACK_BENDS : cy;
+        row = cy - 1;
+        while (row >= highest && this.kindOrWall(cx, row, next) !== MATERIAL.Ice) row -= 1;
+        if (row < highest) {
+          if (step < 5) continue; // The strike itself may have opened the first few.
+          return;
+        }
+        ky = -Math.abs(ky);
+      }
+      if (row !== cy) py = row * 100;
+      const at = this.index(cx, row);
+      if (readU16(next, at + 6) & ICE_SPLINTER) continue;
+      const wait = Math.floor((late + step) / CRACK_STEPS_A_TICK);
+      writeU16(next, at + 2, CRACK_SHOWS - wait);
+      writeU16(next, at + 6, readU16(next, at + 6) | ICE_CRACKED);
+      if (forks && ay < CRACK_SHALLOW && step > 4 && this.chance(CRACK_LOOSENS)) this.loosenIce(cx, y, ax > 0, wait, next);
+      if (forks && step === fork) {
+        const slant = ay > CRACK_SHALLOW ? Math.trunc((ay * 4) / 10) : ay + 60;
+        this.crackArm(cx, row, Math.trunc((ax * 7) / 10), slant, Math.trunc((steps * 45) / 100), late + step, false, next);
+      }
+    }
+  }
+
+  // Mirrors Universe::loosen_ice: the surface over a crack comes away just after it has gone by.
+  private loosenIce(x: number, ground: number, east: boolean, wait: number, next: Uint8Array) {
+    for (let cy = ground - 2; cy <= ground + 2; cy += 1) {
+      if (!this.inBounds(x, cy)) continue;
+      const at = this.index(x, cy);
+      if (next[at] !== MATERIAL.Ice) continue;
+      const bare = !this.inBounds(x, cy - 1) || liesLoose(next, this.index(x, cy - 1));
+      const flags = readU16(next, at + 6);
+      if (bare && !(flags & ICE_SPLINTER)) {
+        writeU16(next, at + 2, SPLINTER_GOES - 3 - wait - (this.rand() % 3));
+        writeU16(next, at + 6, splinterFlags(flags, east));
+      }
+      return;
+    }
+  }
+
+  // Mirrors Universe::break_ice: the pieces the strike itself breaks off, marked where they lie.
+  private breakIce(x: number, ground: number, next: Uint8Array) {
+    const side = this.ticks % 2 === 0 ? 1 : -1;
+    const last = ICE_BROKEN.length - 1;
+    for (let step = 0; step <= last * 2; step += 1) {
+      const off = Math.floor((step + 1) / 2);
+      if (off === last && this.chance(2)) continue;
+      const dx = step % 2 === 1 ? side * off : -side * off;
+      let left = ICE_BROKEN[off];
+      for (let cy = ground - 3; cy <= ground + 5; cy += 1) {
+        if (!this.inBounds(x + dx, cy)) continue;
+        const at = this.index(x + dx, cy);
+        if (next[at] !== MATERIAL.Ice) {
+          if (left === ICE_BROKEN[off] && liesLoose(next, at)) continue;
+          break;
+        }
+        const flags = readU16(next, at + 6);
+        if (flags & ICE_SPLINTER) continue;
+        if (left === 0) break;
+        const east = dx === 0 ? this.chance(2) : dx > 0;
+        writeU16(next, at + 2, SPLINTER_GOES - 7 - off - (this.rand() % 4));
+        writeU16(next, at + 6, splinterFlags(flags, east));
+        left -= 1;
+      }
+    }
+  }
+
+  private kindOrWall(x: number, y: number, cells: Uint8Array) {
+    return this.inBounds(x, y) ? cells[this.index(x, y)] : MATERIAL.Wall;
+  }
+
+  // Mirrors Universe::skate_splinter: a splinter of ice, from where it broke to where it stops.
+  private skateSplinter(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+    const age = readU16(cell, 2);
+    if (next[idx] !== MATERIAL.Ice || age < SPLINTER_GOES) return;
+    if (age === SPLINTER_GOES) {
+      writeU16(next, idx + 2, SPLINTER_GOES + 1 + (this.rand() % SPLINTER_STARTS));
+      return;
+    }
+    const away = readU16(cell, 6) & CELL_FLAG.DriftEast ? 1 : -1;
+    const open = (cx: number, cy: number) => this.kindOrWall(cx, cy, next) === MATERIAL.Empty;
+    const comesToRest = () => writeU16(next, idx + 6, readU16(next, idx + 6) & ~(ICE_SPLINTER | CELL_FLAG.DriftEast));
+    const below = this.kindOrWall(x, y + 1, next);
+    const settled = below !== MATERIAL.Empty && !(below === MATERIAL.Ice && readU16(next, this.index(x, y + 1) + 6) & ICE_SPLINTER);
+    if (this.kindOrWall(x, y - 1, next) === MATERIAL.Ice && !open(x + away, y) && below !== MATERIAL.Empty) {
+      writeU16(next, idx + 2, age);
+      if (settled && this.chance(BURIED_SPLINTER_STAYS)) comesToRest();
+      return;
+    }
+    if (age >= SPLINTER_SLOWS && waterLike(below)) {
+      writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP);
+      return;
+    }
+    let pace = age & 1;
+    if (below === MATERIAL.Empty || age < SPLINTER_SLOWS) pace = 2;
+    else if (age < SPLINTER_DRAGS) pace = 1;
+    else if (age >= SPLINTER_STOPS) {
+      if (below === MATERIAL.Ice && settled) comesToRest();
+      else if (settled && this.chance(SPLINTER_MELTS)) writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP);
+      return;
+    }
+    let cx = x;
+    let cy = y;
+    for (let step = 0; step < pace; step += 1) {
+      if (open(cx, cy + 1)) {
+        if (open(cx + away, cy + 1) && (age < SPLINTER_DRAGS || this.chance(SPLINTER_FALLS_OUT))) cx += away;
+        cy += 1;
+      } else if (open(cx + away, cy)) {
+        cx += away;
+      } else if (open(cx, cy - 1) && open(cx + away, cy - 1)) {
+        cx += away;
+        cy -= 1;
+      } else if (open(cx, cy - 1) && age < SPLINTER_CLIMBS) {
+        cy -= 1;
+      } else {
+        writeU16(next, idx + 2, Math.max(readU16(next, idx + 2), SPLINTER_DRAGS));
+        break;
+      }
+    }
+    const under = this.kindOrWall(cx, cy + 1, next);
+    if (under !== MATERIAL.Ice && under !== MATERIAL.Empty) writeU16(next, idx + 2, age + SPLINTER_GRATES);
+    if (cx !== x || cy !== y) this.move(idx, cx, cy, cell, old, next);
   }
 
   // A meteor occasionally sheds a spark from the cell it just left, flung straight down or
@@ -1559,8 +1740,8 @@ class JsSandboxEngine implements SandboxEngine {
 
   private ice(idx: number, x: number, y: number, old: Uint8Array, next: Uint8Array) {
     const neighbors = this.neighbors(x, y);
-    // Whole-arm melt: any hot neighbor thaws the ice before it can freeze anything.
-    if (neighbors.some((nidx) => HOT_MATERIALS.includes(old[nidx] as (typeof HOT_MATERIALS)[number]))) {
+    // Whole-arm melt: any hot neighbor thaws the ice before it can freeze anything, except a rock falling past.
+    if (neighbors.some((nidx) => old[nidx] !== MATERIAL.Meteor && HOT_MATERIALS.includes(old[nidx] as (typeof HOT_MATERIALS)[number]))) {
       writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 70);
       return;
     }
@@ -1571,6 +1752,9 @@ class JsSandboxEngine implements SandboxEngine {
       return;
     }
     if (warmth > ICE_COLD) writeU16(next, idx + 4, Math.max(0, readU16(next, idx + 4) - 1));
+    const flags = readU16(old, idx + 6);
+    if (flags & ICE_SPLINTER) return; // Too small and too quick to freeze what it passes.
+    if (flags & ICE_CRACKED && readU16(old, idx + 2) >= CRACK_HEALS) writeU16(next, idx + 6, readU16(next, idx + 6) & ~ICE_CRACKED);
     for (const nidx of neighbors) {
       const other = old[nidx];
       if (other === MATERIAL.Water && readU16(old, nidx + 4) <= ICE_TEMP && this.chance(ICE_FREEZES_WATER)) {
@@ -2338,6 +2522,8 @@ class JsSandboxEngine implements SandboxEngine {
     if (next[target] === MATERIAL.Meteor) return false;
     // Nor sand in flight — see Universe::try_move.
     if (next[target] === MATERIAL.Sand && readU16(next, target + 6) & SAND_THROWN) return false;
+    // Nor a splinter of ice — see Universe::try_move.
+    if (next[target] === MATERIAL.Ice && readU16(next, target + 6) & ICE_SPLINTER) return false;
     if (movingCell[0] === MATERIAL.Oil && next[target] === MATERIAL.Oil) return false;
     // A gas never deletes a gas — see Universe::try_move.
     if (isGas(movingCell[0]) && isGas(next[target])) return false;
@@ -2563,6 +2749,22 @@ const SAND_HOPS = 104;
 const HOP_CLIMBS = 106;
 const HOP_RUNS = 110;
 const HOP_FALLS = 140;
+const ICE_BROKEN: readonly number[] = [2, 2, 1, 1];
+const SPLINTER_GOES = 40;
+const SPLINTER_STARTS = 7;
+const SPLINTER_CLIMBS = 48;
+const SPLINTER_SLOWS = 50;
+const SPLINTER_DRAGS = 64;
+const SPLINTER_STOPS = 78;
+const SPLINTER_GRATES = 6;
+const CRACK_ARMS: readonly (readonly [number, number, number])[] = [[-100, 16, 34], [100, 16, 34], [-100, 60, 22], [100, 60, 22], [25, 100, 16]];
+const CRACK_SHALLOW = 50;
+const CRACK_STEPS_A_TICK = 3;
+const CRACK_BENDS = 3;
+const CRACK_SHOWS = 1000;
+const CRACK_HEALS = 1150;
+const CRACK_FRESH = 1024;
+const CRACK_SHARED = 12;
 const HUSK_FACES: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]];
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
@@ -2570,6 +2772,10 @@ const METEOR_GLASSES_SAND = 2;
 const PIT_STAYS_SAND = 4;
 const THROWN_SAND_LANDS = 4;
 const BURIED_SAND_LATE = 6;
+const CRACK_LOOSENS = 4;
+const BURIED_SPLINTER_STAYS = 60;
+const SPLINTER_FALLS_OUT = 3;
+const SPLINTER_MELTS = 60;
 const METEOR_TRAIL_SPARKS = 3;
 const ROCKET_SWAYS = 3;
 const ROCKET_SHEDS_SPARK = 3;
@@ -2854,6 +3060,11 @@ function isPebble(cells: Uint8Array, idx: number) {
 function liesLoose(cells: Uint8Array, idx: number) {
   const kind = cells[idx];
   return kind === MATERIAL.Empty || isGas(kind) || isMote(kind) || isPebble(cells, idx) || kind === MATERIAL.Fire || kind === MATERIAL.Spark;
+}
+
+// Mirrors splinter_flags in lib.rs.
+function splinterFlags(flags: number, east: boolean) {
+  return (flags & CELL_FLAG.Cosmic) | ICE_SPLINTER | (east ? CELL_FLAG.DriftEast : 0);
 }
 
 // Mirrors is_mote: pollen and stardust, which float on a pond instead of sinking.

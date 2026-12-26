@@ -24,7 +24,7 @@ const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
 const { createFallbackEngine, BLOOM_SHAPES, MUSHROOM_SHAPES, SEED_HEADS } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise.
-const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, POLLEN_HUSK, SAND_THROWN } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SAND_THROWN } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -2104,6 +2104,64 @@ const scenarios = [
       if (seen.dabKept !== seen.had) return `the small dab left ${seen.dabKept} grains of ${seen.had}`;
       if (Math.abs(seen.kept - seen.had) > 12) return `${seen.kept} grains left of ${seen.had}`;
       return seen.most >= 40 ? null : `only ${seen.most} in the air at once (floor 40)`;
+    },
+  },
+  {
+    // A sheet of ice between a pond and a cliff. A small dab, then showers on the same spot, one of them into the
+    // splinters of the other; on the cliff's edge; on an old stone path, which shelters its ice; and on a thin
+    // ragged sheet below the cliff, where the long cracks have to turn back up.
+    name: "a landing on ice cracks it and sends splinters skating",
+    w: 150, h: 84, seed: 92, ticks: 1000,
+    paint(p) {
+      for (let x = 0; x < 150; x += 2) p(x, 82, 1, M.Wall);
+      for (let y = 48; y <= 80; y += 2) for (let x = 0; x <= 108; x += 2) p(x, y, 1, M.Wall);
+      for (let y = 34; y <= 46; y += 2) { p(1, y, 1, M.Wall); p(29, y, 1, M.Wall); }
+      for (let y = 38; y <= 46; y++) for (let x = 3; x <= 27; x++) p(x, y, 0, M.Water);
+      for (let y = 34; y <= 46; y++) for (let x = 31; x <= 106; x++) p(x, y, 0, M.Ice);
+      for (let x = 112; x < 150; x++) for (let y = x % 2 ? 65 : 64; y <= 68; y++) p(x, y, 0, M.Ice);
+    },
+    act(p, t) {
+      if (t === 60) p(60, 8, 1, M.Meteor);
+      if (t === 260) p(50, 8, 4, M.Meteor, 55);
+      if (t === 272) p(50, 8, 4, M.Meteor, 55);
+      if (t === 340 || t === 400) p(t === 340 ? 124 : 138, 48, 0, M.Meteor);
+      if (t === 440) p(97, 8, 4, M.Meteor, 55);
+      if (t === 560) for (let x = 60; x <= 84; x++) for (let y = 30; y <= 32; y++) p(x, y, 0, M.Stone);
+      if (t === 860) p(72, 8, 1, M.Meteor);
+    },
+    observe(seen, cells, w, h, tick) {
+      seen.skated ??= [0, 0]; seen.over ??= 0; seen.melted ??= 0; seen.path ??= 0;
+      const prev = seen.prev;
+      let ice = 0, loose = 0, cracks = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        const x = (o / STRIDE) % w;
+        if (cells[o] === M.Water && prev?.[o] === M.Ice && prev[o + 6] & ICE_SPLINTER && x < 30) seen.melted++;
+        if (cells[o] !== M.Ice) continue;
+        ice++;
+        const age = cells[o + 2] | (cells[o + 3] << 8);
+        if (cells[o + 6] & ICE_CRACKED && age >= 1000) cracks++;
+        if (tick > 860 && x >= 62 && x <= 82 && cells[o + 6] & (ICE_CRACKED | ICE_SPLINTER)) seen.path++;
+        if (!(cells[o + 6] & ICE_SPLINTER)) continue;
+        loose++;
+        if (prev && prev[o] === 0) seen.skated[cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0]++;
+        if (x > 112) seen.over++;
+      }
+      seen.most = Math.max(seen.most ?? 0, loose);
+      seen.cracks = Math.max(seen.cracks ?? 0, cracks);
+      if (tick === 59) seen.had = ice;
+      if (tick === 250) { seen.dabKept = ice; seen.healed = cracks === 0; }
+      seen.prev = cells.slice();
+    },
+    expect(seen) {
+      delete seen.prev;
+      if (seen.cracks < 60) return `only ${seen.cracks} cells of crack at once (floor 60)`;
+      if (!seen.healed) return "the first star never healed";
+      if (Math.min(...seen.skated) < 200) return `cells skated west and east: ${seen.skated.join(" and ")} (floor 200 each)`;
+      if (!seen.over) return "none went over the cliff";
+      if (!seen.melted) return "none reached the pond and melted";
+      if (seen.path) return "the stone path did not shelter the ice under it";
+      if (seen.dabKept < seen.had - 6) return `the small dab left ${seen.dabKept} cells of ice of ${seen.had}`;
+      return seen.most >= 60 ? null : `only ${seen.most} splinters at once (floor 60)`;
     },
   },
   {

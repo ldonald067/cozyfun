@@ -169,7 +169,7 @@ export function grid(cells, w, h) {
   };
   return {
     w, h, cells, size,
-    kindOf, energyAt: (i) => u16(i, 4), hasFlag: isFlagged,
+    kindOf, ageAt: (i) => u16(i, 2), energyAt: (i) => u16(i, 4), hasFlag: isFlagged,
     kindAt: (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : cells[(y * w + x) * STRIDE]),
     xyOf: (i) => [i % w, Math.floor(i / w)],
     count: (kind) => collect((i) => kindOf(i) === kind).length,
@@ -2316,6 +2316,27 @@ export const CHECKS = [
       memo.flew ||= flying;
       if (!memo.flew || flying) return [];
       return before.all(M.Sand).filter((i) => g.kindOf(i) === M.Empty);
+    } },
+  { m: "Meteor", covers: "meteor.impacts", role: "cracks the ice it lands on", w: 110, h: 60, seed: 189, ticks: 300,
+    // A sheet of ice from the brush and one default dab on it. The witness is the star once it shows, counted when
+    // it has run a dozen cells out to each side of the landing.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); p(x, 51, 3, M.Ice); } },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g) => {
+      const star = g.all(M.Ice).filter((i) => g.hasFlag(i, F.Bedded) && g.ageAt(i) >= 1000);
+      return star.some((i) => i % g.w <= 43) && star.some((i) => i % g.w >= 67) ? star : [];
+    } },
+  { m: "Meteor", covers: "meteor.impacts", role: "sends splinters of the ice skating away over it", w: 110, h: 60, seed: 190, ticks: 300,
+    // The scene above. The witness is splinters on top of the sheet, a dozen cells or more from the landing and
+    // still going away from it, once some have gone each way.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 57, 1, M.Wall); p(x, 51, 3, M.Ice); } },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const off = g.all(M.Ice).filter((i) => i < 48 * g.w && Math.abs((i % g.w) - 55) >= 12
+        && g.hasFlag(i, F.Windborne) && g.hasFlag(i, F.DriftEast) === (i % g.w >= 55));
+      memo.sides ??= new Set();
+      for (const i of off) memo.sides.add(i % g.w >= 55);
+      return memo.sides.size === 2 ? off : [];
     } },
   { m: "Meteor", covers: "meteor.vitrifies", role: "vitrifies nearby sand on impact", w: 30, h: 34, seed: 121, ticks: 900,
     paint: (p) => { p(15, 28, 6, M.Sand); p(15, 5, 1, M.Meteor); p(21, 5, 1, M.Meteor); p(9, 5, 1, M.Meteor); },

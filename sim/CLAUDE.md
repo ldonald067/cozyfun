@@ -32,7 +32,8 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
     was already there);
   - a mote (pollen, stardust) never overwrites water;
   - nothing overwrites a falling meteor;
-  - nothing overwrites sand a meteor threw, until it lands (`FLAG_THROWN`).
+  - nothing overwrites sand a meteor threw, until it lands (`FLAG_THROWN`), nor a splinter of ice until it stops
+    (`FLAG_SPLINTER`).
 - **Never conserve a liquid that has no sink**, or its spring floods the tray (an oil spring
   without one filled a third of the board). Each conserved liquid has its own: moving water
   throws mist (`MIST_ODDS`), deep lava cools (`LAVA_DEEP_COOLS`), so a lava spring seals itself
