@@ -6532,7 +6532,7 @@ fn a_splash_is_not_boiled_away_or_dyed_in_the_air() {
                     }
                 }
                 set_cell_state(&mut u, 12, 12, beside, 0, energy, 0);
-                u.splashes.push(Splash { x: 12, y: 12, beat: 6, lava: false, reach: [6, 5], dug: 0, big: false, sprung: false, waiting: Vec::new() });
+                u.splashes.push(Splash { x: 12, y: 12, beat: 6, lava: false, size: 0, reach: [6, 5], dug: 0, big: false, sprung: false, waiting: Vec::new() });
                 u.tick();
                 changed += count_kind(&u, Material::Moonwater) + usize::from(count_kind(&u, beside) == 0);
             }
@@ -6595,25 +6595,26 @@ fn a_landing_in_lava_throws_up_blobs_and_then_a_big_one() {
                 }
                 lumps = lumps.max(u.cells.iter().filter(|c| c.kind == Material::Lava as u8 && !is_airborne(**c) && c.flags & FLAG_LUMP != 0).count());
             }
-            let floors = if shower { (90, 14, 145, 32, 48, 84, 28) } else { (78, 11, 68, 21, 32, 58, 21) };
+            let floors = if shower { (66, 16, 138, 33, 48, 96, 29) } else { (66, 11, 82, 22, 33, 78, 22) };
             let what = format!("seed {seed}, shower {shower}: crown {crown:?}, blobs {blobs:?}, big {big:?}, {lumps} lumps");
             assert!(crown.0 >= floors.0 && crown.1 >= floors.1 && crown.2 >= 20 && crown.3 >= 20, "{what}");
             assert!(blobs.0 >= floors.2 && blobs.1 >= floors.3 && blobs.2 >= floors.4 && blobs.3 >= floors.4, "{what}");
-            assert!(big.0 >= floors.5 && big.1 >= floors.6 && big.2 + big.3 <= 6, "{what}");
+            assert!(big.0 >= floors.5 && big.1 >= floors.6 && big.2 + big.3 <= 8, "{what}");
             assert!(lumps >= 30, "{what}");
             // All of it comes down, melts in and is lava again.
             assert!(in_the_air(&u).is_empty() && u.splashes.is_empty(), "seed {seed}: some of it hangs");
             assert!(u.cells.iter().all(|c| c.kind != Material::Lava as u8 || c.flags & FLAG_LUMP == 0), "seed {seed}: a blob never melts in");
             let kept = count_kind(&u, Material::Lava);
-            assert!(kept + 10 >= had, "{what}: {had} cells of lava became {kept}");
+            assert!(kept + 5 >= had, "{what}: {had} cells of lava became {kept}");
         }
     }
 }
 
-/// Lava four deep and a crack three wide hold no crown, nor does a pool something else falls in.
+/// However thin the lava is, a rock in it splashes. A crack three wide holds no crown, and nothing else that falls
+/// in throws any up.
 #[test]
-fn only_a_meteor_in_a_real_pool_of_lava_makes_a_splash() {
-    for (what, deep, wide) in [("four deep", 4, 100), ("three wide", 20, 2), ("a pool", 5, 100)] {
+fn only_a_meteor_in_a_pool_of_lava_makes_a_splash() {
+    for (what, deep, wide, splashes) in [("one deep", 1, 100, true), ("three wide", 20, 2, false), ("five wide", 20, 4, true), ("a pool", 5, 100, true)] {
         for falls in [Material::Meteor, Material::Stone, Material::Sand] {
             let mut u = lava_pool(5, deep, wide);
             set_cell(&mut u, 60, 58, falls);
@@ -6622,7 +6623,36 @@ fn only_a_meteor_in_a_real_pool_of_lava_makes_a_splash() {
                 u.tick();
                 splashed |= !u.splashes.is_empty() || !in_the_air(&u).is_empty();
             }
-            assert_eq!(splashed, falls == Material::Meteor && what == "a pool", "{falls:?} into {what}");
+            assert_eq!(splashed, falls == Material::Meteor && splashes, "{falls:?} into {what}");
+        }
+    }
+}
+
+/// A splash is as big as its pool is deep, up to what the rocks can throw.
+#[test]
+fn thinner_lava_throws_a_smaller_splash() {
+    for shower in [false, true] {
+        let mut before = (0, 0);
+        for deep in 1..=8 {
+            let mut u = lava_pool(4, deep, 100);
+            if shower {
+                u.paint(60, 20, 4, Material::Meteor as u8, 55);
+            } else {
+                set_cell(&mut u, 60, 58, Material::Meteor);
+            }
+            let (mut most, mut high, mut size) = (0, 0, 0);
+            for _ in 0..200 {
+                u.tick();
+                let air = in_the_air(&u);
+                (most, high) = (most.max(air.len()), high.max(air.iter().map(|a| a.1).max().unwrap_or(0)));
+                size = size.max(u.splashes.iter().map(|splash| splash.size).max().unwrap_or(0));
+            }
+            let what = format!("{deep} deep, shower {shower}: {most} up, {high} high, size {size}, after {before:?}");
+            assert_eq!(size, (deep as i32).min(if shower { LAVA_SHOWER } else { LAVA_ROCK }), "{what}");
+            if deep as i32 <= size {
+                assert!(high > before.1 && (most > before.0 || deep == 2), "{what}");
+            }
+            before = (most, high);
         }
     }
 }
@@ -6679,7 +6709,7 @@ fn thrown_lava_touches_nothing_on_its_way() {
                     }
                 }
                 set_cell_state(&mut u, 12, 12, Material::Lava, (LAVA_BIG_BLOB * SPRAY_ROWS * SPRAY_TICKS + 20) as u16, 0, flags);
-                u.splashes.push(Splash { x: 12, y: 12, beat: 20 + LAVA_BIG_LATE[0], lava: true, reach: [6, 6], dug: 0, big: false, sprung: false, waiting: Vec::new() });
+                u.splashes.push(Splash { x: 12, y: 12, beat: 20 + LAVA_BIG_LATE[0], lava: true, size: LAVA_ROCK, reach: [6, 6], dug: 0, big: false, sprung: false, waiting: Vec::new() });
                 u.tick();
                 let (whole, heat) = (count_kind(&u, beside), u.cells.iter().filter(|c| c.kind == beside as u8 && c.energy > starting_energy(beside as u8)).count());
                 changed += usize::from(whole != 15) + usize::from(heat > 0);
@@ -6689,36 +6719,102 @@ fn thrown_lava_touches_nothing_on_its_way() {
     }
 }
 
-/// On the bank it is rock with a scorched skin, and in the pool it is lava, even where the bed is bare. Lava at rest
-/// stays between the banks, where it lights nothing.
+/// A splash comes down inside its pool, however small that is, and costs it next to nothing, with no lava on the
+/// bank.
 #[test]
-fn thrown_lava_lands_as_rock_outside_the_pool() {
-    let mut scorched = 0;
-    for seed in 1..=8 {
-        for (wide, shower) in [(40, false), (40, true), (24, false), (64, true)] {
-            let mut u = lava_pool(seed, 10, wide);
-            let had = count_kind(&u, Material::Lava);
+fn a_splash_leaves_its_pool_the_lava_it_had() {
+    for (deep, wide) in [(1, 8), (1, 40), (2, 24), (3, 14), (3, 40), (5, 8), (6, 24), (10, 4), (10, 8), (10, 20), (10, 36), (10, 90)] {
+        for shower in [false, true] {
+            let mut lost = 0;
+            for seed in 1..=4 {
+                let run = |struck: bool| {
+                    let mut u = lava_pool(seed, deep, wide);
+                    if struck && shower {
+                        u.paint(60, 20, 4, Material::Meteor as u8, 55);
+                    } else if struck {
+                        set_cell(&mut u, 60, 58, Material::Meteor);
+                    }
+                    for tick in 0..200 {
+                        u.tick();
+                        // Thirty rocks on top of it do push some over the brim of a cup five wide.
+                        let bank = |i: usize| ((i % 120) as i32 - 60).abs() > wide as i32 / 2 && !(shower && wide == 4);
+                        let out = u.cells.iter().enumerate().find(|(i, c)| c.kind == Material::Lava as u8 && !is_airborne(**c) && bank(*i));
+                        assert!(out.is_none(), "seed {seed}, {deep} deep, {wide} wide, shower {shower}, tick {tick}: lava on the bank");
+                    }
+                    count_kind(&u, Material::Lava) as i32
+                };
+                lost += run(false) - run(true);
+            }
+            assert!(lost <= 4, "{deep} deep, {wide} wide, shower {shower}: four splashes cost {lost} cells of lava");
+        }
+    }
+}
+
+/// A splash is dug out of the pool that was struck, and not out of the next one over the wall between them.
+#[test]
+fn a_splash_takes_no_lava_from_the_pool_beside_it() {
+    for shower in [false, true] {
+        for seed in 1..=4 {
+            let mut u = lava_pool(seed, 10, 60);
+            for x in 66..69 {
+                for y in 50..70 {
+                    set_cell(&mut u, x, y, Material::Wall);
+                }
+            }
+            let beside = |u: &Universe| (69..91).flat_map(|x| (40..70).map(move |y| (x, y))).filter(|&(x, y)| kind_at(u, x, y) == Material::Lava as u8).count();
+            let had = beside(&u);
             if shower {
                 u.paint(60, 20, 4, Material::Meteor as u8, 55);
             } else {
                 set_cell(&mut u, 60, 58, Material::Meteor);
             }
-            let what = format!("seed {seed}, {wide} wide, shower {shower}");
-            for tick in 0..260 {
+            let mut most = 0;
+            for tick in 0..120 {
                 u.tick();
-                for (i, c) in u.cells.iter().enumerate() {
-                    let (x, y) = ((i % 120) as i32 - 60, (i / 120) as i32);
-                    let bank = x.abs() > wide as i32 / 2;
-                    assert!(c.kind != Material::Lava as u8 || is_airborne(*c) || !bank, "{what}, tick {tick}: lava on the bank at {x}, {y}");
-                }
+                most = most.max(in_the_air(&u).len());
+                assert_eq!(beside(&u), had, "seed {seed}, shower {shower}, tick {tick}: the pool beside it had {had}");
             }
-            let on_bank = |c: &(usize, &Cell)| ((c.0 % 120) as i32 - 60).abs() > wide as i32 / 2 && c.0 < 58 * 120;
-            scorched += u.cells.iter().enumerate().filter(on_bank).filter(|(_, c)| c.kind == Material::Stone as u8 && c.flags & FLAG_SCORCHED != 0).count();
-            let kept = count_kind(&u, Material::Lava);
-            assert!(kept * 100 >= had * 80, "{what}: {had} cells of lava became {kept}");
+            assert!(most >= 60, "seed {seed}, shower {shower}: only {most} in the air");
         }
     }
+}
+
+/// Lava that comes down on anything but its pool is rock with a scorched skin, here on a shelf over it.
+#[test]
+fn thrown_lava_lands_as_rock_outside_the_pool() {
+    let mut scorched = 0;
+    for seed in 1..=8 {
+        let mut u = lava_pool(seed, 10, 90);
+        for x in 78..100 {
+            set_cell(&mut u, x, 50, Material::Wall);
+        }
+        set_cell(&mut u, 60, 58, Material::Meteor);
+        for _ in 0..200 {
+            u.tick();
+        }
+        let shelf = &u.cells[..50 * 120];
+        assert!(shelf.iter().all(|c| c.kind != Material::Lava as u8), "seed {seed}: lava lies on the shelf");
+        let rock: Vec<_> = shelf.iter().filter(|c| c.kind == Material::Stone as u8).collect();
+        assert!(rock.iter().all(|c| c.flags & FLAG_SCORCHED != 0), "seed {seed}: rock with no scorch on it");
+        scorched += rock.len();
+    }
     assert!(scorched >= 40, "only {scorched} cells came down as rock");
+}
+
+/// A blob that has come down keeps its shape by the same bit that marks a whole shower's splash. Dug up again before
+/// it melts in, it goes where the splash that digs it says.
+#[test]
+fn a_blob_dug_up_again_keeps_to_its_new_splash() {
+    for big in [false, true] {
+        let mut u = lava_pool(3, 10, 60);
+        u.cells.iter_mut().filter(|c| c.kind == Material::Lava as u8).for_each(|c| c.flags |= FLAG_LUMP);
+        let size = if big { LAVA_SHOWER } else { LAVA_ROCK };
+        let splash = Splash { x: 60, y: 60, beat: 4, lava: true, size, reach: [30, 30], dug: 0, big, sprung: false, waiting: Vec::new() };
+        let mut next = u.cells.clone();
+        let flags = FLAG_AIRBORNE | if big { FLAG_BIG_SPLASH } else { 0 };
+        assert!(u.lift_splash(&splash, 1, (60, 50), 5, flags, &mut next));
+        assert_eq!(next[u.idx(60, 50)].flags & FLAG_BIG_SPLASH != 0, big);
+    }
 }
 
 /// A blob keeps its shape on the pool, where a heap of ordinary lava spreads, and then melts in.
@@ -6745,79 +6841,82 @@ fn a_blob_back_in_the_pool_melts_in_slowly() {
     }
 }
 
-/// The splash leans out only as far as its pool goes, but for the two blobs that may clear the bank.
+/// The splash leans out only as far as its pool goes, and in a wide one as far as it likes.
 #[test]
 fn a_splash_fits_the_pool_it_is_in() {
-    for (west, east) in [(9, 40), (14, 14), (40, 9), (40, 40)] {
-        let mut u = lava_pool(2, 20, 110);
-        for y in 58..82 {
-            for x in (0..60 - west).chain(61 + east..120) {
-                set_cell_state(&mut u, x as u32, y, Material::Stone, PEBBLE_AGE, 0, 0);
+    for shower in [false, true] {
+        let mut wide = [0, 0];
+        for (west, east) in [(5, 40), (9, 40), (14, 14), (40, 9), (55, 55)] {
+            let mut u = lava_pool(2, 20, 110);
+            for y in 58..82 {
+                for x in (0..60 - west).chain(61 + east..120) {
+                    set_cell_state(&mut u, x as u32, y, Material::Stone, PEBBLE_AGE, 0, 0);
+                }
             }
-        }
-        set_cell(&mut u, 60, 58, Material::Meteor);
-        let (mut widest, mut strays) = ([0, 0], 0);
-        for _ in 0..160 {
-            u.tick();
-            assert!(u.splashes.iter().all(|splash| splash.reach == [west, east]), "{:?} for a pool of {west} and {east}", u.splashes[0].reach);
-            for (x, _, part) in in_the_air(&u) {
-                if LAVA_STRAYS.contains(&part) {
-                    strays = strays.max(x.abs());
-                } else {
+            if shower {
+                u.paint(60, 20, 4, Material::Meteor as u8, 55);
+            } else {
+                set_cell(&mut u, 60, 58, Material::Meteor);
+            }
+            let mut widest = [0, 0];
+            for _ in 0..160 {
+                u.tick();
+                let banks = |splash: &Splash| [splash.reach[0] - splash.x + 60, splash.reach[1] + splash.x - 60];
+                assert!(u.splashes.iter().all(|splash| banks(splash) == [west, east]), "{:?} for a pool of {west} and {east}", banks(&u.splashes[0]));
+                for (x, _, _) in in_the_air(&u) {
                     widest = [widest[0].max(-x), widest[1].max(x)];
                 }
             }
+            // The round of a blob is up to three wide of its middle, which keeps two inside the bank.
+            assert!(widest[0] <= west + 1 && widest[1] <= east + 1, "shower {shower}: it leans {widest:?} over a pool of {west} and {east}");
+            wide = widest;
         }
-        let room = |wide: i32| wide.max(LAVA_CROWN_FOOT[0] + LAVA_CROWN + 1);
-        assert!(widest[0] <= room(west) && widest[1] <= room(east), "it leans {widest:?} over a pool of {west} and {east}");
-        assert!(strays >= 30, "the strays went only {strays}");
+        assert!(wide.iter().all(|&far| far >= 30), "shower {shower}: over a wide pool it leans only {wide:?}");
     }
 }
 
-/// Near a bank a blob with part of its place beyond the lava stays behind: half of one is a smear.
+/// Half a blob is only a bit of lava. All the blobs of a splash of a size go up, the big one with them, and a pool
+/// with too little lava for them throws a smaller one: only a puddle one deep can throw one blob without its twin.
 #[test]
 fn a_blob_goes_whole_or_not_at_all() {
     let (mut whole, mut stayed) = (0, 0);
-    for west in 4..12 {
-        let mut u = lava_pool(3, 20, 110);
-        for y in 58..82 {
-            for x in 0..60 - west {
-                set_cell_state(&mut u, x, y, Material::Stone, PEBBLE_AGE, 0, 0);
+    let middle = [(1, 4), (1, 8), (1, 30), (2, 14), (3, 8), (3, 60), (4, 4), (4, 40), (5, 14), (6, 8), (6, 24), (10, 4), (10, 14), (10, 60), (20, 4), (20, 100)];
+    let by_a_bank = [(4, 40, 16), (10, 60, -25), (10, 60, -26), (10, 60, 27), (20, 100, -45)];
+    for (deep, wide, off) in middle.into_iter().map(|(deep, wide)| (deep, wide, 0)).chain(by_a_bank) {
+        for shower in [false, true] {
+            let mut u = lava_pool(3, deep, wide);
+            if shower {
+                u.paint(60 + off, 20, 4, Material::Meteor as u8, 55);
+            } else {
+                set_cell(&mut u, (60 + off) as u32, 58, Material::Meteor);
             }
-        }
-        set_cell(&mut u, 60, 58, Material::Meteor);
-        let mut most = [0; 4];
-        for _ in 0..90 {
-            u.tick();
-            let thrown = |part: i32| {
-                let head = |c: &&Cell| is_airborne(**c) && c.kind == Material::Lava as u8 && {
-                    let place = c.age as i32 / SPRAY_TICKS;
-                    place / SPRAY_ROWS == LAVA_CROWN + part && lump_cell(LAVA_BLOBS[part as usize].3, place % SPRAY_ROWS).is_some()
+            let (mut most, mut size) = ([0; 7], 0);
+            for _ in 0..120 {
+                u.tick();
+                size = size.max(u.splashes.iter().map(|splash| splash.size).max().unwrap_or(0));
+                let mut now = [0; 7];
+                for c in u.cells.iter().filter(|c| is_airborne(**c) && c.kind == Material::Lava as u8 && Spray::of(**c).is_lump()) {
+                    now[(Spray::of(*c).part() - LAVA_CROWN) as usize] += 1;
+                }
+                most.iter_mut().zip(now).for_each(|(most, now)| *most = now.max(*most));
+            }
+            for (part, most) in most.into_iter().enumerate() {
+                let full = lump_cells(LAVA_BLOBS.get(part).map_or(LAVA_BIG_SIZE[(size == LAVA_SHOWER) as usize], |blob| blob.3));
+                // Now and then one finds something in its way.
+                assert!(most == 0 || most + 1 >= full, "{deep} deep, {wide} wide, {off} off its middle, shower {shower}: blob {part} went up as {most} cells of {full}");
+                let first = LAVA_THIN.get(size as usize - 1).map_or(0, |thin| thin.1 as usize);
+                let due = match part {
+                    6 => size >= 3,
+                    4 | 5 => size == LAVA_SHOWER,
+                    _ => size >= LAVA_ROCK || size > 1 && (first..first + 2).contains(&part),
                 };
-                u.cells.iter().filter(head).count() as i32
-            };
-            for (part, most) in most.iter_mut().enumerate() {
-                *most = thrown(part as i32).max(*most);
+                assert!(most > 0 || !due, "{deep} deep, {wide} wide, {off} off its middle, shower {shower}: blob {part} of a splash of size {size} stayed behind");
+                whole += usize::from(most > 0);
+                stayed += usize::from(most == 0);
             }
         }
-        for (part, most) in most.into_iter().enumerate() {
-            let full = lump_cells(LAVA_BLOBS[part].3);
-            assert!(most == 0 || most == full, "{west} from the bank: blob {part} went up as {most} cells of {full}");
-            whole += usize::from(most == full);
-            stayed += usize::from(most == 0);
-        }
     }
-    assert!(whole >= 16 && stayed >= 3, "{whole} whole and {stayed} left behind");
-    // The big one of a shower is wider than the narrowest pool, and still gets out of it whole.
-    let mut u = lava_pool(3, 20, 4);
-    u.paint(60, 20, 4, Material::Meteor as u8, 55);
-    let mut most = 0;
-    for _ in 0..120 {
-        u.tick();
-        assert!(u.splashes.iter().all(|splash| splash.big), "eight rocks and more make it a big one");
-        most = most.max(in_the_air(&u).iter().filter(|a| a.2 == LAVA_BIG_BLOB).count() as i32);
-    }
-    assert_eq!(most, lump_cells(LAVA_BIG_SIZE[1]), "the big blob in a pool five wide");
+    assert!(whole >= 70 && stayed >= 70, "{whole} whole and {stayed} left behind");
 }
 
 /// A splash is dug out from under what floats over it, but not from under lava on a pond, or water on lava.
@@ -6833,7 +6932,7 @@ fn a_splash_is_not_dug_from_under_the_other_liquid() {
         for x in 2..118 {
             set_cell(&mut u, x, 60, over);
         }
-        let splash = Splash { x: 60, y: 60, beat: 4, lava, reach: [57, 57], dug: 0, big: false, sprung: false, waiting: Vec::new() };
+        let splash = Splash { x: 60, y: 60, beat: 4, lava, size: LAVA_ROCK, reach: [57, 57], dug: 0, big: false, sprung: false, waiting: Vec::new() };
         let mut next = u.cells.clone();
         assert_eq!(u.lift_splash(&splash, 1, (60, 50), 5, FLAG_AIRBORNE, &mut next), dug, "{pool:?} from under {over:?}");
         let clear = u.is_clear((60, 62), (60, 50), lava, &next);

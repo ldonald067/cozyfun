@@ -243,31 +243,11 @@ class JsSandboxEngine implements SandboxEngine {
   // Mirrors Universe::strike_pond: a rock strikes a pond, or a pool of lava, at column x, at or near row y.
   private strikePond(x: number, near: number, lava: boolean, next: Uint8Array) {
     const y = this.pondTop(x, near, lava, next);
-    if (y < 0 || (lava && Array.from({ length: 9 }, (_, down) => y + down).filter((row) => this.stillAt(x, row, true, next)).length < LAVA_DEEP)) return;
-    if (this.isSplashing(x, y) || this.pondTop(x - 2, y, lava, next) < 0 || this.pondTop(x + 2, y, lava, next) < 0) return;
+    if (y < 0 || this.isSplashing(x, y) || this.pondTop(x - 2, y, lava, next) < 0 || this.pondTop(x + 2, y, lava, next) < 0) return;
     let rocks = 0;
     for (let cy = y - 34; cy <= y; cy += 1) {
       for (let cx = x - 12; cx <= x + 12; cx += 1) if (this.kindOrWall(cx, cy, next) === MATERIAL.Meteor) rocks += 1;
     }
-    const big = rocks >= SPLASH_SHOWER;
-    let waiting: Spray[] = [];
-    if (lava) {
-      // A blob goes whole or not at all: not up the face of a bank, which would scrape half of it off.
-      waiting = allMolten(big).filter((spray) => {
-        const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
-        const blob = part >= LAVA_CROWN && part < LAVA_BIG_BLOB;
-        return this.pondTop(x + root(spray) + (blob ? spray.way * LAVA_KEEPS : 0), y, lava, next) >= 0;
-      });
-    }
-    for (let sheet = 0; sheet < (lava ? 0 : SPRAY_RING); sheet += 1) {
-      for (let row = 0; row < sheetTall(sheet, big); row += 1) {
-        for (const way of [1, -1]) {
-          const spray = newSpray(sheet, row, big, way);
-          if ((spray.foot !== 0 || way === 1) && this.pondTop(x + spray.foot, y, lava, next) >= 0) waiting.push(spray);
-        }
-      }
-    }
-    if (!lava) waiting.sort((a, b) => b.up - a.up);
     let sprung = false;
     for (let idx = 0; idx < next.length; idx += CELL_STRIDE) if (next[idx] === MATERIAL.Wellspring) sprung = true;
     const reach = [-1, 1].map((way) => {
@@ -275,14 +255,66 @@ class JsSandboxEngine implements SandboxEngine {
       for (let off = 1; off < SPLASH_CALMS; off += 1) if (off - far <= LAVA_GAP && this.pondTop(x + way * off, y, lava, next) >= 0) far = off;
       return far;
     });
-    const splash: Splash = { x, y, beat: 0, lava, reach, big, dug: 0, sprung, waiting: [] };
-    splash.waiting = waiting.map((spray) => fit(splash, spray));
+    const splash: Splash = { x, y, beat: 0, lava, size: 0, reach, big: rocks >= SPLASH_SHOWER, dug: 0, sprung, waiting: [] };
+    if (lava) {
+      this.fillLava(splash, next);
+    } else {
+      for (let sheet = 0; sheet < SPRAY_RING; sheet += 1) {
+        for (let row = 0; row < sheetTall(sheet, splash.big); row += 1) {
+          for (const way of [1, -1]) {
+            const spray = newSpray(sheet, row, splash.big, way);
+            if ((spray.foot !== 0 || way === 1) && this.pondTop(x + spray.foot, y, lava, next) >= 0) splash.waiting.push(spray);
+          }
+        }
+      }
+      splash.waiting.sort((a, b) => b.up - a.up);
+    }
     this.splashes.push(splash);
+  }
+
+  // Mirrors Universe::fill_lava: as big a splash as a pool of lava is deep, and has lava for.
+  private fillLava(splash: Splash, next: Uint8Array) {
+    splash.size = Math.min(this.lavaDeep(splash.x, splash.y, next), splash.big ? LAVA_SHOWER : LAVA_ROCK);
+    for (;;) {
+      splash.big = splash.size === LAVA_SHOWER;
+      const goes = moltenGroups(splash.size)
+        .map((group) => group.map((spray) => fit(splash, spray)))
+        .filter(([spray]) => holds(splash, splash.x + spray.root, splash.y) && this.pondTop(splash.x + spray.root, splash.y, true, next) >= 0);
+      let left = this.lavaToThrow(splash, next);
+      if (splash.size > 1 && goes.filter(([spray]) => isLump(spray)).reduce((sum, group) => sum + group.length, 0) > left) {
+        splash.size -= 1;
+        continue;
+      }
+      for (const group of goes) {
+        if (isLump(group[0])) {
+          if (group.length > left) continue;
+          left -= group.length;
+        }
+        splash.waiting.push(...group);
+      }
+      return;
+    }
+  }
+
+  // Mirrors Universe::lava_to_throw: how much lava a splash can still dig, leaving the bed covered.
+  private lavaToThrow(splash: Splash, next: Uint8Array) {
+    const wide = bowlOf(splash)[0];
+    let can = 0;
+    for (let off = Math.max(-wide, -splash.reach[0]); off <= Math.min(wide, splash.reach[1]); off += 1) can += Math.max(0, this.lavaDeep(splash.x + off, splash.y, next) - (splash.size > 1 ? 1 : 0));
+    return can;
+  }
+
+  // Mirrors Universe::lava_deep: how deep the lava lies in a column, as far down as a splash digs.
+  private lavaDeep(x: number, y: number, next: Uint8Array) {
+    const top = this.pondTop(x, y, true, next);
+    let deep = 0;
+    while (top >= 0 && deep < LAVA_DUG && this.stillAt(x, top + deep, true, next)) deep += 1;
+    return deep;
   }
 
   private isSplashing(x: number, y: number) {
     return this.splashes.some((s) => {
-      const shared = s.big ? SPLASH_SHARED_BIG : SPLASH_SHARED;
+      const shared = s.big || s.lava ? SPLASH_SHARED_BIG : SPLASH_SHARED;
       return s.beat < SPLASH_FRESH && Math.abs(s.x - x) <= shared && Math.abs(s.y - y) <= shared;
     });
   }
@@ -304,7 +336,7 @@ class JsSandboxEngine implements SandboxEngine {
 
   // Mirrors Universe::pond_top: the row of a pond's surface in a column, if it is two deep there, or -1.
   private pondTop(x: number, near: number, lava: boolean, cells: Uint8Array) {
-    for (let y = near - 5; y <= near + 6; y += 1) if (this.stillAt(x, y, lava, cells)) return this.stillAt(x, y + 1, lava, cells) ? y : -1;
+    for (let y = near - 5; y <= near + 6; y += 1) if (this.stillAt(x, y, lava, cells)) return lava || this.stillAt(x, y + 1, lava, cells) ? y : -1;
     return -1;
   }
 
@@ -407,18 +439,33 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
     const waiting: Spray[] = [];
+    // The crown and the strings leave enough for the blobs still to come.
+    let spare = lava ? this.lavaToThrow(splash, next) - splash.waiting.filter(isLump).length : 0;
     for (const spray of splash.waiting) {
       const t = beat - spray.late;
       if (t >= 1 && spray.up <= 2 * spray.fall * t) continue; // It would be coming down by now.
       const up = sprayUp(spray, t);
       const cx = x + spray.foot + sprayOut(spray, t);
-      if (t < 1 || up < 1 || !this.isOpen(cx, y - up, next)) {
+      const mark = spray.mark + t;
+      const flags = base | (spray.way > 0 ? CELL_FLAG.DriftEast : 0);
+      const due = lava && isLump(spray);
+      // The crown lets go of its blobs: where it is in a blob's place, that much of it is the blob.
+      const there = due && t >= 1 && up >= 1 && this.inBounds(cx, y - up) ? this.index(cx, y - up) : -1;
+      if (there >= 0 && next[there] === MATERIAL.Lava && isAirborne(next, there) && !isLump(sprayOf(next, there))) {
+        writeU16(next, there + 2, mark);
+        writeU16(next, there + 6, (readU16(next, there + 6) & ~(BIG_SPLASH | CELL_FLAG.DriftEast)) | flags);
+        continue;
+      }
+      // Another cell of the lava can be there already. It steers itself, so it goes up beside it. See raise_splash.
+      const at = (lava ? SPRAY_BESIDE : [[0, 0]]).map(([dx, dy]) => [cx + dx, y - up + dy]).find(([nx, ny]) => this.isOpen(nx, ny, next));
+      if (t < 1 || up < 1 || !at || (lava && !due && spare <= 0)) {
         waiting.push(spray);
         continue;
       }
-      if (!this.isClear(x + (lava ? root(spray) : spray.foot), y, cx, y - up, lava, next)) continue;
+      if (!this.isClear(x + (lava ? spray.root : spray.foot), y, at[0], at[1], lava, next)) continue;
+      if (!due) spare -= 1;
       dug += 1;
-      if (!this.liftSplash(splash, dug, cx, y - up, spray.mark + t, base | (spray.way > 0 ? CELL_FLAG.DriftEast : 0), next)) waiting.push(spray);
+      if (!this.liftSplash(splash, dug, at[0], at[1], mark, flags, next)) waiting.push(spray);
     }
     splash.waiting = waiting;
     splash.dug = dug;
@@ -440,16 +487,17 @@ class JsSandboxEngine implements SandboxEngine {
   // Mirrors Universe::lift_splash: one cell of water or lava out of the bowl round a strike, up into the air.
   private liftSplash(splash: Splash, dug: number, toX: number, toY: number, mark: number, flags: number, next: Uint8Array) {
     if (!this.isOpen(toX, toY, next)) return false;
-    const { x, y, lava, big } = splash;
-    const bowl = !lava ? SPLASH_BOWL : big ? LAVA_BIG_BOWL : LAVA_BOWL;
+    const { x, y, lava, size } = splash;
+    const bowl = bowlOf(splash);
     for (let tries = 0; tries < (lava ? 24 : 12); tries += 1) {
       const cx = x + bowlColumn(bowl, dug + tries);
+      if (lava && !holds(splash, cx, y)) continue;
       for (let cy = y - 2; cy < y + (lava ? 11 : 8); cy += 1) {
-        if (this.stillAt(cx, cy, lava, next) && this.stillAt(cx, cy + 1, lava, next)) {
+        if (this.stillAt(cx, cy, lava, next) && ((lava && size === 1) || this.stillAt(cx, cy + 1, lava, next))) {
           const to = this.index(toX, toY);
           this.swapCells(this.index(cx, cy), to, next);
           writeU16(next, to + 2, mark);
-          writeU16(next, to + 6, readU16(next, to + 6) | flags);
+          writeU16(next, to + 6, (readU16(next, to + 6) & ~BIG_SPLASH) | flags);
           return true;
         }
         if (!this.inBounds(cx, cy) || !givesWay(next, this.index(cx, cy), lava)) break;
@@ -498,8 +546,9 @@ class JsSandboxEngine implements SandboxEngine {
       let from: { splash: Splash; dx: number; dy: number } | null = null;
       for (const splash of this.splashes) {
         if (!splash.lava || splash.beat !== t + spray.late) continue;
-        const dx = splash.x + spray.foot + sprayOut(fit(splash, spray), t) - x;
-        if (!from || Math.abs(dx) < Math.abs(from.dx)) from = { splash, dx, dy: splash.y - sprayUp(spray, t) - y };
+        const flies = fit(splash, spray);
+        const dx = splash.x + flies.foot + sprayOut(flies, t) - x;
+        if (!from || Math.abs(dx) < Math.abs(from.dx)) from = { splash, dx, dy: splash.y - sprayUp(flies, t) - y };
       }
       const { dx, dy } = from ?? { dx: 0, dy: 0 };
       const steps = Math.max(Math.abs(dx), Math.abs(dy));
@@ -536,18 +585,19 @@ class JsSandboxEngine implements SandboxEngine {
 
   // Mirrors Universe::land_lava: in the pool it is lava again, and anywhere else a skin of rock closes over it.
   private landLava(idx: number, from: Splash | null, next: Uint8Array) {
-    const column = (idx / CELL_STRIDE) % this.w;
+    const x = (idx / CELL_STRIDE) % this.w;
     const top = Math.floor(idx / CELL_STRIDE / this.w);
-    let rests = top;
+    let y = top;
     for (let row = top + 1; ; row += 1) {
-      const at = this.inBounds(column, row) ? this.index(column, row) : -1;
-      if (this.isOpen(column, row, next)) rests = row;
+      const at = this.inBounds(x, row) ? this.index(x, row) : -1;
+      if (this.isOpen(x, row, next)) y = row;
       else if (at < 0 || isStill(next, at, true) || !(liesLoose(next, at) || isAirborne(next, at) || next[at] === MATERIAL.Meteor)) break;
     }
-    const [x, y] = this.tumble(column, rests, next);
     const to = this.index(x, y);
     this.swapCells(idx, to, next);
-    const pool = from && holds(from, x, y + 1) ? from : null;
+    const under = this.inBounds(x, y + 1) ? this.index(x, y + 1) : -1;
+    const rubble = under >= 0 && (liesLoose(next, under) || next[under] === MATERIAL.Lava) ? LAVA_HEAP : 0;
+    const pool = from && holds(from, x, y + 1 + rubble) ? from : null;
     if (!pool && !this.stillAt(x, y + 1, true, next)) {
       writeCellBytes(next, to, MATERIAL.Stone, next[to + 1], 0, 0, CELL_FLAG.Scorched);
       return;
@@ -572,19 +622,6 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
     this.swapCells(to, best.at, next);
-  }
-
-  // Mirrors Universe::tumble: off a heap to the lowest ground within two columns.
-  private tumble(x: number, y: number, next: Uint8Array): [number, number] {
-    let best: [number, number] = [x, y];
-    for (const way of [1, -1]) {
-      for (const cx of [x + way, x + 2 * way]) {
-        if (!this.isOpen(cx, y, next)) break;
-        const cy = this.lowestOpen(cx, y, next);
-        if (cy > y + 1 && cy > best[1]) best = [cx, cy];
-      }
-    }
-    return best;
   }
 
   // Mirrors Universe::run_ring: one cell of the ring, running out over the pond to the bank.
@@ -3228,8 +3265,8 @@ const LAVA_NECK: readonly number[] = [1, 9, 25];
 const LAVA_NECK_TALL = 34;
 const LAVA_FOOT = 30;
 const LAVA_STRING_FOOT = 50;
-const LAVA_STRAYS: readonly number[] = [LAVA_CROWN + 2, LAVA_CROWN + 3];
 const LAVA_KEEPS = 2;
+const LAVA_LATER = 4;
 const LAVA_HEAP = 4;
 const LAVA_EDGE = 9;
 const LAVA_GAP = 3;
@@ -3237,9 +3274,18 @@ const LAVA_FALL = 4;
 const LAVA_BLOB_FALL = 6;
 const LAVA_BOWL: readonly number[] = [11, 10, 9, 8, 7, 6, 4, 2];
 const LAVA_BIG_BOWL: readonly number[] = [14, 13, 12, 11, 10, 9, 8, 6, 3];
-const LAVA_DEEP = 5;
+const LAVA_ROCK = 5;
+const LAVA_SHOWER = 6;
+const LAVA_DUG = 9;
+const LAVA_THIN: readonly (readonly [number, number, number, number, number])[] = [
+  [78, 2, 0, 0, 0], [96, 2, 1, 6, 0], [88, 0, 2, 9, 9], [94, 0, 3, 12, 16]
+];
+const LAVA_FAR: readonly number[] = [2, 2, 0, 0, 2, 4];
+const LAVA_THIN_BOWL: readonly number[] = [14];
+const LAVA_THIN_STRING = 6;
 const LUMP_HOLDS = 60;
 const LUMP_VARIES = 8;
+const SPRAY_BESIDE: readonly (readonly [number, number])[] = [[0, 0], [0, -1], [1, 0], [-1, 0], [0, 1]];
 const HUSK_FACES: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]];
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
@@ -3514,8 +3560,8 @@ function waterLike(kind: number) {
 }
 
 // Mirrors Splash and Spray in lib.rs.
-type Splash = { x: number; y: number; beat: number; lava: boolean; reach: readonly number[]; big: boolean; dug: number; sprung: boolean; waiting: Spray[] };
-type Spray = { mark: number; late: number; way: number; foot: number; rise: number; up: number; out: number; fall: number };
+type Splash = { x: number; y: number; beat: number; lava: boolean; size: number; reach: readonly number[]; big: boolean; dug: number; sprung: boolean; waiting: Spray[] };
+type Spray = { root: number; mark: number; late: number; way: number; foot: number; rise: number; up: number; out: number; fall: number };
 
 function sheetTall(sheet: number, big: boolean) {
   const tall = SPLASH_SHEETS[sheet][1];
@@ -3530,6 +3576,7 @@ function newSpray(sheet: number, row: number, big: boolean, way: number): Spray 
   const left = Math.max(0, tall - row);
   const ahead = Math.max(0, loose - row);
   return {
+    root: 0,
     mark: (sheet * SPRAY_ROWS + row) * SPRAY_TICKS,
     late: sheet < SPLASH_JET ? 0 : SPLASH_JET_LATE,
     way,
@@ -3549,11 +3596,13 @@ function moltenSpray(part: number, row: number, big: boolean, way: number): Spra
     const tall = LAVA_CROWN_TALL[size];
     const lean = LAVA_CROWN_LEAN[size];
     const left = tall - row;
+    const foot = way * (LAVA_CROWN_FOOT[size] + part);
     return {
+      root: foot,
       mark,
       late: 0,
       way,
-      foot: way * (LAVA_CROWN_FOOT[size] + part),
+      foot,
       rise: 0,
       up: LAVA_FOOT + Math.trunc((LAVA_CROWN_UP[size] * left) / tall),
       out: 4 + Math.trunc((lean * (3 * left * left + left * tall)) / (4 * tall * tall)),
@@ -3564,7 +3613,7 @@ function moltenSpray(part: number, row: number, big: boolean, way: number): Spra
     const [foot, speed, leans, lump, late] = LAVA_BLOBS[part - LAVA_CROWN];
     const up = big ? Math.floor((speed * 59) / 50) : speed;
     const lean = big ? Math.floor((leans * 6) / 5) : leans;
-    const blob = { mark, late, way, foot, rise: 0, up, out: lean, fall: LAVA_BLOB_FALL };
+    const blob = { root: foot, mark, late, way, foot, rise: 0, up, out: lean, fall: LAVA_BLOB_FALL };
     const at = lumpCell(lump, row);
     if (at) return { ...blob, foot: foot + way * at[0], rise: -at[1] };
     const string = Math.floor(up / 15);
@@ -3572,12 +3621,18 @@ function moltenSpray(part: number, row: number, big: boolean, way: number): Spra
     return { ...blob, up: LAVA_STRING_FOOT + Math.trunc(((up - LAVA_STRING_FOOT) * left) / string), out: Math.trunc((lean * left) / string) };
   }
   const up = LAVA_BIG_UP[size];
-  const middle = { mark, late: LAVA_BIG_LATE[size], way, foot: 0, rise: 0, up, out: 0, fall: LAVA_FALL };
+  const middle = { root: 0, mark, late: LAVA_BIG_LATE[size], way, foot: 0, rise: 0, up, out: 0, fall: LAVA_FALL };
   if (part === LAVA_BIG_BLOB) {
     const [dx, dy] = lumpCell(LAVA_BIG_SIZE[size], row) ?? [0, 0];
     return { ...middle, foot: dx, rise: -dy };
   }
   return { ...middle, foot: way * (part - LAVA_BIG_BLOB - 1), up: up - Math.trunc((row * (up - LAVA_FOOT)) / LAVA_NECK_TALL) };
+}
+
+// Mirrors Splash::bowl: how far out each pass of the digging goes.
+function bowlOf(splash: Splash) {
+  if (!splash.lava) return SPLASH_BOWL;
+  return splash.size < LAVA_ROCK ? LAVA_THIN_BOWL : splash.big ? LAVA_BIG_BOWL : LAVA_BOWL;
 }
 
 // Mirrors Splash::holds: whether a cell is in the pool, between its banks and no higher than it stood.
@@ -3591,41 +3646,72 @@ function heap(splash: Splash, x: number) {
   return off - LAVA_EDGE < -splash.reach[0] || off + LAVA_EDGE > splash.reach[1] ? 0 : LAVA_HEAP;
 }
 
-// Mirrors Splash::fit: a cell of lava, leaning out only as far as its pool goes.
+// Mirrors Splash::fit: a cell of lava, going up only as high as its pool is deep, and out only as far as it goes.
 function fit(splash: Splash, spray: Spray): Spray {
-  const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
-  if (!splash.lava || LAVA_STRAYS.includes(part)) return spray;
-  const tip = moltenSpray(part, 0, splash.big, spray.way);
-  const lands = Math.trunc((tip.out * Math.trunc(tip.up / tip.fall)) / 100);
-  const room = Math.max(0, splash.reach[spray.way > 0 ? 1 : 0] - Math.abs(tip.foot) - LAVA_KEEPS);
-  return lands > room ? { ...spray, out: Math.trunc((spray.out * room) / lands) } : spray;
+  if (!splash.lava) return spray;
+  const tall = splash.size < LAVA_ROCK ? LAVA_THIN[splash.size - 1][0] : 100;
+  const reach = splash.reach[spray.way > 0 ? 1 : 0] - LAVA_KEEPS;
+  const moves = isBlob(spray) ? spray.way * Math.min(0, reach - Math.abs(spray.root)) : 0;
+  // All of it leans in as much as the blob that goes furthest has to, or one flies through another.
+  const far = moltenSpray(LAVA_CROWN + LAVA_FAR[splash.size - 1], 0, splash.big, spray.way);
+  const lands = Math.trunc((far.out * (Math.trunc((far.up * tall) / (100 * far.fall)) + LAVA_LATER)) / 100);
+  const room = Math.max(0, reach - Math.abs(far.root));
+  return {
+    ...spray,
+    root: spray.root + moves,
+    foot: spray.foot + moves,
+    up: Math.trunc((spray.up * tall) / 100),
+    out: lands > room ? Math.trunc((spray.out * room) / lands) : spray.out
+  };
 }
 
-// Mirrors Spray::root: the column of the pool a cell of lava comes from: for a blob, that of its middle.
-function root(spray: Spray) {
+// Mirrors Spray::is_blob and Spray::is_lump: whether a cell is part of a blob the crown throws, and of the round of
+// any blob, not its string or its neck.
+function isBlob(spray: Spray) {
   const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
-  if (part === LAVA_BIG_BLOB) return 0;
-  return part >= LAVA_CROWN && part < LAVA_BIG_BLOB ? LAVA_BLOBS[part - LAVA_CROWN][0] : spray.foot;
+  return part >= LAVA_CROWN && part < LAVA_BIG_BLOB;
 }
 
-// Mirrors Spray::all_molten: all of a lava splash, in the order it is dug.
-function allMolten(big: boolean) {
-  const all: Spray[] = [];
+function isLump(spray: Spray) {
+  const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
+  const row = Math.floor(spray.mark / SPRAY_TICKS) % SPRAY_ROWS;
+  return part === LAVA_BIG_BLOB || (isBlob(spray) && lumpCell(LAVA_BLOBS[part - LAVA_CROWN][3], row) !== null);
+}
+
+// Mirrors Spray::groups: all of a splash of a size, in the order it is dug. What goes whole or not at all is a group.
+function moltenGroups(size: number) {
+  const big = size === LAVA_SHOWER;
+  const all: Spray[][] = [];
+  const lump = (blob: number) => Array.from({ length: lumpCells(LAVA_BLOBS[blob][3]) }, (_, row) => moltenSpray(LAVA_CROWN + blob, row, big, Math.sign(LAVA_BLOBS[blob][0])));
+  const string = (blob: number, long: number) => {
+    const from = lumpCells(LAVA_BLOBS[blob][3]);
+    for (let row = from; row < from + long; row += 1) all.push([moltenSpray(LAVA_CROWN + blob, row, big, Math.sign(LAVA_BLOBS[blob][0]))]);
+  };
+  const middle = Array.from({ length: lumpCells(LAVA_BIG_SIZE[big ? 1 : 0]) }, (_, row) => moltenSpray(LAVA_BIG_BLOB, row, big, 1));
+  if (size < LAVA_ROCK) {
+    const [, blob, columns, rows, neck] = LAVA_THIN[size - 1];
+    all.push(lump(blob), lump(blob + 1));
+    if (neck > 0) all.push(middle);
+    for (let row = 0; row < rows; row += 1) for (let part = 0; part < columns; part += 1) for (const way of [1, -1]) all.push([moltenSpray(part, row, false, way)]);
+    for (let row = 1; row < neck; row += 1) all.push([moltenSpray(LAVA_BIG_BLOB + 1, row, false, 1)]);
+    for (const at of [blob, blob + 1]) string(at, LAVA_THIN_STRING);
+    return all;
+  }
   for (let blob = 0; blob < (big ? 6 : 4); blob += 1) {
-    const [foot, speed, , lump] = LAVA_BLOBS[blob];
-    const up = big ? Math.floor((speed * 59) / 50) : speed;
-    for (let row = 0; row < lumpCells(lump) + Math.floor(up / 15) - 1; row += 1) all.push(moltenSpray(LAVA_CROWN + blob, row, big, Math.sign(foot)));
+    const speed = LAVA_BLOBS[blob][1];
+    all.push(lump(blob));
+    string(blob, Math.floor((big ? Math.floor((speed * 59) / 50) : speed) / 15) - 1);
   }
   const tall = LAVA_CROWN_TALL[big ? 1 : 0];
   for (let row = 0; row < tall; row += 1) {
     for (let part = 0; part < LAVA_CROWN; part += 1) {
-      if (part < LAVA_CROWN - 1 || row * 4 <= tall * 3) for (const way of [1, -1]) all.push(moltenSpray(part, row, big, way));
+      if (part < LAVA_CROWN - 1 || row * 4 <= tall * 3) for (const way of [1, -1]) all.push([moltenSpray(part, row, big, way)]);
     }
   }
-  for (let row = 0; row < lumpCells(LAVA_BIG_SIZE[big ? 1 : 0]); row += 1) all.push(moltenSpray(LAVA_BIG_BLOB, row, big, 1));
+  all.push(middle);
   for (let row = 1; row < LAVA_NECK_TALL; row += 1) {
     for (let column = 0; column < LAVA_NECK.length; column += 1) {
-      for (const way of [1, -1]) if (row >= LAVA_NECK[column] && (column > 0 || way === 1)) all.push(moltenSpray(LAVA_BIG_BLOB + 1 + column, row, big, way));
+      for (const way of [1, -1]) if (row >= LAVA_NECK[column] && (column > 0 || way === 1)) all.push([moltenSpray(LAVA_BIG_BLOB + 1 + column, row, big, way)]);
     }
   }
   return all;

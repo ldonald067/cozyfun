@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-27
 - **Decided by:** the owner, from three moving mocks and then two mixes of the first two, beside the game as it was
-- **Status:** accepted
+- **Status:** accepted. [0045](0045-thin-lava.md) amends it: thinner lava splashes too, and no blob clears the bank
 
 ## Decision
 

@@ -2375,14 +2375,17 @@ export const CHECKS = [
       if (!memo.flew) return [];
       return up.filter((i) => part(i) >= 10 && Math.abs(off(i)) <= 10 && i < 42 * g.w);
     } },
-  { m: "Meteor", covers: "meteor.impacts", role: "throws lava that comes down on the bank as rock", w: 110, h: 70, seed: 194, ticks: 400,
-    // A small pool between banks of wall, which nothing scorches. The witness is scorched stone on top of a bank, six
-    // columns or more from the pool, on both banks: the rocks of the shower leave plain stone.
-    paint: (p) => { for (let x = 0; x < 110; x += 2) p(x, 67, 1, M.Wall); for (let x = 1; x < 110; x += 2) if (x < 36 || x > 74) for (let y = 55; y < 66; y += 2) p(x, y, 1, M.Wall); for (let x = 40; x < 71; x += 2) p(x, 60, 5, M.Lava); },
-    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
-    outcome: (g) => {
-      const rock = g.all(M.Stone).filter((i) => i < 54 * g.w && g.hasFlag(i, F.Scorched) && Math.abs((i % g.w) - 55) >= 24);
-      return rock.some((i) => i % g.w < 55) && rock.some((i) => i % g.w > 55) ? rock : [];
+  { m: "Meteor", covers: "meteor.impacts", role: "splashes in one pour of lava on the ground, however thin", w: 110, h: 70, seed: 194, ticks: 400,
+    // One press of the brush, let go on bare ground, where it lies one to three deep: how a player meets lava first.
+    // The witness is what a landing threw, once it has been four rows clear of the ground on both sides of it: lava in
+    // the air, and the blobs lying where they fell until they melt in.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) p(x, 67, 1, M.Wall); p(55, 45, 4, M.Lava); },
+    act: (p, t) => { if (t === 180) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const thrown = g.all(M.Lava).filter((i) => g.hasFlag(i, F.Windborne) || g.hasFlag(i, F.Bedded));
+      const flew = (side) => thrown.some((i) => g.hasFlag(i, F.Windborne) && i < 62 * g.w && side(i % g.w));
+      if (flew((x) => x < 50) && flew((x) => x > 60)) memo.flew = true;
+      return memo.flew ? thrown : [];
     } },
   { m: "Meteor", covers: "meteor.vitrifies", role: "vitrifies nearby sand on impact", w: 30, h: 34, seed: 121, ticks: 900,
     paint: (p) => { p(15, 28, 6, M.Sand); p(15, 5, 1, M.Meteor); p(21, 5, 1, M.Meteor); p(9, 5, 1, M.Meteor); },

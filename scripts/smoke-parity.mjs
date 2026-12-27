@@ -2319,7 +2319,7 @@ const scenarios = [
       if (seen.blobs > 45 || seen.big > 45) return `the blobs rose to row ${seen.blobs} and the big one to ${seen.big} (the pool is at 64)`;
       if (seen.stood > 12) return `${seen.stood} cells of the crown were still up beside the big blob`;
       if (!seen.lumps) return "no blob kept its shape back in the pool";
-      if (seen.kept < seen.had - 30) return `the small dab left ${seen.kept} cells of lava of ${seen.had}`;
+      if (seen.kept < seen.had - 10) return `the small dab left ${seen.kept} cells of lava of ${seen.had}`;
       if (!seen.garden || !seen.edge) return "nothing splashed beside the moss, or at the board's edge";
       if (seen.wrong) return "a cup one wide threw a splash";
       if (seen.left) return `${seen.left} cells of lava still hang in the air`;
@@ -2328,7 +2328,7 @@ const scenarios = [
   },
   {
     // Two dabs strike one calm pool in the same tick, so each cell has to tell its own splash from the other. A third
-    // strikes lava four deep, which is too thin to splash.
+    // strikes lava four deep, which throws a smaller splash.
     name: "two landings in lava at once throw a splash each",
     w: 170, h: 80, seed: 97, ticks: 220,
     paint(p) {
@@ -2338,20 +2338,67 @@ const scenarios = [
       }
     },
     act(p, t) { if (t === 10) { p(35, 20, 1, M.Meteor); p(92, 20, 1, M.Meteor); p(149, 20, 1, M.Meteor); } },
-    observe(seen, cells, w, h) {
-      seen.by ??= [0, 0]; seen.thin ??= 0; seen.deep ??= 0;
+    observe(seen, cells, w, h, tick) {
+      seen.by ??= [0, 0]; seen.thin ??= 0; seen.deep ??= 0; seen.top ??= [90, 90];
       const by = [0, 0], beats = [new Set(), new Set()];
       for (let o = 0; o < cells.length; o += STRIDE) {
         if (cells[o] !== M.Lava || !(cells[o + 6] & AIRBORNE)) continue;
         const x = (o / STRIDE) % w, age = cells[o + 2] | (cells[o + 3] << 8);
         if (x > 131) seen.thin++;
+        seen.top[x > 131 ? 1 : 0] = Math.min(seen.top[x > 131 ? 1 : 0], Math.floor(o / STRIDE / w));
         for (const [k, at] of [35, 92].entries()) if (Math.abs(x - at) <= 26) { by[k]++; if (age < 4 * 72 * 64) beats[k].add(age % 64); }
       }
       if (beats[0].size === 1 && [...beats[0]][0] === [...beats[1]][0]) seen.together = true;
       seen.by = seen.by.map((n, k) => Math.max(n, by[k]));
-      for (let y = 45, deep = 0; y < h; y++) seen.deep = Math.max(seen.deep, deep += cells[(y * w + 149) * STRIDE] === M.Lava ? 1 : 0);
+      if (tick < 12) for (let y = 45, deep = 0; y < h; y++) seen.deep = Math.max(seen.deep, deep += cells[(y * w + 149) * STRIDE] === M.Lava ? 1 : 0);
     },
-    expect: (seen) => (!seen.together ? "the two never flew in step, so nothing had to tell them apart" : seen.thin ? `${seen.thin} cells went up from the thin pool` : seen.deep !== 4 ? `the thin pool is ${seen.deep} deep, not 4` : Math.min(...seen.by) < 60 ? `${seen.by.join(" and ")} cells in the air over the two (floor 60)` : null),
+    expect: (seen) => (!seen.together ? "the two never flew in step, so nothing had to tell them apart" : seen.thin < 200 ? `only ${seen.thin} cells of the thin pool were seen in the air (floor 200)` : seen.top[1] <= seen.top[0] ? `the thin pool threw as high as the deep ones: row ${seen.top[1]} and ${seen.top[0]}` : seen.deep !== 4 ? `the thin pool is ${seen.deep} deep, not 4` : Math.min(...seen.by) < 60 ? `${seen.by.join(" and ")} cells in the air over the two (floor 60)` : null),
+  },
+  {
+    // Three trays, one, two and three deep, and a cup four deep with too little lava for all that depth throws, each
+    // struck by one rock, and the trays later by a shower: a splash is as big as its pool has lava for.
+    name: "a landing in thin lava throws a small splash",
+    w: 176, h: 70, seed: 98, ticks: 420,
+    paint(p) {
+      const trays = [[4, 44, 1], [48, 88, 2], [92, 132, 3], [136, 144, 4]];
+      // Walls last, and drawn a cell short on every side: the smallest brush is a cross, and reaches a cell further
+      // than it is told. Drawn to its edge, the thinnest tray was three deep.
+      for (const [west, east, deep] of trays) for (let x = west; x <= east; x++) for (let y = 53; y < 53 + deep; y++) p(x, y, 0, M.Lava);
+      for (let x = 0; x < 176; x++) for (let y = 48; y < 70; y++) {
+        const tray = trays.find(([west, east]) => x >= west - 1 && x <= east + 1);
+        if (!tray || y > 52 + tray[2]) p(x, y, 0, M.Wall);
+      }
+    },
+    act(p, t) {
+      if (t === 20) for (const x of [24, 68, 112, 140]) p(x, 14, 0, M.Meteor);
+      // The last beside the wall between its tray and the cup, whose lava is not its to throw.
+      if (t === 200) for (const x of [24, 68, 126]) p(x, 10, 4, M.Meteor, 55);
+    },
+    observe(seen, cells, w, h, tick) {
+      seen.most ??= [0, 0, 0, 0]; seen.again ??= [0, 0, 0, 0]; seen.had ??= 0; seen.left = 0;
+      const now = [0, 0, 0, 0], at = (x) => (x < 46 ? 0 : x < 90 ? 1 : x < 134 ? 2 : 3);
+      let lava = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Lava) continue;
+        lava++;
+        if (cells[o + 6] & AIRBORNE) now[at((o / STRIDE) % w)]++;
+      }
+      const most = tick < 200 ? seen.most : seen.again;
+      now.forEach((n, k) => { most[k] = Math.max(most[k], n); });
+      if (tick === 18) seen.had = lava;
+      if (tick === 190) seen.kept = lava;
+      seen.left = now.reduce((a, b) => a + b);
+    },
+    expect(seen) {
+      const [one, two, three, cup] = seen.most;
+      if (Math.abs(seen.had - 282) > 6) return `${seen.had} cells of lava to start with, and not the 282 of trays one to three deep and a cup of four`;
+      if (Math.min(one, two, cup) < 20 || three < 35) return `${seen.most.join(", ")} cells in the air at once (floors 20, 20, 35 and 20)`;
+      if (cup > 36) return `the cup holds 36 cells of lava and threw ${cup}: some came out of the pool beside it`;
+      if (three <= Math.max(one, two)) return `three deep threw ${three} cells, no more than ${Math.max(one, two)}`;
+      if (seen.again.slice(0, 3).some((n) => n < 12)) return `a shower threw only ${seen.again.join(", ")}`;
+      if (seen.kept < seen.had - 8) return `four rocks left ${seen.kept} cells of lava of ${seen.had}`;
+      return seen.left ? `${seen.left} cells of lava still hang in the air` : null;
+    },
   },
   {
     // The same for a scene saved in the middle of it, with a blob back in the pool that has not melted in yet.

@@ -61,6 +61,9 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
 - **Lava in the air is not lava yet.** What a meteor throws up carries `FLAG_AIRBORNE` and must touch nothing, or a
   splash lights the garden round the pool. A rule that looks for lava beside it asks `is_hot(cell)` or checks
   `is_airborne`, never the kind alone.
+- **The bedded bit means two things on lava:** in the air, a whole shower's splash (`FLAG_BIG_SPLASH`); at rest, a blob
+  not melted in yet (`FLAG_LUMP`). Whatever moves lava from one to the other clears it first, or the cell flies off with
+  the wrong splash.
 - **Stone is a pebble for its first ten seconds** (`is_pebble`), a painted floor too. A rule that moves pebbles asks
   `is_lone` as well, or it carries off a bed somebody has just built.
 - **"Running water" has to be written as running water.** The soot rinse and the char wash

@@ -3,15 +3,17 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-27.*
 
-**Nothing is half done.** The last batch was the lava (0044), which the owner picked as a mix of two moving mocks: a
-meteor landing in lava heaves up a thick crown that throws glowing blobs, and then one big blob climbs out of the
-middle. Before it came the pond (0043), a crown of water and then a tall jet, by the same machinery; ice (0042),
-cracked by a landing, with splinters that skate away; sand (0041), thrown up into a dent; the seeds (0040), flung out
-of fuller dry seed heads; and the gust (0039), petals and pollen shaken loose. All six are sim rules in both engines.
-Before those came ink in the pond (0038), also a sim rule; landing dust
-(0037), the one drawing that remembers the tick before, so a harness must draw every tick to see it; new
-rock that glows as it cools (0036); and light that lands on things (0035). A look that must be judged with
-its light on goes through `renderSandbox`; `colorForCell` alone does not show it.
+**Nothing is half done.** The last batch finished the lava (0045): a small pool no longer loses lava at each
+landing, and thin lava, which used to swallow a meteor, throws a splash of its own size. That was on the
+owner's word, after the lava itself (0044), picked as a mix of two moving mocks: a meteor landing in lava
+heaves up a thick crown that throws glowing blobs, and then one big blob climbs out of the middle. Before it
+came the pond (0043), a crown of water and then a tall jet, by the same machinery; ice (0042), cracked by a
+landing, with splinters that skate away; sand (0041), thrown up into a dent; the seeds (0040), flung out of
+fuller dry seed heads; and the gust (0039), petals and pollen shaken loose. All six are sim rules in both
+engines. Before those came ink in the pond (0038), also a sim rule; landing dust (0037), the one drawing that
+remembers the tick before, so a harness must draw every tick to see it; new rock that glows as it cools
+(0036); and light that lands on things (0035). A look that must be judged with its light on goes through
+`renderSandbox`; `colorForCell` alone does not show it.
 
 **What the cleanup changed about working here:**
 
@@ -101,6 +103,8 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 - **Two review findings, measured and left (2026-12-21).** Falling water under six cells deep ignores
   the air below it: fixing that moves 2 to 8% of airborne cells by about 20 redmean, below what shows.
   Lava's plates do not dim as it cools: they are near black, and dimming them moves 24.
+- **A pond's crown takes a little water from a pond next door** when the wall between them is thin: 4 cells of 280. Lava did
+  the same until 0045. The cure is dropping `lava &&` from the `holds` check in `lift_splash`, in both engines.
 - **Water:** bands and glints always drift the same way, because the renderer cannot tell which way a
   cell moved. Streams keep a toothed edge, because cells hop columns in the sim.
 - **A scorched flower head** is not on the showcase, on purpose: only a wet head scorches, and it burns
@@ -146,7 +150,7 @@ news:
 The other meteor checks pass 32 of 32 since the shower, taken 2026-12-22.
 Of the two ice checks, the cracks pass 16 of 16 and the skating splinters 14 of 16 (all 16 reach it), taken 2026-12-26.
 Both pond checks, the crown and jet and the ring, pass 16 of 16, taken the same day.
-Both lava checks, the blobs and the rock on the bank, pass 16 of 16, taken 2026-12-27.
+Both lava checks, the blobs and the splash in one thin pour, pass 16 of 16, taken 2026-12-27.
 
 The mushroom checks pass 32 of 32 (a feeding mat pushes them up) and 31 of 32 (the blue cone; on its one
 miss a fly agaric rises at the far end of the mat, with no charge near it), taken 2026-12-21. Each batch re-measures only the checks it moves, so
