@@ -1,0 +1,7 @@
+// Scratch: a rock through a thin lid over a pond that has not frozen yet, as text.
+import { compileApp } from "../../scripts/compile-app.mjs"; import { resolve } from "node:path";
+const a = compileApp(`icechips-lid-${process.pid}`, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, "../..") }), M = a.load("materials").MATERIAL, W = 90, H = 50, e = a.load("engine").createFallbackEngine(W, H, 5), p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d);
+for (let x = 0; x < W; x += 2) p(x, 46, 1, M.Wall); for (let y = 26; y < 46; y += 2) { p(1, y, 1, M.Wall); p(88, y, 1, M.Wall); } for (let x = 3; x < 87; x++) for (let y = 30; y < 45; y++) p(x, y, 0, M.Water);
+for (let t = 0; t < 30; t++) e.tick(); p(45, 12, 1, M.Meteor); for (let t = 0; t < 8; t++) e.tick(); for (let x = 3; x < 87; x++) for (const y of [28, 29]) p(x, y, 0, M.Ice);
+const n = (k) => { const c = e.getCellBytes(); let q = 0; for (let i = 0; i < W * H; i++) if (c[i * 8] === k) q++; return q; };
+for (let t = 0; t <= 200; t++) { if ([0, 10, 14, 20, 28, 40, 80, 200].includes(t)) { const c = e.getCellBytes(); console.log("t", t, "ice", n(M.Ice), "water", n(M.Water), "sum", n(M.Ice) + n(M.Water)); for (let y = 25; y < 34; y++) { let r = ""; for (let x = 14; x < 76; x++) { const i = (y * W + x) * 8, k = c[i]; r += k === M.Ice ? (c[i + 6] & 64 ? "s" : c[i + 6] & 32 ? "+" : "I") : k === 0 ? "." : k === M.Stone ? "O" : k === M.Water ? "~" : k === M.Meteor ? "M" : k === M.Stardust ? "*" : k === M.Fire ? "f" : k === M.Steam ? "'" : "?"; } console.log("  " + r); } } e.tick(); }

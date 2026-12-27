@@ -1,0 +1,13 @@
+import re,subprocess
+D=".tmp/icechips/review/"; lens=open(".claude/skills/adversarial-review/references/reviewer-lenses.md").read()
+def L(n): return re.search(rf"^## {n}\n.*?(?=^## |\Z)",lens,re.S|re.M).group(0)
+diff=subprocess.run(["git","diff","HEAD"],capture_output=True,text=True).stdout; open(D+"diff.txt","w").write(diff)
+head='''You are an adversarial reviewer. Find real problems, do not validate the work. You may read any file in this repository; change nothing. Be specific: file, line, and a concrete sequence of events that goes wrong. Rate each finding high (blocks ship), medium (should fix) or low. Say what you checked and found sound in one short paragraph. Write a numbered markdown list, at most 8 findings, worst first.
+
+INTENT. A meteor landing on ice used to melt a cell or two, light a little fire and raise drawn grey dust. Now the strike sends a star of cracks racing out through the ice, a beat later pieces break off in the dent and along the shallow cracks, hop out, and skate away over the ice slower and slower until they stop and are plain ice again. The cracks heal in about eight seconds. A splinter carries FLAG_SPLINTER (the windborne bit), a crack FLAG_CRACKED (the bedded bit), both free on ice until now, and both carry their timing in the cell's age. The rule is in Rust (sim/src/lib.rs, source of truth) and mirrored byte for byte in app/src/engine.ts, with the same order of random rolls. A rock falling past ice no longer melts it. The look and the amounts were chosen by the owner from moving samples (docs/decisions/0042-ice-cracks.md): do not argue with the feature itself.
+CLAIMS to attack: (1) the engines agree byte for byte in every reachable state, not just the tested one; (2) no ice is overwritten, duplicated or made while it skates, none hangs in the air for good, and none stays marked for good; (3) ice in a box, on a ledge, as a thin lid over water, beside lava or fire, under snow or stone, made from moonwater, or at the edge of the board behaves; (4) nothing else that reads the windborne, bedded or drift-east bits, or the age of ice, is confused, including saving, the slow world (slow_step), weather, field notes, audio and the renderer; (5) a landing on anything but ice, or where ice is only beside the rock, does what it did before; (6) the tests and checks would fail if the rule were broken.
+
+YOUR LENS
+'''
+for n,ls in {"skeptic":["Skeptic","Drift"],"parity":["Parity"],"perceptual":["Perceptual"]}.items():
+    open(D+n+".prompt","w").write(head+"\n".join(L(x) for x in ls)+"\n\nTHE REVIEW BAR: docs/CODE_REVIEW.md. Rules: CLAUDE.md, sim/CLAUDE.md, app/src/rendering/CLAUDE.md.\n\nTHE DIFF\n"+diff)

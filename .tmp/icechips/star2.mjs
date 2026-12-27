@@ -1,0 +1,4 @@
+import { CHECKS, loadWasmEngine, M } from "../../scripts/interaction-scenes.mjs";
+const e = await loadWasmEngine(), c = CHECKS.find((c) => c.role === "cracks the ice it lands on"), u = e.create(c.w, c.h, +(process.argv[3] ?? c.seed)), p = (x, y, r, m, d = 100) => u.paint(x, y, r, m, d); c.paint(p); for (let x = 1; x < c.w; x += 3) p(x, c.h - 3, 1, M.Wall);
+const ts = process.argv[2].split(",").map(Number);
+for (let t = 1; t <= Math.max(...ts); t++) { c.act(p, t); u.tick(); if (!ts.includes(t)) continue; const b = u.view(); console.log("t", t); for (let y = 43; y < 58; y++) { let r = ""; for (let x = 15; x < 96; x++) { const i = (y * c.w + x) * 8, k = b[i]; r += k === M.Ice ? (b[i + 6] & 64 ? "s" : b[i + 6] & 32 ? "+" : "I") : k === 0 ? "." : k === M.Wall ? "W" : k === M.Stone ? "O" : k === M.Stardust ? "*" : k === M.Water ? "w" : k === M.Meteor ? "M" : "?"; } console.log("  " + r); } }

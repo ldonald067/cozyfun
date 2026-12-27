@@ -54,3 +54,10 @@ the handoff.
 `sandring.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
 engine as of `c91ea03`, and so does `base/` (`git archive c91ea03 app/src`). `film.mjs` takes modes: 0 is the game
 before, 1 to 5 the mocks (5 was picked), 9 the built rule. The rest is listed in the handoff.
+
+## `.tmp/icechips/` — a landing on ice cracks it and splinters skate away (decision 0042)
+
+`icechips.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
+engine as of `0021b43`, and so does `base/` (`git archive 0021b43 app/src`). `film.mjs` takes modes: 0 is the game
+before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the rule 49 ways. The rest is listed in
+the handoff.

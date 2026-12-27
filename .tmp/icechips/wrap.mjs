@@ -1,0 +1,4 @@
+// Scratch: does a cell at the top age stay the same in both engines? Ice cracked, and plain stone.
+import { compileApp } from "../../scripts/compile-app.mjs"; import { loadWasmEngine } from "../../scripts/interaction-scenes.mjs"; import { resolve } from "node:path";
+const a = compileApp(`icechips-wrap-${process.pid}`, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, "../..") }), M = a.load("materials").MATERIAL, W = 20, H = 20, js = a.load("engine").createFallbackEngine(W, H, 1), w = (await loadWasmEngine()).create(W, H, 1);
+console.log(Object.keys(w)); for (const [k, f] of [[M.Ice, 32], [M.Ice, 0], [M.Wall, 0]]) { const c = new Uint8Array(W * H * 8), o = 210 * 8; c[o] = k; c[o + 2] = 255; c[o + 3] = 255; c[o + 6] = f; js.loadCellBytes(c); js.tick(); const q = js.getCellBytes(); console.log("js", k, "flags", f, "->", q[o], "age", q[o + 2] | q[o + 3] << 8, "flags", q[o + 6]); }
