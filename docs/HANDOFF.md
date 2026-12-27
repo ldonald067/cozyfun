@@ -168,12 +168,12 @@ now; the elements since 29 October, before and after; the interaction roster wit
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
 things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; seeds flung out of dry
 flowers; sand thrown by a landing; ice cracked by one; a pond thrown up in a crown and a jet; and glowing blobs thrown
-out of lava, with the two fixes of 0045 and the open fault. Every plant and scene on it was played by the engine, not drawn.
+out of lava, with the small pool and thin lava of 0045 and the garden of 0046. Every plant and scene on it was played by the engine, not drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
 `elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py`, `seeds.py`, `sand.py`, `ice.py`, `pond.py` and `lavasplash.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py`, `iceboard.py`, `pondboard.py` `lavasplashboard.py` and `lavasplashfix.py` write the boards. Each edits the canvas as it was before its own
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py`, `iceboard.py`, `pondboard.py`, `lavasplashboard.py`, `lavasplashfix.py` and `lavagarden.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
