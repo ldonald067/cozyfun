@@ -1,0 +1,4 @@
+import { compileApp } from "../../scripts/compile-app.mjs"; const a = compileApp("lavasplash-pillar", ["engine.ts", "materials.ts"]), M = a.load("materials").MATERIAL, W = 120, H = 86;
+const e = a.load("engine").createFallbackEngine(W, H, 1), p = (...q) => e.paint(...q); for (let x = 0; x < W; x++) for (let y = 58; y < H; y++) { const bank = x < 5 || x > 115; if (y >= 82 || bank) p(x, y, 0, M.Wall); else if (y >= 60) p(x, y, 0, M.Lava); }
+for (let y = 66; y < 82; y++) p(30, y, 0, M.Stone); p(60, 20, 4, M.Meteor, 55);
+for (let t = 0; t < 120; t++) { e.tick(); if (t % 10 === 9) { const c = e.getCellBytes(); console.log(t, e.splashes.map((s) => `${s.x} beat ${s.beat} lava ${s.lava}`).join(), Array.from({ length: 24 }, (_, i) => { const o = ((58 + i) * W + 30) * 8; return c[o] === M.Stone ? `S${c[o + 2] | c[o + 3] << 8}` : c[o] === M.Lava ? "l" : "."; }).join(" ")); } }

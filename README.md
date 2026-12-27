@@ -68,3 +68,10 @@ the handoff.
 engine as of `0b1718d`, and so does `base/` (`git archive 0b1718d app/src sim`, with its wasm as `base/today.wasm`).
 `film.mjs` takes modes: 0 is the game before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the
 rule 51 ways. The rest is listed in the handoff.
+
+## `.tmp/lavasplash/` — a landing in lava throws glowing blobs off a thick crown, and then a big one (decision 0044)
+
+`lavasplash.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
+engine as of `f181fe9`, and so does `base/` (`git archive f181fe9 app/src`). `film.mjs` takes modes: 0 is the game
+before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the rule 55 ways. The rest is listed in
+the handoff.

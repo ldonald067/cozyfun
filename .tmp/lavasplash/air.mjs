@@ -1,0 +1,7 @@
+// Scratch: lava in the air tick by tick, sample against real build, and where the big blob's cells are against where they should be. node air.mjs <scene> <seed>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const n = process.argv[2], seed = +(process.argv[3] ?? 7), root = resolve(import.meta.dirname, "../.."), out = [];
+for (const m of [5, 9]) { const a = compileApp(`lavasplash-air-${n}-${m}`, ["engine.ts", "materials.ts"], { root: m === 9 ? root : resolve(root, ".tmp/lavasplash/mock") }); if (m === 5) a.load("lavasplash").RING.mode = 5; const M = a.load("materials").MATERIAL, e = a.load("engine").createFallbackEngine(W, H, seed), sc = scenes(M)[n], p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick(); const row = [];
+  for (let t = 0; t < 140; t++) { sc.act(p, t); e.tick(); const c = e.getCellBytes(); let q = 0; const big = []; for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Lava && c[i * 8 + 6] & 64) { q++; const age = c[i * 8 + 2] | c[i * 8 + 3] << 8; if (m === 9 && Math.floor(age / 4608) === 10) big.push([Math.floor(age / 64) % 72, i % W, Math.floor(i / W), age % 64]); } row.push(q); if (m === 9 && (t === 90 || t === 100)) console.log(t, JSON.stringify(e.splashes.map((s) => [s.x, s.y, s.beat])), JSON.stringify(big)); }
+  out.push(row); }
+for (let t = 50; t < 135; t += 5) console.log(t, out[0][t], out[1][t]);

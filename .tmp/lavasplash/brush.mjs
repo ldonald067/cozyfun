@@ -1,0 +1,2 @@
+import { compileApp } from "../../scripts/compile-app.mjs"; const a = compileApp("lavasplash-brush", ["engine.ts", "materials.ts"]), M = a.load("materials").MATERIAL;
+for (const r of [0, 1, 2]) { const e = a.load("engine").createFallbackEngine(24, 24, 1); e.paint(12, 12, r, M.Stone, 100); const c = e.getCellBytes(); let n = 0; for (let i = 0; i < 576; i++) if (c[i * 8] === M.Stone) n++; console.log(`radius ${r}: ${n} cells`); }

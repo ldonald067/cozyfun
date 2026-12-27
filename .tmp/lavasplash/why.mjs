@@ -1,0 +1,9 @@
+// Scratch: how much of each part of a lava splash goes up in the real build, and why the rest does not. node why.mjs <scene> <seed>
+import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const n = process.argv[2], seed = +(process.argv[3] ?? 7), a = compileApp(`lavasplash-why-${n}`, ["engine.ts", "materials.ts"]), M = a.load("materials").MATERIAL, e = a.load("engine").createFallbackEngine(W, H, seed), sc = scenes(M)[n], p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d); sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick();
+const part = (m) => { const q = Math.floor(m / (72 * 64)); return q < 4 ? "crown" : q < 10 ? "blobs" : q === 10 ? "big" : "neck"; }, tally = {}, up = {}, tell = (k, w) => { tally[k] ??= {}; tally[k][w] = (tally[k][w] ?? 0) + 1; };
+const lift = e.liftSplash.bind(e), clear = e.isClear.bind(e), open = e.isOpen.bind(e); let last = null;
+e.liftSplash = (...c) => { const ok = lift(...c); const k = part(c[6]); if (ok) { tell(k, "up"); (up[k] ??= {})[c[6] % 64] = ((up[k] ??= {})[c[6] % 64] ?? 0) + 1; } else tell(k, open(c[4], c[5], c[8]) ? "dug dry" : "taken"); return ok; };
+e.isClear = (...c) => { const ok = clear(...c); if (!ok) { for (let s = c[1]; s >= c[3]; s--) { const k = e.kindOrWall(c[0], s, c[4]); if (![M.Empty, M.Lava, M.Fire, M.Spark, M.Smoke, M.Steam, M.Stardust, M.Meteor].includes(k)) tell("blocked", `by ${Object.keys(M).find((q) => M[q] === k)}`); } } return ok; };
+let want = null; for (let t = 0; t < 200; t++) { sc.act(p, t); e.tick(); if (e.splashes[0] && !want) { want = {}; for (const s of e.splashes[0].waiting) want[part(s.mark)] = (want[part(s.mark)] ?? 0) + 1; } }
+console.log(n, "still to go after the first tick:", JSON.stringify(want)); console.log(JSON.stringify(tally)); console.log("ticks up when it left:", JSON.stringify(up));
