@@ -24,7 +24,7 @@ const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
 const { createFallbackEngine, BLOOM_SHAPES, MUSHROOM_SHAPES, SEED_HEADS } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise.
-const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SAND_THROWN, WATER_AIRBORNE } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SAND_THROWN, AIRBORNE, LAVA_LUMP } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -2201,7 +2201,7 @@ const scenarios = [
         if (cells[o] !== M.Water && cells[o] !== M.Moonwater) continue;
         const i = o / STRIDE, x = i % w, y = Math.floor(i / w);
         water++;
-        if (!(cells[o + 6] & WATER_AIRBORNE)) continue;
+        if (!(cells[o + 6] & AIRBORNE)) continue;
         up++;
         const sheet = Math.floor((cells[o + 2] | (cells[o + 3] << 8)) / (72 * 64)), side = cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0;
         if (tick < 280 && sheet < 4) { seen.crown[side] = Math.max(seen.crown[side], Math.abs(x - 60)); stood++; }
@@ -2242,7 +2242,7 @@ const scenarios = [
       };
       for (let x = 0; x < w; x++) for (let y = 28; y < h; y++) put(x, y, x < 2 || x >= w - 2 || y >= h - 2 ? M.Wall : M.Water);
       for (let k = 0; k < 24; k++) {
-        put(18 + k, 8 + (k % 5), k % 3 ? M.Water : M.Moonwater, (((k % 8) * 72 + k) * 64 + 9), WATER_AIRBORNE | (k % 2 ? CELL_FLAG.DriftEast : 0) | (k % 4 ? 0 : CELL_FLAG.Bedded));
+        put(18 + k, 8 + (k % 5), k % 3 ? M.Water : M.Moonwater, (((k % 8) * 72 + k) * 64 + 9), AIRBORNE | (k % 2 ? CELL_FLAG.DriftEast : 0) | (k % 4 ? 0 : CELL_FLAG.Bedded));
       }
       return bytes;
     },
@@ -2252,12 +2252,138 @@ const scenarios = [
       for (let o = 0; o < 24 * w * STRIDE; o += STRIDE) {
         if (cells[o] !== M.Water && cells[o] !== M.Moonwater) continue;
         high++;
-        if (cells[o + 6] & WATER_AIRBORNE) up++;
+        if (cells[o + 6] & AIRBORNE) up++;
       }
       seen.most = Math.max(seen.most ?? 0, high);
       seen.left = up + high;
     },
     expect: (seen) => (seen.most < 20 ? `only ${seen.most} cells started in the air` : seen.left ? `${seen.left} cells never came down` : null),
+  },
+  {
+    // Three pools of lava in stone, one at the board's edge and one under a plank with moss and wood by it, and a cup
+    // too narrow for a splash. A small dab in the wide pool and in the cup, a shower, another into the first one's
+    // blobs, showers on the bank, by the wood and at the edge, a rocket whose sparks fall through it all, and water.
+    name: "a landing in lava throws glowing blobs, and then a big one",
+    w: 170, h: 90, seed: 95, ticks: 1000,
+    paint(p) {
+      const block = (kind, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p(x, y, 0, kind); };
+      block(M.Wall, 0, 169, 86, 89);
+      block(M.Lava, 0, 14, 64, 85);
+      block(M.Stone, 15, 24, 62, 85);
+      block(M.Lava, 25, 94, 64, 85);
+      block(M.Stone, 95, 118, 62, 85);
+      block(M.Lava, 109, 109, 64, 80);
+      block(M.Lava, 119, 159, 64, 76);
+      block(M.Stone, 119, 159, 77, 85);
+      block(M.Soil, 160, 169, 62, 85);
+      block(M.Moss, 160, 169, 60, 61);
+      block(M.Wood, 146, 169, 48, 49);
+    },
+    act(p, t) {
+      if (t === 60) { p(60, 8, 1, M.Meteor); p(109, 8, 1, M.Meteor); }
+      if (t === 300) p(50, 8, 4, M.Meteor, 55);
+      if (t === 330) p(68, 8, 4, M.Meteor, 55);
+      if (t === 345) p(58, 30, 1, M.Rocket);
+      if (t === 375) p(58, 38, 1, M.Fire);
+      if (t === 500) { p(4, 8, 4, M.Meteor, 55); p(94, 8, 4, M.Meteor, 55); }
+      if (t === 640) p(134, 30, 4, M.Meteor, 55);
+      if (t === 800) p(70, 8, 4, M.Meteor, 55);
+      if (t === 822) p(60, 20, 3, M.Water, 60);
+    },
+    observe(seen, cells, w, h, tick) {
+      seen.sides ??= [0, 0]; seen.blobs ??= 90; seen.big ??= 90; seen.edge ??= 0; seen.garden ??= 0; seen.wrong ??= 0; seen.lumps ??= 0;
+      let up = 0, lava = 0, crown = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Lava) continue;
+        const i = o / STRIDE, x = i % w, y = Math.floor(i / w);
+        if (x > 24 && x < 95) lava++;
+        if (!(cells[o + 6] & AIRBORNE)) { if (cells[o + 6] & LAVA_LUMP) seen.lumps++; continue; }
+        up++;
+        const part = Math.floor((cells[o + 2] | (cells[o + 3] << 8)) / (72 * 64));
+        if (x > 119 && y < 60) seen.garden++;
+        if (tick > 500 && x < 15) seen.edge++;
+        if (tick >= 280) continue;
+        if (x > 100) seen.wrong++;
+        if (part < 4) crown++;
+        if (part >= 4 && part < 10) { const side = cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0; seen.blobs = Math.min(seen.blobs, y); seen.sides[side] = Math.max(seen.sides[side], Math.abs(x - 60)); }
+        if (part >= 10) seen.big = Math.min(seen.big, y);
+      }
+      if (tick < 280 && seen.big < 48 && !seen.after) { seen.after = true; seen.stood = crown; }
+      seen.most = Math.max(seen.most ?? 0, up);
+      if (tick === 59) seen.had = lava;
+      if (tick === 290) seen.kept = lava;
+      seen.left = up;
+    },
+    expect(seen) {
+      if (Math.min(...seen.sides) < 28) return `the blobs flew ${seen.sides.join(" and ")} columns out (floor 28)`;
+      if (seen.blobs > 45 || seen.big > 45) return `the blobs rose to row ${seen.blobs} and the big one to ${seen.big} (the pool is at 64)`;
+      if (seen.stood > 12) return `${seen.stood} cells of the crown were still up beside the big blob`;
+      if (!seen.lumps) return "no blob kept its shape back in the pool";
+      if (seen.kept < seen.had - 30) return `the small dab left ${seen.kept} cells of lava of ${seen.had}`;
+      if (!seen.garden || !seen.edge) return "nothing splashed beside the moss, or at the board's edge";
+      if (seen.wrong) return "a cup one wide threw a splash";
+      if (seen.left) return `${seen.left} cells of lava still hang in the air`;
+      return seen.most >= 180 ? null : `only ${seen.most} cells in the air at once (floor 180)`;
+    },
+  },
+  {
+    // Two dabs strike one calm pool in the same tick, so each cell has to tell its own splash from the other. A third
+    // strikes lava four deep, which is too thin to splash.
+    name: "two landings in lava at once throw a splash each",
+    w: 170, h: 80, seed: 97, ticks: 220,
+    paint(p) {
+      // The smallest brush is a cross, so each edge reaches a cell further than it is told: the thin pool is 49 to 52.
+      for (const [kind, on] of [[M.Lava, () => true], [M.Wall, (x, y) => x < 3 || (x > 126 && x < 132) || x > 166 || y > (x > 130 ? 53 : 75)]]) {
+        for (let x = 0; x < 170; x++) for (let y = 50; y < 80; y++) if (on(x, y)) p(x, y, 0, kind);
+      }
+    },
+    act(p, t) { if (t === 10) { p(35, 20, 1, M.Meteor); p(92, 20, 1, M.Meteor); p(149, 20, 1, M.Meteor); } },
+    observe(seen, cells, w, h) {
+      seen.by ??= [0, 0]; seen.thin ??= 0; seen.deep ??= 0;
+      const by = [0, 0], beats = [new Set(), new Set()];
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Lava || !(cells[o + 6] & AIRBORNE)) continue;
+        const x = (o / STRIDE) % w, age = cells[o + 2] | (cells[o + 3] << 8);
+        if (x > 131) seen.thin++;
+        for (const [k, at] of [35, 92].entries()) if (Math.abs(x - at) <= 26) { by[k]++; if (age < 4 * 72 * 64) beats[k].add(age % 64); }
+      }
+      if (beats[0].size === 1 && [...beats[0]][0] === [...beats[1]][0]) seen.together = true;
+      seen.by = seen.by.map((n, k) => Math.max(n, by[k]));
+      for (let y = 45, deep = 0; y < h; y++) seen.deep = Math.max(seen.deep, deep += cells[(y * w + 149) * STRIDE] === M.Lava ? 1 : 0);
+    },
+    expect: (seen) => (!seen.together ? "the two never flew in step, so nothing had to tell them apart" : seen.thin ? `${seen.thin} cells went up from the thin pool` : seen.deep !== 4 ? `the thin pool is ${seen.deep} deep, not 4` : Math.min(...seen.by) < 60 ? `${seen.by.join(" and ")} cells in the air over the two (floor 60)` : null),
+  },
+  {
+    // The same for a scene saved in the middle of it, with a blob back in the pool that has not melted in yet.
+    name: "lava saved in the air comes down, and a blob melts in",
+    w: 60, h: 40, seed: 96, ticks: 400,
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      const put = (x, y, kind, age = 0, flags = 0) => {
+        const o = (y * w + x) * STRIDE;
+        bytes[o] = kind; bytes[o + 1] = x % 4; bytes[o + 2] = age & 255; bytes[o + 3] = age >> 8; bytes[o + 4] = 255; bytes[o + 6] = flags & 255; bytes[o + 7] = flags >> 8;
+      };
+      for (let x = 0; x < w; x++) for (let y = 28; y < h; y++) put(x, y, x < 2 || x >= w - 2 || y >= h - 2 ? M.Wall : M.Lava);
+      for (let k = 0; k < 24; k++) put(18 + k, 8 + (k % 5), M.Lava, (((k % 14) * 72 + k) * 64 + 9), AIRBORNE | (k % 2 ? CELL_FLAG.DriftEast : 0) | (k % 4 ? 0 : CELL_FLAG.Bedded));
+      for (let x = 10; x < 13; x++) for (let y = 25; y < 28; y++) put(x, y, M.Lava, 3, LAVA_LUMP);
+      return bytes;
+    },
+    paint() {},
+    observe(seen, cells, w, h, tick) {
+      let high = 0, up = 0, lumps = 0, stands = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Lava) continue;
+        const i = o / STRIDE, x = i % w, y = Math.floor(i / w);
+        if (y < 24) high++;
+        if (cells[o + 6] & AIRBORNE) up++;
+        if (cells[o + 6] & LAVA_LUMP) lumps++;
+        if (x >= 10 && x < 13 && y >= 25 && y < 28) stands++;
+      }
+      seen.most = Math.max(seen.most ?? 0, high);
+      if (tick === 50) seen.stands = stands;
+      seen.left = up + high + lumps;
+    },
+    expect: (seen) => (seen.most < 20 ? `only ${seen.most} cells started in the air` : seen.stands < 9 ? `only ${seen.stands} of 9 cells of the blob stood after 50 ticks` : seen.left ? `${seen.left} cells never came down, or never melted in` : null),
   },
   {
     // One old flower of every species, two of them moonlit and one half off the board. The middles dry on

@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WATER_AIRBORNE, WATER_BIG_SPLASH, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, AIRBORNE, BIG_SPLASH, LAVA_LUMP, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { crustHeat } from "./freshCrust";
@@ -572,7 +572,32 @@ function fireColor({ age, energy, flags, variant, time, cells, width, height, x,
   return out;
 }
 
-function lavaColor({ energy, time, cells, width, height, x, y }: ShapeContext) {
+// Mirrored from the sim: the parts of a lava splash, in the order of the marks they carry. How hot each sets off
+// and how much of that it loses a tick: the four columns of the crown, the six blobs, the big blob and its neck.
+export const MOLTEN_PARTS: readonly (readonly [number, number])[] = [
+  [0.88, 0.0065], [0.81, 0.0065], [0.74, 0.0065], [0.67, 0.0065],
+  [0.97, 0.0105], [0.97, 0.0105], [0.97, 0.0105], [0.97, 0.0105], [0.97, 0.0105], [0.97, 0.0105],
+  [0.95, 0.0055], [0.84, 0.0065], [0.77, 0.0065], [0.7, 0.0065]
+];
+export const LAVA_CROWN = 4;
+
+/** Lava in the air glows by how long it has been up, and a blob is brightest at its heart. */
+function moltenColor({ variant, age, cells, width, height, x, y }: ShapeContext): Rgb {
+  const part = Math.floor(age / (SPRAY_ROWS * SPRAY_TICKS));
+  const [hot, cools] = MOLTEN_PARTS[part] ?? MOLTEN_PARTS[0];
+  const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Lava);
+  const open = Number(edge.top) + Number(edge.bottom) + Number(edge.left) + Number(edge.right);
+  const rim = part >= LAVA_CROWN ? Math.min(2, open) * 0.06 : 0;
+  // Its underside darkens first.
+  const under = edge.bottom && !edge.top ? 0.1 : 0;
+  return heatColor(Math.max(0.2, hot - (age % SPRAY_TICKS) * cools) - rim - under - ((variant & 3) === 0 ? 0.05 : 0));
+}
+
+function lavaColor(context: ShapeContext) {
+  const { energy, age, flags, variant, time, cells, width, height, x, y } = context;
+  if (flags & AIRBORNE) return moltenColor(context);
+  // A blob that has come down skins over, darkest last at its heart, and then melts in.
+  if (flags & LAVA_LUMP) return heatColor(Math.max(0.16, 0.8 - age * 0.009 - (variant & 3) * 0.03));
   const edge = edgeInfo(cells, width, height, x, y, MATERIAL.Lava);
   const cooling = hasNearbyKind(cells, width, height, x, y, COOL_LIQUID_KINDS);
   // Mostly dark skin with heat breaking through, hotter further in, and slowly churning: a calm
@@ -1963,14 +1988,14 @@ function sprayColor({ kind, variant, age, flags, cells, width, height, x, y }: S
     const leads = kindAt(cells, width, height, x + (flags & CELL_FLAG.DriftEast ? 1 : -1), y) === MATERIAL.Empty;
     return mixRgb(body, tip, leads ? 1 : 0.4);
   }
-  const tall = flags & WATER_BIG_SPLASH ? sheet[0] * 1.35 : sheet[0];
+  const tall = flags & BIG_SPLASH ? sheet[0] * 1.35 : sheet[0];
   const near = Math.max(0, 1 - (place % SPRAY_ROWS) / tall) * sheet[1];
   return mixRgb(body, tip, Math.min(1, near ** 3 + ((variant & 3) === 0 ? 0.35 : 0)));
 }
 
 function liquidColor(context: ShapeContext): Rgb {
   const { kind, color, variant, energy, flags, time, cells, width, height, x, y } = context;
-  if (kind !== MATERIAL.Oil && flags & WATER_AIRBORNE) return sprayColor(context);
+  if (kind !== MATERIAL.Oil && flags & AIRBORNE) return sprayColor(context);
   const top = !sameLiquid(cells, width, height, x, y - 1, kind);
   const left = sameLiquid(cells, width, height, x - 1, y, kind);
   const right = sameLiquid(cells, width, height, x + 1, y, kind);

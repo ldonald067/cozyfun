@@ -46,10 +46,12 @@ export const SAND_THROWN = CELL_FLAG.Windborne;
 // healed yet (FLAG_CRACKED).
 export const ICE_SPLINTER = CELL_FLAG.Windborne;
 export const ICE_CRACKED = CELL_FLAG.Bedded;
-// On water and moonwater, a cell a meteor threw into the air, until it comes down (FLAG_AIRBORNE in lib.rs), and
-// that a whole shower threw it (FLAG_BIG_SPLASH).
-export const WATER_AIRBORNE = CELL_FLAG.Windborne;
-export const WATER_BIG_SPLASH = CELL_FLAG.Bedded;
+// On water, moonwater and lava, a cell a meteor threw into the air, until it comes down (FLAG_AIRBORNE in lib.rs),
+// and that a whole shower threw it (FLAG_BIG_SPLASH). On lava that is down, a blob that has not melted in yet
+// (FLAG_LUMP).
+export const AIRBORNE = CELL_FLAG.Windborne;
+export const BIG_SPLASH = CELL_FLAG.Bedded;
+export const LAVA_LUMP = CELL_FLAG.Bedded;
 // On fungus, a mushroom the mat pushed up (FLAG_FRUIT in sim/src/lib.rs), and on a mushroom
 // its base, the stalk's bottom cell that holds it up (FLAG_FRUIT_BASE).
 export const MUSHROOM_FRUIT = CELL_FLAG.Windborne;

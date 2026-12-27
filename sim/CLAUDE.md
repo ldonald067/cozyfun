@@ -58,13 +58,18 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
 - **A gap or a bump in a pond's surface empties it.** Loose surface water only shuffles to and fro, and each move
   can throw mist, so one gap under the surface takes the whole row above it. A rule that tears a surface open has to
   leave it level (`find_level`); measure over two minutes, because after two seconds nothing shows.
+- **Lava in the air is not lava yet.** What a meteor throws up carries `FLAG_AIRBORNE` and must touch nothing, or a
+  splash lights the garden round the pool. A rule that looks for lava beside it asks `is_hot(cell)` or checks
+  `is_airborne`, never the kind alone.
+- **Stone is a pebble for its first ten seconds** (`is_pebble`), a painted floor too. A rule that moves pebbles asks
+  `is_lone` as well, or it carries off a bed somebody has just built.
 - **"Running water" has to be written as running water.** The soot rinse and the char wash
   gate on `liquid_can_flow` — somewhere the water could actually move. Not touching water,
   and not erosion's `water_can_move` (any empty neighbour), which counts the open sky above a
   still pond as flow; erosion keeps that looser test on purpose, so a pond's waterline wears.
   If a rule says flow, test flow — and a sealed test fixture will not tell you whether it does.
 - **Order matters inside a tick.** `age_and_decay` runs, then `apply_reactions`, then the
-  bottom-up pass, then the top-down pass, then `throw_water`, then `sink_ink`, then `share_heat`. Rules read `old` and write `next`;
+  bottom-up pass, then the top-down pass, then `throw_splash`, then `sink_ink`, then `share_heat`. Rules read `old` and write `next`;
   reading `next` means you see whatever earlier cells in the same tick already did.
 - **A rule that MOVES a quantity between cells cannot share a pass with rules that spend it.**
   Conduction computed from `old` and debited from `next` gave away heat a vent or the chill had

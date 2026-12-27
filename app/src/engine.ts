@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SAND_THROWN, SEED_FLYING, WATER_AIRBORNE, WATER_BIG_SPLASH, WELLSPRING_TAUGHT } from "./materials";
+import { CELL_FLAG, CELL_FLAG_MASK, CELL_STRIDE, MATERIAL, MOONWATER_INK, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_LIFTED, POLLEN_PETAL, SAND_THROWN, SEED_FLYING, AIRBORNE, BIG_SPLASH, LAVA_LUMP, WELLSPRING_TAUGHT } from "./materials";
 
 export type SandboxEngine = {
   source: "wasm" | "js";
@@ -234,34 +234,50 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
 
-    this.throwWater(next);
+    this.throwSplash(next);
     this.sinkInk(next);
     this.shareHeat(next);
     this.cells.set(next);
   }
 
-  // Mirrors Universe::strike_pond: a rock strikes the pond at column x, at or near row y.
-  private strikePond(x: number, near: number, next: Uint8Array) {
-    const y = this.pondTop(x, near, next);
-    if (y < 0 || this.isSplashing(x, y) || this.pondTop(x - 2, y, next) < 0 || this.pondTop(x + 2, y, next) < 0) return;
+  // Mirrors Universe::strike_pond: a rock strikes a pond, or a pool of lava, at column x, at or near row y.
+  private strikePond(x: number, near: number, lava: boolean, next: Uint8Array) {
+    const y = this.pondTop(x, near, lava, next);
+    if (y < 0 || (lava && Array.from({ length: 9 }, (_, down) => y + down).filter((row) => this.stillAt(x, row, true, next)).length < LAVA_DEEP)) return;
+    if (this.isSplashing(x, y) || this.pondTop(x - 2, y, lava, next) < 0 || this.pondTop(x + 2, y, lava, next) < 0) return;
     let rocks = 0;
     for (let cy = y - 34; cy <= y; cy += 1) {
       for (let cx = x - 12; cx <= x + 12; cx += 1) if (this.kindOrWall(cx, cy, next) === MATERIAL.Meteor) rocks += 1;
     }
     const big = rocks >= SPLASH_SHOWER;
-    const waiting: Spray[] = [];
-    for (let sheet = 0; sheet < SPRAY_RING; sheet += 1) {
+    let waiting: Spray[] = [];
+    if (lava) {
+      // A blob goes whole or not at all: not up the face of a bank, which would scrape half of it off.
+      waiting = allMolten(big).filter((spray) => {
+        const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
+        const blob = part >= LAVA_CROWN && part < LAVA_BIG_BLOB;
+        return this.pondTop(x + root(spray) + (blob ? spray.way * LAVA_KEEPS : 0), y, lava, next) >= 0;
+      });
+    }
+    for (let sheet = 0; sheet < (lava ? 0 : SPRAY_RING); sheet += 1) {
       for (let row = 0; row < sheetTall(sheet, big); row += 1) {
         for (const way of [1, -1]) {
           const spray = newSpray(sheet, row, big, way);
-          if ((spray.foot !== 0 || way === 1) && this.pondTop(x + spray.foot, y, next) >= 0) waiting.push(spray);
+          if ((spray.foot !== 0 || way === 1) && this.pondTop(x + spray.foot, y, lava, next) >= 0) waiting.push(spray);
         }
       }
     }
-    waiting.sort((a, b) => b.up - a.up);
+    if (!lava) waiting.sort((a, b) => b.up - a.up);
     let sprung = false;
     for (let idx = 0; idx < next.length; idx += CELL_STRIDE) if (next[idx] === MATERIAL.Wellspring) sprung = true;
-    this.splashes.push({ x, y, beat: 0, big, sprung, waiting });
+    const reach = [-1, 1].map((way) => {
+      let far = 0;
+      for (let off = 1; off < SPLASH_CALMS; off += 1) if (off - far <= LAVA_GAP && this.pondTop(x + way * off, y, lava, next) >= 0) far = off;
+      return far;
+    });
+    const splash: Splash = { x, y, beat: 0, lava, reach, big, dug: 0, sprung, waiting: [] };
+    splash.waiting = waiting.map((spray) => fit(splash, spray));
+    this.splashes.push(splash);
   }
 
   private isSplashing(x: number, y: number) {
@@ -272,17 +288,33 @@ class JsSandboxEngine implements SandboxEngine {
   }
 
   private isCalmed(x: number) {
-    return this.splashes.some((splash) => !splash.sprung && Math.abs(splash.x - x) <= SPLASH_CALMS);
+    return this.splashes.some((splash) => !splash.lava && !splash.sprung && Math.abs(splash.x - x) <= SPLASH_CALMS);
+  }
+
+  // Mirrors Universe::is_lone: whether a stone has no more than one other beside it.
+  private isLone(idx: number, next: Uint8Array) {
+    const x = (idx / CELL_STRIDE) % this.w;
+    return this.neighbors(x, Math.floor(idx / CELL_STRIDE / this.w)).filter((nidx) => next[nidx] === MATERIAL.Stone).length < 2;
+  }
+
+  // Mirrors Universe::is_heaving: whether column x is part of a pool of lava a rock has just struck.
+  private isHeaving(x: number) {
+    return this.splashes.some((splash) => splash.lava && Math.abs(splash.x - x) <= SPLASH_CALMS);
   }
 
   // Mirrors Universe::pond_top: the row of a pond's surface in a column, if it is two deep there, or -1.
-  private pondTop(x: number, near: number, cells: Uint8Array) {
-    for (let y = near - 5; y <= near + 6; y += 1) if (this.stillWaterAt(x, y, cells)) return this.stillWaterAt(x, y + 1, cells) ? y : -1;
+  private pondTop(x: number, near: number, lava: boolean, cells: Uint8Array) {
+    for (let y = near - 5; y <= near + 6; y += 1) if (this.stillAt(x, y, lava, cells)) return this.stillAt(x, y + 1, lava, cells) ? y : -1;
     return -1;
   }
 
   private stillWaterAt(x: number, y: number, cells: Uint8Array) {
-    return this.inBounds(x, y) && waterLike(cells[this.index(x, y)]) && !isAirborne(cells, this.index(x, y));
+    return this.stillAt(x, y, false, cells);
+  }
+
+  // Lava, or else water, that is not in the air.
+  private stillAt(x: number, y: number, lava: boolean, cells: Uint8Array) {
+    return this.inBounds(x, y) && isStill(cells, this.index(x, y), lava);
   }
 
   private isOpen(x: number, y: number, cells: Uint8Array) {
@@ -304,14 +336,15 @@ class JsSandboxEngine implements SandboxEngine {
     next.set(held, b);
   }
 
-  // Mirrors Universe::throw_water: all a splash has in the air moves on, and what is due goes up.
-  private throwWater(next: Uint8Array) {
+  // Mirrors Universe::throw_splash: all a splash has in the air moves on, and what is due goes up.
+  private throwSplash(next: Uint8Array) {
     if (!this.splashes.length) return;
     const falling: number[] = [];
     const rising: number[] = [];
     const ring: number[] = [];
+    this.flyLava(next);
     for (let idx = 0; idx < next.length; idx += CELL_STRIDE) {
-      if (!isAirborne(next, idx)) continue;
+      if (!waterLike(next[idx]) || !isAirborne(next, idx)) continue;
       const age = readU16(next, idx + 2);
       if (age >= SPRAY_RING * SPRAY_ROWS * SPRAY_TICKS) {
         ring.push(idx);
@@ -329,13 +362,16 @@ class JsSandboxEngine implements SandboxEngine {
     };
     for (const { idx } of ring.map(order).sort((a, b) => a.row - b.row || a.x - b.x)) this.runRing(idx, next);
     // Dust that fell in the hole floats up again, or it fades into a gap under the surface, but not in the tick it
-    // is made. See throw_water.
+    // is made. See throw_splash.
     const row = this.w * CELL_STRIDE;
     for (let idx = row; idx < next.length; idx += CELL_STRIDE) {
-      if (isMote(next[idx]) && readU16(next, idx + 2) > 0 && waterLike(next[idx - row]) && !isAirborne(next, idx - row) && this.isCalmed((idx / CELL_STRIDE) % this.w)) this.swapCells(idx, idx - row, next);
+      if (readU16(next, idx + 2) === 0 || !(isMote(next[idx]) || isPebble(next, idx))) continue;
+      const x = (idx / CELL_STRIDE) % this.w;
+      const lone = isMote(next[idx]) || this.isLone(idx, next);
+      if ((isMote(next[idx]) && isStill(next, idx - row, false) && this.isCalmed(x)) || (lone && isStill(next, idx - row, true) && this.isHeaving(x))) this.swapCells(idx, idx - row, next);
     }
-    // Then the pond finds its level, an eighth of it a tick. See throw_water.
-    const level = this.splashes.filter((s) => !s.sprung && s.beat >= SPLASH_LEVELS);
+    // Then the pond finds its level, an eighth of it a tick. See throw_splash.
+    const level = this.splashes.filter((s) => !s.lava && !s.sprung && s.beat >= SPLASH_LEVELS);
     if (level.length) {
       for (let idx = 0; idx < next.length; idx += CELL_STRIDE) {
         const x = (idx / CELL_STRIDE) % this.w;
@@ -344,19 +380,19 @@ class JsSandboxEngine implements SandboxEngine {
       }
     }
     for (const splash of this.splashes) {
-      this.raiseWater(splash, next);
+      this.raiseSplash(splash, next);
       splash.beat += 1;
     }
     this.splashes = this.splashes.filter((splash) => splash.beat < SPLASH_LASTS);
   }
 
-  // Mirrors Universe::raise_water: what is due to go up this tick leaves the pond.
-  private raiseWater(splash: Splash, next: Uint8Array) {
-    const { x, y, beat, big } = splash;
-    const base = WATER_AIRBORNE | (big ? WATER_BIG_SPLASH : 0);
-    let dug = beat * 11;
+  // Mirrors Universe::raise_splash: what is due to go up this tick leaves the pond.
+  private raiseSplash(splash: Splash, next: Uint8Array) {
+    const { x, y, beat, lava, big } = splash;
+    const base = AIRBORNE | (big ? BIG_SPLASH : 0);
+    let dug = lava ? splash.dug : beat * 11;
     const row = beat - RING_LATE;
-    if (row >= 0 && row < RING_LASTS.length) {
+    if (!lava && row >= 0 && row < RING_LASTS.length) {
       for (let off = 0; off < RING_SHAPE.length; off += 1) {
         for (const way of [1, -1]) {
           if (row >= RING_SHAPE[off] + (big ? 1 : 0)) continue;
@@ -365,61 +401,64 @@ class JsSandboxEngine implements SandboxEngine {
           dug += 1;
           if (waterLike(this.kindOrWall(cx, cy + 1, next))) {
             const mark = (SPRAY_RING * SPRAY_ROWS + row) * SPRAY_TICKS + row;
-            this.liftWater(x, y, dug, cx, cy, mark, base | (way > 0 ? CELL_FLAG.DriftEast : 0), next);
+            this.liftSplash(splash, dug, cx, cy, mark, base | (way > 0 ? CELL_FLAG.DriftEast : 0), next);
           }
         }
       }
     }
     const waiting: Spray[] = [];
     for (const spray of splash.waiting) {
-      const t = beat - (spray.mark >= SPLASH_JET * SPRAY_ROWS * SPRAY_TICKS ? SPLASH_JET_LATE : 0);
-      if (t > 0 && spray.up <= SPLASH_PULL * t) continue; // It would be coming down by now.
-      const up = sprayUp(spray, Math.max(0, t));
-      const cx = x + spray.foot + sprayOut(spray, Math.max(0, t));
-      if (up < 1 || !this.isOpen(cx, y - up, next)) {
+      const t = beat - spray.late;
+      if (t >= 1 && spray.up <= 2 * spray.fall * t) continue; // It would be coming down by now.
+      const up = sprayUp(spray, t);
+      const cx = x + spray.foot + sprayOut(spray, t);
+      if (t < 1 || up < 1 || !this.isOpen(cx, y - up, next)) {
         waiting.push(spray);
         continue;
       }
-      if (!this.isClear(x + spray.foot, y, cx, y - up, next)) continue;
+      if (!this.isClear(x + (lava ? root(spray) : spray.foot), y, cx, y - up, lava, next)) continue;
       dug += 1;
-      if (!this.liftWater(x, y, dug, cx, y - up, spray.mark + t, base | (spray.way > 0 ? CELL_FLAG.DriftEast : 0), next)) waiting.push(spray);
+      if (!this.liftSplash(splash, dug, cx, y - up, spray.mark + t, base | (spray.way > 0 ? CELL_FLAG.DriftEast : 0), next)) waiting.push(spray);
     }
     splash.waiting = waiting;
+    splash.dug = dug;
   }
 
   // Mirrors Universe::is_clear: whether nothing solid stands between two cells.
-  private isClear(x: number, y: number, toX: number, toY: number, next: Uint8Array) {
+  private isClear(x: number, y: number, toX: number, toY: number, lava: boolean, next: Uint8Array) {
     const dx = toX - x;
     const dy = toY - y;
     const steps = Math.max(Math.abs(dx), Math.abs(dy));
     for (let step = 1; step <= steps; step += 1) {
       const nx = x + Math.floor((2 * dx * step + steps) / (2 * steps));
       const ny = y + Math.floor((2 * dy * step + steps) / (2 * steps));
-      if (!this.inBounds(nx, ny) || !givesWay(next, this.index(nx, ny))) return false;
+      if (!this.inBounds(nx, ny) || !givesWay(next, this.index(nx, ny), lava)) return false;
     }
     return true;
   }
 
-  // Mirrors Universe::lift_water: one cell of water out of the bowl round a strike, up into the air.
-  private liftWater(x: number, y: number, dug: number, toX: number, toY: number, mark: number, flags: number, next: Uint8Array) {
+  // Mirrors Universe::lift_splash: one cell of water or lava out of the bowl round a strike, up into the air.
+  private liftSplash(splash: Splash, dug: number, toX: number, toY: number, mark: number, flags: number, next: Uint8Array) {
     if (!this.isOpen(toX, toY, next)) return false;
-    for (let tries = 0; tries < 12; tries += 1) {
-      const cx = x + bowlColumn(dug + tries);
-      for (let cy = y - 2; cy < y + 8; cy += 1) {
-        if (this.stillWaterAt(cx, cy, next) && this.stillWaterAt(cx, cy + 1, next)) {
+    const { x, y, lava, big } = splash;
+    const bowl = !lava ? SPLASH_BOWL : big ? LAVA_BIG_BOWL : LAVA_BOWL;
+    for (let tries = 0; tries < (lava ? 24 : 12); tries += 1) {
+      const cx = x + bowlColumn(bowl, dug + tries);
+      for (let cy = y - 2; cy < y + (lava ? 11 : 8); cy += 1) {
+        if (this.stillAt(cx, cy, lava, next) && this.stillAt(cx, cy + 1, lava, next)) {
           const to = this.index(toX, toY);
           this.swapCells(this.index(cx, cy), to, next);
           writeU16(next, to + 2, mark);
           writeU16(next, to + 6, readU16(next, to + 6) | flags);
           return true;
         }
-        if (!this.inBounds(cx, cy) || !givesWay(next, this.index(cx, cy))) break;
+        if (!this.inBounds(cx, cy) || !givesWay(next, this.index(cx, cy), lava)) break;
       }
     }
     return false;
   }
 
-  // Mirrors Universe::fly_spray: one cell of water on its way up or down.
+  // Mirrors Universe::fly_spray: one cell of a splash on its way up or down.
   private flySpray(idx: number, next: Uint8Array) {
     const x = (idx / CELL_STRIDE) % this.w;
     const y = Math.floor(idx / CELL_STRIDE / this.w);
@@ -444,6 +483,110 @@ class JsSandboxEngine implements SandboxEngine {
     if (lands) this.landWater(to, next);
   }
 
+  // Mirrors Universe::fly_lava: all the lava in the air is lifted off the board, moved and set down again.
+  private flyLava(next: Uint8Array) {
+    const lifted: { idx: number; cell: Uint8Array }[] = [];
+    for (let idx = next.length - CELL_STRIDE; idx >= 0; idx -= CELL_STRIDE) {
+      if (next[idx] === MATERIAL.Lava && isAirborne(next, idx)) lifted.push({ idx, cell: next.slice(idx, idx + CELL_STRIDE) });
+    }
+    for (const { idx } of lifted) next.fill(0, idx, idx + CELL_STRIDE);
+    for (const { idx, cell } of lifted) {
+      const x = (idx / CELL_STRIDE) % this.w;
+      const y = Math.floor(idx / CELL_STRIDE / this.w);
+      const t = readU16(cell, 2) % SPRAY_TICKS;
+      const spray = sprayOf(cell, 0);
+      let from: { splash: Splash; dx: number; dy: number } | null = null;
+      for (const splash of this.splashes) {
+        if (!splash.lava || splash.beat !== t + spray.late) continue;
+        const dx = splash.x + spray.foot + sprayOut(fit(splash, spray), t) - x;
+        if (!from || Math.abs(dx) < Math.abs(from.dx)) from = { splash, dx, dy: splash.y - sprayUp(spray, t) - y };
+      }
+      const { dx, dy } = from ?? { dx: 0, dy: 0 };
+      const steps = Math.max(Math.abs(dx), Math.abs(dy));
+      let to = this.hasRoom(x, y, idx, next) ? idx : -1;
+      let lands = !from || t >= SPRAY_TICKS - 2;
+      for (let step = 1; step <= steps; step += 1) {
+        const nx = x + Math.floor((2 * dx * step + steps) / (2 * steps));
+        const ny = y + Math.floor((2 * dy * step + steps) / (2 * steps));
+        const at = this.inBounds(nx, ny) ? this.index(nx, ny) : -1;
+        if (this.hasRoom(nx, ny, idx, next)) to = at;
+        else if (at < 0 || !(isAirborne(next, at) || next[at] === MATERIAL.Meteor || (liesLoose(next, at) && (dy < 0 || !isPebble(next, at))))) {
+          lands = true;
+          break;
+        }
+      }
+      // Another cell of the splash can be there already, and where it was: the nearest place they left. See fly_lava.
+      if (to < 0) {
+        const far = (at: number) => Math.abs(((at / CELL_STRIDE) % this.w) - x) + Math.abs(Math.floor(at / CELL_STRIDE / this.w) - y);
+        for (const left of lifted) if (next[left.idx] === MATERIAL.Empty && (to < 0 || far(left.idx) < far(to))) to = left.idx;
+        if (to < 0) to = idx;
+      }
+      if (isMote(next[to]) || isGas(next[to])) next.copyWithin(idx, to, to + CELL_STRIDE);
+      next.set(cell, to);
+      if (lands) this.landLava(to, from?.splash ?? null, next);
+    }
+  }
+
+  // Mirrors Universe::has_room: whether thrown lava can be set down in a cell.
+  private hasRoom(x: number, y: number, from: number, next: Uint8Array) {
+    const kind = this.kindOrWall(x, y, next);
+    const swallows = kind === MATERIAL.Empty || kind === MATERIAL.Fire || kind === MATERIAL.Spark;
+    return swallows || ((isMote(kind) || isGas(kind)) && next[from] === MATERIAL.Empty);
+  }
+
+  // Mirrors Universe::land_lava: in the pool it is lava again, and anywhere else a skin of rock closes over it.
+  private landLava(idx: number, from: Splash | null, next: Uint8Array) {
+    const column = (idx / CELL_STRIDE) % this.w;
+    const top = Math.floor(idx / CELL_STRIDE / this.w);
+    let rests = top;
+    for (let row = top + 1; ; row += 1) {
+      const at = this.inBounds(column, row) ? this.index(column, row) : -1;
+      if (this.isOpen(column, row, next)) rests = row;
+      else if (at < 0 || isStill(next, at, true) || !(liesLoose(next, at) || isAirborne(next, at) || next[at] === MATERIAL.Meteor)) break;
+    }
+    const [x, y] = this.tumble(column, rests, next);
+    const to = this.index(x, y);
+    this.swapCells(idx, to, next);
+    const pool = from && holds(from, x, y + 1) ? from : null;
+    if (!pool && !this.stillAt(x, y + 1, true, next)) {
+      writeCellBytes(next, to, MATERIAL.Stone, next[to + 1], 0, 0, CELL_FLAG.Scorched);
+      return;
+    }
+    const place = Math.floor(readU16(next, to + 2) / SPRAY_TICKS);
+    writeU16(next, to + 2, 0);
+    const flags = readU16(next, to + 6) & ~(AIRBORNE | BIG_SPLASH | CELL_FLAG.DriftEast);
+    // The head of a blob, not its string.
+    const blob = LAVA_BLOBS[Math.floor(place / SPRAY_ROWS) - LAVA_CROWN];
+    writeU16(next, to + 6, flags | (blob && lumpCell(blob[3], place % SPRAY_ROWS) ? LAVA_LUMP : 0));
+    if (!pool) return;
+    // It heaps up only so high: then it goes to the nearest column with room, or the lowest.
+    const above = (cx: number, cy: number) => pool.y - heap(pool, cx) - cy;
+    const best = { over: Math.max(0, above(x, y)), at: to };
+    for (let off = 1; off < pool.reach[0] + pool.reach[1] + 1; off += 1) {
+      for (const cx of [x + off, x - off]) {
+        const cy = this.lowestOpen(cx, pool.y, next);
+        if (best.over > 0 && holds(pool, cx, pool.y) && this.isOpen(cx, cy, next) && above(cx, cy) < best.over) {
+          best.over = above(cx, cy);
+          best.at = this.index(cx, cy);
+        }
+      }
+    }
+    this.swapCells(to, best.at, next);
+  }
+
+  // Mirrors Universe::tumble: off a heap to the lowest ground within two columns.
+  private tumble(x: number, y: number, next: Uint8Array): [number, number] {
+    let best: [number, number] = [x, y];
+    for (const way of [1, -1]) {
+      for (const cx of [x + way, x + 2 * way]) {
+        if (!this.isOpen(cx, y, next)) break;
+        const cy = this.lowestOpen(cx, y, next);
+        if (cy > y + 1 && cy > best[1]) best = [cx, cy];
+      }
+    }
+    return best;
+  }
+
   // Mirrors Universe::run_ring: one cell of the ring, running out over the pond to the bank.
   private runRing(idx: number, next: Uint8Array) {
     const x = (idx / CELL_STRIDE) % this.w;
@@ -462,7 +605,7 @@ class JsSandboxEngine implements SandboxEngine {
   // Mirrors Universe::land_water: thrown water is down.
   private landWater(idx: number, next: Uint8Array) {
     writeU16(next, idx + 2, 0);
-    writeU16(next, idx + 6, readU16(next, idx + 6) & ~(WATER_AIRBORNE | WATER_BIG_SPLASH | CELL_FLAG.DriftEast));
+    writeU16(next, idx + 6, readU16(next, idx + 6) & ~(AIRBORNE | BIG_SPLASH | CELL_FLAG.DriftEast));
     this.findLevel(idx, next);
   }
 
@@ -733,8 +876,8 @@ class JsSandboxEngine implements SandboxEngine {
       // Every energy is held to 255 but a stalk's growth budget. See lib.rs.
       writeU16(sanitized, idx + 4, Math.min(readU16(sanitized, idx + 4), kind === MATERIAL.Stem ? STEM_BUDGET_MAX : 255));
       writeU16(sanitized, idx + 6, readU16(sanitized, idx + 6) & CELL_FLAG_MASK);
-      // Water saved in the air is plain water: its splash was not saved. See lib.rs.
-      if (isAirborne(sanitized, idx)) writeU16(sanitized, idx + 6, readU16(sanitized, idx + 6) & ~(WATER_AIRBORNE | WATER_BIG_SPLASH | CELL_FLAG.DriftEast));
+      // Water or lava saved in the air is only that: its splash was not saved. See lib.rs.
+      if (isAirborne(sanitized, idx)) writeU16(sanitized, idx + 6, readU16(sanitized, idx + 6) & ~(AIRBORNE | BIG_SPLASH | CELL_FLAG.DriftEast));
     }
     this.cells.set(sanitized);
     this.splashes = [];
@@ -872,6 +1015,7 @@ class JsSandboxEngine implements SandboxEngine {
         this.wallReact(idx, x, y, old, next);
         continue;
       }
+      if (kind === MATERIAL.Lava && isAirborne(old, idx)) continue; // In the air it touches nothing.
       // Simmering water vents a wisp before reacting with neighbors, matching the Rust arm order.
       if (kind === MATERIAL.Water && readU16(old, idx + 4) > 150 && this.chance(HOT_WATER_STEAMS)) {
         this.emitVaporFrom(idx, old, next, MATERIAL.Steam, old[idx + 1], 120);
@@ -981,7 +1125,7 @@ class JsSandboxEngine implements SandboxEngine {
             writeCellBytes(next, nidx, MATERIAL.Stardust, old[nidx + 1], 150);
             continue;
           }
-          if (kind !== MATERIAL.Moonwater && other === MATERIAL.Lava) {
+          if (kind !== MATERIAL.Moonwater && other === MATERIAL.Lava && !isAirborne(old, nidx)) {
             writeCellBytes(next, idx, MATERIAL.Steam, old[idx + 1], 220);
             const lavaEnergy = Math.max(0, readU16(next, nidx + 4) - 72);
             writeU16(next, nidx + 4, lavaEnergy);
@@ -997,7 +1141,7 @@ class JsSandboxEngine implements SandboxEngine {
             if (isAirborne(old, idx) || next[nidx] !== MATERIAL.Meteor) continue;
             const rockX = (nidx / CELL_STRIDE) % this.w;
             if (!this.isSplashing(rockX, y)) {
-              if (Math.floor(nidx / CELL_STRIDE / this.w) < y) this.strikePond(rockX, y, next);
+              if (Math.floor(nidx / CELL_STRIDE / this.w) < y) this.strikePond(rockX, y, false, next);
               writeCellBytes(next, idx, MATERIAL.Steam, old[idx + 1], 230);
             }
             writeCellBytes(next, nidx, MATERIAL.Stone, old[nidx + 1], 0, 0, CELL_FLAG.Scorched);
@@ -1089,7 +1233,7 @@ class JsSandboxEngine implements SandboxEngine {
           const emberEnergy = readU16(old, idx + 4);
           // Heat relights spent ember, and a crack anywhere in the band it holds; see lib.rs.
           const relights = emberEnergy < 60 || (emberEnergy <= 90 && emberCrack((idx / CELL_STRIDE) % this.w, Math.floor(idx / CELL_STRIDE / this.w)));
-          if (relights && (other === MATERIAL.Fire || other === MATERIAL.Lava || other === MATERIAL.Meteor) && next[idx] === MATERIAL.Ember) {
+          if (relights && isHot(old, nidx) && next[idx] === MATERIAL.Ember) {
             writeU16(next, idx + 4, 210);
             writeU16(next, idx + 6, readU16(next, idx + 6) & ~CELL_FLAG.Wet);
             continue;
@@ -1132,9 +1276,7 @@ class JsSandboxEngine implements SandboxEngine {
           writeCellBytes(next, idx, MATERIAL.Stone, old[idx + 1]);
         }
       } else if (kind === MATERIAL.Lava && next[idx] === MATERIAL.Lava) {
-        const hotNeighbors = this.neighbors(x, y).filter((nidx) =>
-          old[nidx] === MATERIAL.Fire || old[nidx] === MATERIAL.Lava || old[nidx] === MATERIAL.Meteor
-        ).length;
+        const hotNeighbors = this.neighbors(x, y).filter((nidx) => isHot(old, nidx)).length;
         if (this.chance(hotNeighbors < 3 ? LAVA_EDGE_COOLS : LAVA_DEEP_COOLS)) {
           const energy = Math.max(0, readU16(next, idx + 4) - 4);
           writeU16(next, idx + 4, energy);
@@ -1214,7 +1356,7 @@ class JsSandboxEngine implements SandboxEngine {
   }
 
   private liquid(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
-    // throwWater moves what is in the air.
+    // throwSplash moves what is in the air.
     if (isAirborne(cell, 0) || isAirborne(next, idx)) return;
     const calm = this.isCalmed(x);
     const side = this.ticks % 2 === 0 ? 1 : -1;
@@ -1233,7 +1375,15 @@ class JsSandboxEngine implements SandboxEngine {
   // Thick: lava under lava is pushed aside, surface lava creeps one roll in LAVA_CREEPS, and it
   // moves two ticks in four, one of each pass direction — see Universe::update_lava.
   private lava(idx: number, x: number, y: number, cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
-    if (this.ticks % 4 >= 2) return;
+    // throwSplash moves what is in the air.
+    if (this.ticks % 4 >= 2 || isAirborne(cell, 0) || isAirborne(next, idx)) return;
+    if (readU16(cell, 6) & LAVA_LUMP && next[idx] === MATERIAL.Lava) {
+      if (readU16(cell, 2) < LUMP_HOLDS + LUMP_VARIES * cell[1]) {
+        this.move(idx, x, y + 1, cell, old, next);
+        return;
+      }
+      writeU16(next, idx + 6, readU16(next, idx + 6) & ~LAVA_LUMP);
+    }
     const side = this.ticks % 2 === 0 ? 1 : -1;
     for (const [dx, dy] of [[0, 1], [side, 1], [-side, 1]]) {
       if (this.move(idx, x + dx, y + dy, cell, old, next)) return;
@@ -1490,7 +1640,7 @@ class JsSandboxEngine implements SandboxEngine {
       }
       // Nor is a splash: the rock falls through it. Moonwater it lands on. See update_meteor.
       if (isAirborne(next, below)) return this.swapCells(idx, below, next);
-      if (waterLike(next[below])) this.strikePond(x, y + 1, next);
+      if (waterLike(next[below]) || next[below] === MATERIAL.Lava) this.strikePond(x, y + 1, next[below] === MATERIAL.Lava, next);
     }
     if (this.chance(METEOR_LEAVES_STARDUST)) writeCellBytes(next, idx, MATERIAL.Stardust, cell[1], 180);
     else writeCellBytes(next, idx, MATERIAL.Stone, cell[1]);
@@ -1901,7 +2051,7 @@ class JsSandboxEngine implements SandboxEngine {
     const isFlame = (nidx: number) => {
       const other = old[nidx];
       return (
-        HOT_MATERIALS.includes(other as (typeof HOT_MATERIALS)[number]) ||
+        isHot(old, nidx) ||
         (other === MATERIAL.Ember && readU16(old, nidx + 4) > 90)
       );
     };
@@ -1953,7 +2103,7 @@ class JsSandboxEngine implements SandboxEngine {
     if (iceNearby && this.chance(STEAM_FREEZES_BY_ICE)) {
       writeCellBytes(next, idx, MATERIAL.Ice, old[idx + 1], 70);
     }
-    const hotNearby = neighbors.some((nidx) => HOT_MATERIALS.includes(old[nidx] as (typeof HOT_MATERIALS)[number]));
+    const hotNearby = neighbors.some((nidx) => isHot(old, nidx));
     if (!iceNearby && !hotNearby) {
       for (const nidx of neighbors) {
         const other = old[nidx];
@@ -1981,8 +2131,8 @@ class JsSandboxEngine implements SandboxEngine {
   private oilReact(idx: number, x: number, y: number, old: Uint8Array, next: Uint8Array) {
     const neighbors = this.neighbors(x, y);
     // Whole-arm ignition: any hot neighbor, or any spark, sets the whole slick alight before it
-    // dehydrates anything. Sparks stay out of HOT_MATERIALS itself; see the oil arm in lib.rs.
-    if (neighbors.some((nidx) => HOT_MATERIALS.includes(old[nidx] as (typeof HOT_MATERIALS)[number]) || old[nidx] === MATERIAL.Spark)) {
+    // dehydrates anything. Sparks stay out of isHot itself; see the oil arm in lib.rs.
+    if (neighbors.some((nidx) => isHot(old, nidx) || old[nidx] === MATERIAL.Spark)) {
       writeCellBytes(next, idx, MATERIAL.Fire, old[idx + 1], 240);
       if (readU16(old, idx + 6) & CELL_FLAG.Cosmic) {
         // A sheened slick burns like a firework: a cosmic flame, and one spark thrown upward per cell.
@@ -2016,7 +2166,7 @@ class JsSandboxEngine implements SandboxEngine {
   private ice(idx: number, x: number, y: number, old: Uint8Array, next: Uint8Array) {
     const neighbors = this.neighbors(x, y);
     // Whole-arm melt: any hot neighbor thaws the ice before it can freeze anything, except a rock falling past.
-    if (neighbors.some((nidx) => old[nidx] !== MATERIAL.Meteor && HOT_MATERIALS.includes(old[nidx] as (typeof HOT_MATERIALS)[number]))) {
+    if (neighbors.some((nidx) => old[nidx] !== MATERIAL.Meteor && isHot(old, nidx))) {
       writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 70);
       return;
     }
@@ -2875,7 +3025,6 @@ class JsSandboxEngine implements SandboxEngine {
 
 }
 
-const HOT_MATERIALS = [MATERIAL.Fire, MATERIAL.Lava, MATERIAL.Meteor] as const;
 
 // Eight compass directions; a spark's variant indexes its birth direction.
 const SPARK_DIRS: ReadonlyArray<readonly [number, number]> = [
@@ -3048,7 +3197,7 @@ const SPLASH_SHEETS: readonly (readonly [number, number, number, number, number]
 const SPLASH_JET = 4;
 const SPLASH_JET_LATE = 19;
 const SPLASH_FOOT = 40;
-const SPLASH_PULL = 22;
+const SPLASH_FALL = 11;
 const SPLASH_SHOWER = 8;
 const SPLASH_SHARED = 9;
 const SPLASH_SHARED_BIG = 13;
@@ -3063,6 +3212,34 @@ const SPLASH_LEVELS = 100;
 const SPRAY_TICKS = 64;
 const SPRAY_ROWS = 72;
 const SPRAY_RING = SPLASH_SHEETS.length;
+const LAVA_CROWN = 4;
+const LAVA_CROWN_FOOT: readonly number[] = [4, 6];
+const LAVA_CROWN_TALL: readonly number[] = [27, 34];
+const LAVA_CROWN_UP: readonly number[] = [100, 121];
+const LAVA_CROWN_LEAN: readonly number[] = [41, 49];
+const LAVA_BLOBS: readonly (readonly [number, number, number, number, number])[] = [
+  [6, 208, 62, 10, 4], [-6, 222, 52, 10, 6], [8, 168, 98, 8, 7], [-8, 156, 106, 8, 5], [7, 240, 82, 20, 9], [-7, 214, 90, 20, 8]
+];
+const LAVA_BIG_BLOB = LAVA_CROWN + LAVA_BLOBS.length;
+const LAVA_BIG_SIZE: readonly number[] = [20, 40];
+const LAVA_BIG_UP: readonly number[] = [182, 207];
+const LAVA_BIG_LATE: readonly number[] = [27, 30];
+const LAVA_NECK: readonly number[] = [1, 9, 25];
+const LAVA_NECK_TALL = 34;
+const LAVA_FOOT = 30;
+const LAVA_STRING_FOOT = 50;
+const LAVA_STRAYS: readonly number[] = [LAVA_CROWN + 2, LAVA_CROWN + 3];
+const LAVA_KEEPS = 2;
+const LAVA_HEAP = 4;
+const LAVA_EDGE = 9;
+const LAVA_GAP = 3;
+const LAVA_FALL = 4;
+const LAVA_BLOB_FALL = 6;
+const LAVA_BOWL: readonly number[] = [11, 10, 9, 8, 7, 6, 4, 2];
+const LAVA_BIG_BOWL: readonly number[] = [14, 13, 12, 11, 10, 9, 8, 6, 3];
+const LAVA_DEEP = 5;
+const LUMP_HOLDS = 60;
+const LUMP_VARIES = 8;
 const HUSK_FACES: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0]];
 const METEOR_LEAVES_STARDUST = 2;
 const METEOR_SPLASHES_FIRE = 3;
@@ -3337,8 +3514,8 @@ function waterLike(kind: number) {
 }
 
 // Mirrors Splash and Spray in lib.rs.
-type Splash = { x: number; y: number; beat: number; big: boolean; sprung: boolean; waiting: Spray[] };
-type Spray = { mark: number; way: number; foot: number; up: number; out: number };
+type Splash = { x: number; y: number; beat: number; lava: boolean; reach: readonly number[]; big: boolean; dug: number; sprung: boolean; waiting: Spray[] };
+type Spray = { mark: number; late: number; way: number; foot: number; rise: number; up: number; out: number; fall: number };
 
 function sheetTall(sheet: number, big: boolean) {
   const tall = SPLASH_SHEETS[sheet][1];
@@ -3354,17 +3531,131 @@ function newSpray(sheet: number, row: number, big: boolean, way: number): Spray 
   const ahead = Math.max(0, loose - row);
   return {
     mark: (sheet * SPRAY_ROWS + row) * SPRAY_TICKS,
+    late: sheet < SPLASH_JET ? 0 : SPLASH_JET_LATE,
     way,
     foot: way * (foot + (big && sheet < SPLASH_JET ? 3 : 0)),
+    rise: 0,
     up: SPLASH_FOOT + Math.floor(((fast - SPLASH_FOOT) * left) / tall) + 14 * ahead,
-    out: Math.floor((leans * left * left) / (tall * tall)) + Math.floor((leans * ahead) / 16)
+    out: Math.floor((leans * left * left) / (tall * tall)) + Math.floor((leans * ahead) / 16),
+    fall: SPLASH_FALL
   };
+}
+
+// Mirrors Spray::molten: the same for lava.
+function moltenSpray(part: number, row: number, big: boolean, way: number): Spray {
+  const size = big ? 1 : 0;
+  const mark = (part * SPRAY_ROWS + row) * SPRAY_TICKS;
+  if (part < LAVA_CROWN) {
+    const tall = LAVA_CROWN_TALL[size];
+    const lean = LAVA_CROWN_LEAN[size];
+    const left = tall - row;
+    return {
+      mark,
+      late: 0,
+      way,
+      foot: way * (LAVA_CROWN_FOOT[size] + part),
+      rise: 0,
+      up: LAVA_FOOT + Math.trunc((LAVA_CROWN_UP[size] * left) / tall),
+      out: 4 + Math.trunc((lean * (3 * left * left + left * tall)) / (4 * tall * tall)),
+      fall: LAVA_FALL
+    };
+  }
+  if (part < LAVA_BIG_BLOB) {
+    const [foot, speed, leans, lump, late] = LAVA_BLOBS[part - LAVA_CROWN];
+    const up = big ? Math.floor((speed * 59) / 50) : speed;
+    const lean = big ? Math.floor((leans * 6) / 5) : leans;
+    const blob = { mark, late, way, foot, rise: 0, up, out: lean, fall: LAVA_BLOB_FALL };
+    const at = lumpCell(lump, row);
+    if (at) return { ...blob, foot: foot + way * at[0], rise: -at[1] };
+    const string = Math.floor(up / 15);
+    const left = string - 1 - (row - lumpCells(lump));
+    return { ...blob, up: LAVA_STRING_FOOT + Math.trunc(((up - LAVA_STRING_FOOT) * left) / string), out: Math.trunc((lean * left) / string) };
+  }
+  const up = LAVA_BIG_UP[size];
+  const middle = { mark, late: LAVA_BIG_LATE[size], way, foot: 0, rise: 0, up, out: 0, fall: LAVA_FALL };
+  if (part === LAVA_BIG_BLOB) {
+    const [dx, dy] = lumpCell(LAVA_BIG_SIZE[size], row) ?? [0, 0];
+    return { ...middle, foot: dx, rise: -dy };
+  }
+  return { ...middle, foot: way * (part - LAVA_BIG_BLOB - 1), up: up - Math.trunc((row * (up - LAVA_FOOT)) / LAVA_NECK_TALL) };
+}
+
+// Mirrors Splash::holds: whether a cell is in the pool, between its banks and no higher than it stood.
+function holds(splash: Splash, x: number, y: number) {
+  return y >= splash.y && x - splash.x >= -splash.reach[0] && x - splash.x <= splash.reach[1];
+}
+
+// Mirrors Splash::heap: how high the lava may heap up in a column, over where the pool stood.
+function heap(splash: Splash, x: number) {
+  const off = x - splash.x;
+  return off - LAVA_EDGE < -splash.reach[0] || off + LAVA_EDGE > splash.reach[1] ? 0 : LAVA_HEAP;
+}
+
+// Mirrors Splash::fit: a cell of lava, leaning out only as far as its pool goes.
+function fit(splash: Splash, spray: Spray): Spray {
+  const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
+  if (!splash.lava || LAVA_STRAYS.includes(part)) return spray;
+  const tip = moltenSpray(part, 0, splash.big, spray.way);
+  const lands = Math.trunc((tip.out * Math.trunc(tip.up / tip.fall)) / 100);
+  const room = Math.max(0, splash.reach[spray.way > 0 ? 1 : 0] - Math.abs(tip.foot) - LAVA_KEEPS);
+  return lands > room ? { ...spray, out: Math.trunc((spray.out * room) / lands) } : spray;
+}
+
+// Mirrors Spray::root: the column of the pool a cell of lava comes from: for a blob, that of its middle.
+function root(spray: Spray) {
+  const part = Math.floor(spray.mark / (SPRAY_ROWS * SPRAY_TICKS));
+  if (part === LAVA_BIG_BLOB) return 0;
+  return part >= LAVA_CROWN && part < LAVA_BIG_BLOB ? LAVA_BLOBS[part - LAVA_CROWN][0] : spray.foot;
+}
+
+// Mirrors Spray::all_molten: all of a lava splash, in the order it is dug.
+function allMolten(big: boolean) {
+  const all: Spray[] = [];
+  for (let blob = 0; blob < (big ? 6 : 4); blob += 1) {
+    const [foot, speed, , lump] = LAVA_BLOBS[blob];
+    const up = big ? Math.floor((speed * 59) / 50) : speed;
+    for (let row = 0; row < lumpCells(lump) + Math.floor(up / 15) - 1; row += 1) all.push(moltenSpray(LAVA_CROWN + blob, row, big, Math.sign(foot)));
+  }
+  const tall = LAVA_CROWN_TALL[big ? 1 : 0];
+  for (let row = 0; row < tall; row += 1) {
+    for (let part = 0; part < LAVA_CROWN; part += 1) {
+      if (part < LAVA_CROWN - 1 || row * 4 <= tall * 3) for (const way of [1, -1]) all.push(moltenSpray(part, row, big, way));
+    }
+  }
+  for (let row = 0; row < lumpCells(LAVA_BIG_SIZE[big ? 1 : 0]); row += 1) all.push(moltenSpray(LAVA_BIG_BLOB, row, big, 1));
+  for (let row = 1; row < LAVA_NECK_TALL; row += 1) {
+    for (let column = 0; column < LAVA_NECK.length; column += 1) {
+      for (const way of [1, -1]) if (row >= LAVA_NECK[column] && (column > 0 || way === 1)) all.push(moltenSpray(LAVA_BIG_BLOB + 1 + column, row, big, way));
+    }
+  }
+  return all;
+}
+
+// Mirrors lump_cell: the cells of a round blob, a row at a time from the top left.
+function lumpCell(size: number, nth: number): [number, number] | null {
+  const odd = size % 4 === 2 ? 1 : 0;
+  let left = nth;
+  for (let dy = -3; dy <= 3; dy += 1) {
+    for (let dx = -3; dx <= 3; dx += 1) {
+      if ((2 * dx + odd) ** 2 + (2 * dy + odd) ** 2 > size) continue;
+      if (left === 0) return [dx, dy];
+      left -= 1;
+    }
+  }
+  return null;
+}
+
+function lumpCells(size: number) {
+  let count = 0;
+  while (lumpCell(size, count)) count += 1;
+  return count;
 }
 
 function sprayOf(cells: Uint8Array, at: number) {
   const place = Math.floor(readU16(cells, at + 2) / SPRAY_TICKS);
   const flags = readU16(cells, at + 6);
-  return newSpray(Math.floor(place / SPRAY_ROWS), place % SPRAY_ROWS, (flags & WATER_BIG_SPLASH) !== 0, flags & CELL_FLAG.DriftEast ? 1 : -1);
+  const make = cells[at] === MATERIAL.Lava ? moltenSpray : newSpray;
+  return make(Math.floor(place / SPRAY_ROWS), place % SPRAY_ROWS, (flags & BIG_SPLASH) !== 0, flags & CELL_FLAG.DriftEast ? 1 : -1);
 }
 
 function sprayOut(spray: Spray, t: number) {
@@ -3372,17 +3663,27 @@ function sprayOut(spray: Spray, t: number) {
 }
 
 function sprayUp(spray: Spray, t: number) {
-  return Math.floor((spray.up * t - (SPLASH_PULL * t * t) / 2 + 50) / 100);
+  return Math.floor((spray.up * t - spray.fall * t * t + 50) / 100) + spray.rise;
 }
 
 function isAirborne(cells: Uint8Array, at: number) {
-  return waterLike(cells[at]) && (readU16(cells, at + 6) & WATER_AIRBORNE) !== 0;
+  return (waterLike(cells[at]) || cells[at] === MATERIAL.Lava) && (readU16(cells, at + 6) & AIRBORNE) !== 0;
+}
+
+// Mirrors is_still in lib.rs.
+function isStill(cells: Uint8Array, at: number, lava: boolean) {
+  return (lava ? cells[at] === MATERIAL.Lava : waterLike(cells[at])) && !isAirborne(cells, at);
+}
+
+// Mirrors is_hot in lib.rs: lava in the air touches nothing.
+function isHot(cells: Uint8Array, at: number) {
+  return cells[at] === MATERIAL.Fire || (cells[at] === MATERIAL.Lava && !isAirborne(cells, at)) || cells[at] === MATERIAL.Meteor;
 }
 
 // Mirrors bowl_column in lib.rs.
-function bowlColumn(dug: number) {
-  let left = dug % SPLASH_BOWL.reduce((sum, reach) => sum + 2 * reach + 1, 0);
-  for (const reach of SPLASH_BOWL) {
+function bowlColumn(bowl: readonly number[], dug: number) {
+  let left = dug % bowl.reduce((sum, reach) => sum + 2 * reach + 1, 0);
+  for (const reach of bowl) {
     if (left <= 2 * reach) return left % 2 === 1 ? (left + 1) / 2 : -left / 2;
     left -= 2 * reach + 1;
   }
@@ -3414,8 +3715,8 @@ function liesLoose(cells: Uint8Array, idx: number) {
 }
 
 // Mirrors gives_way in lib.rs.
-function givesWay(cells: Uint8Array, idx: number) {
-  return liesLoose(cells, idx) || waterLike(cells[idx]) || cells[idx] === MATERIAL.Meteor;
+function givesWay(cells: Uint8Array, idx: number, lava: boolean) {
+  return liesLoose(cells, idx) || isStill(cells, idx, lava) || isAirborne(cells, idx) || cells[idx] === MATERIAL.Meteor;
 }
 
 // Mirrors splinter_flags in lib.rs.

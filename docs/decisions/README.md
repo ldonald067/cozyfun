@@ -58,3 +58,4 @@ One rule stands over all of them:
 | [0041](0041-sand-splash.md) | 2026-12-24 | A meteor landing on sand throws it up and digs a dent |
 | [0042](0042-ice-cracks.md) | 2026-12-26 | A meteor landing on ice cracks it, and splinters skate away |
 | [0043](0043-pond-crown.md) | 2026-12-26 | A meteor landing in a pond throws up a crown of water, and then a jet |
+| [0044](0044-lava-crown.md) | 2026-12-27 | A meteor landing in lava throws glowing blobs off a thick crown, and then one big one |

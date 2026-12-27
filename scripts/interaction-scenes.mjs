@@ -2362,6 +2362,28 @@ export const CHECKS = [
       for (const i of ring) memo.sides.add(i % g.w >= 80);
       return memo.sides.size === 2 ? ring : [];
     } },
+  { m: "Meteor", covers: "meteor.impacts", role: "throws glowing blobs out of a pool of lava, and then a big one", w: 110, h: 70, seed: 193, ticks: 300,
+    // A pool from the brush and one default dab over it. Thrown lava carries its part of the splash in its age. The
+    // witness is that lava once blobs have flown twenty columns out to each side, and then the big blob, on the
+    // spot, a dozen rows clear of the pool.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 67, 1, M.Wall); p(x, 60, 5, M.Lava); } for (const x of [1, 108]) for (let y = 40; y < 66; y += 2) p(x, y, 1, M.Wall); },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const up = g.all(M.Lava).filter((i) => g.hasFlag(i, F.Windborne)), part = (i) => Math.floor(g.ageAt(i) / (72 * 64)), off = (i) => (i % g.w) - 55;
+      const blobs = up.filter((i) => part(i) >= 4 && part(i) < 10);
+      if (blobs.some((i) => off(i) <= -20) && blobs.some((i) => off(i) >= 20)) memo.flew = true;
+      if (!memo.flew) return [];
+      return up.filter((i) => part(i) >= 10 && Math.abs(off(i)) <= 10 && i < 42 * g.w);
+    } },
+  { m: "Meteor", covers: "meteor.impacts", role: "throws lava that comes down on the bank as rock", w: 110, h: 70, seed: 194, ticks: 400,
+    // A small pool between banks of wall, which nothing scorches. The witness is scorched stone on top of a bank, six
+    // columns or more from the pool, on both banks: the rocks of the shower leave plain stone.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) p(x, 67, 1, M.Wall); for (let x = 1; x < 110; x += 2) if (x < 36 || x > 74) for (let y = 55; y < 66; y += 2) p(x, y, 1, M.Wall); for (let x = 40; x < 71; x += 2) p(x, 60, 5, M.Lava); },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g) => {
+      const rock = g.all(M.Stone).filter((i) => i < 54 * g.w && g.hasFlag(i, F.Scorched) && Math.abs((i % g.w) - 55) >= 24);
+      return rock.some((i) => i % g.w < 55) && rock.some((i) => i % g.w > 55) ? rock : [];
+    } },
   { m: "Meteor", covers: "meteor.vitrifies", role: "vitrifies nearby sand on impact", w: 30, h: 34, seed: 121, ticks: 900,
     paint: (p) => { p(15, 28, 6, M.Sand); p(15, 5, 1, M.Meteor); p(21, 5, 1, M.Meteor); p(9, 5, 1, M.Meteor); },
     outcome: (g, before, memo) => {

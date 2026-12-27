@@ -33,7 +33,7 @@ const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
 const wakes = app.load("rendering/wakes");
-const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, WATER_AIRBORNE, WATER_BIG_SPLASH, WELLSPRING_TAUGHT } = app.load("materials");
+const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, AIRBORNE, BIG_SPLASH, LAVA_LUMP, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
 // The renderer reads a few numbers that BELONG to the simulation, so that a seed head is
@@ -58,6 +58,7 @@ const MIRRORED = [
   { name: "SPLINTER_DRAGS", renderer: shape.SPLINTER_DRAGS },
   { name: "SPRAY_TICKS", renderer: shape.SPRAY_TICKS },
   { name: "SPRAY_ROWS", renderer: shape.SPRAY_ROWS },
+  { name: "LAVA_CROWN", renderer: shape.LAVA_CROWN },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -2162,14 +2163,14 @@ function assertFloor(label, floor, worst, detail) {
       const c = e.getCellBytes(), time = t * 50;
       for (let y = 0; y < H - 4; y++) for (let x = 2; x < W - 2; x++) {
         const cell = at(c, x, y);
-        if (cell.kind !== kind || !(cell.flags & WATER_AIRBORNE)) continue;
+        if (cell.kind !== kind || !(cell.flags & AIRBORNE)) continue;
         const look = colorForCell({ ...cell, time, cells: c, width: W, height: H, x, y });
         const place = Math.floor(cell.age / shape.SPRAY_TICKS), sheet = Math.floor(place / shape.SPRAY_ROWS), row = place % shape.SPRAY_ROWS;
         if (kind === MATERIAL.Moonwater) { if (sheet < 7) violet.push(look[0] - look[1]); continue; }
         if (sheet < 7) night.push(redmean(look, colorForCell({ kind: 0, variant: 0, age: 0, energy: 0, flags: 0, time, cells: c, width: W, height: H, x, y: 2 })));
         // One cell in four glints wherever it is, so the body of a sheet is judged by the rest.
         if (sheet === 0 && row < 3) tips.push(sum(look)); else if (sheet === 0 && row > 24 && cell.variant & 3) body.push(sum(look));
-        if (sheet === 0 && row > 40) big.push(cell.flags & WATER_BIG_SPLASH ? 1 : 0);
+        if (sheet === 0 && row > 40) big.push(cell.flags & BIG_SPLASH ? 1 : 0);
         if (sheet === 7 && at(c, x, y - 1).kind === MATERIAL.Empty) {
           const pond = colorForCell({ ...at(c, 65, TOP + 3), time, cells: c, width: W, height: H, x: 65, y: TOP + 3 });
           (at(c, x + (cell.flags & CELL_FLAG.DriftEast ? 1 : -1), y).kind === MATERIAL.Empty ? lead : ring).push(redmean(look, pond));
@@ -2184,6 +2185,62 @@ function assertFloor(label, floor, worst, detail) {
   assertFloor("the edge of a sheet is whiter than its body (channels summed)", 120, Math.round(middle(tips) - middle(body)), "Water all of one blue is a shape cut out, not a splash.");
   assertFloor("the ring's front shows on the pond", 200, Math.round(middle(lead)), "The ring runs out unseen.");
   assertFloor("violet water keeps its violet in the air (red less green)", 5, Math.round(middle(violet)), "A violet pond would throw blue water.");
+}
+
+// ------------------------------------------------------------------ lava where a meteor lands
+//
+// Played on the real engine. A blob has to set off white-hot and be a dull red by the time it is down, the big one has
+// to outshine the crown it climbs out of, and a blob back in the pool has to show against it until it melts in.
+{
+  const { createFallbackEngine } = compileApp("probe-molten", ["engine.ts", "materials.ts"]).load("engine");
+  const parts = (src) => { const n = (name) => (src.match(new RegExp(`const ${name}[^=]*=\\s*\\[([\\s\\S]*?)\\];`))?.[1] ?? ""); return shape.LAVA_CROWN + [...n("LAVA_BLOBS").matchAll(/[([]\s*-?\d+(?:, -?\d+){4}\s*[)\]]/g)].length + 1 + n("LAVA_NECK").split(",").length; };
+  if (parts(rust) !== shape.MOLTEN_PARTS.length || parts(engine) !== shape.MOLTEN_PARTS.length) failures.push(`a splash of lava has ${parts(rust)} parts in the sim, ${parts(engine)} in engine.ts and ${shape.MOLTEN_PARTS.length} in the renderer: the wrong parts would glow.`);
+  const W = 150, H = 90, TOP = 60;
+  const at = (c, x, y) => { const o = (y * W + x) * 8; return { kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8) }; };
+  const sum = (c) => c[0] + c[1] + c[2], middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+  const night = [], fresh = [], spent = [], crown = [], big = [], lump = [], melting = [];
+  for (const seed of [1, 2, 3]) for (const shower of [false, true]) {
+    const e = createFallbackEngine(W, H, seed);
+    for (let x = 0; x < W; x++) for (let y = x < 2 || x >= W - 2 ? 40 : TOP; y < H; y++) e.paint(x, y, 0, x < 2 || x >= W - 2 || y >= H - 4 ? MATERIAL.Wall : MATERIAL.Lava);
+    e.paint(75, 14, shower ? 4 : 0, MATERIAL.Meteor, shower ? 55 : 100);
+    for (let t = 0; t < 260; t++) {
+      e.tick();
+      const c = e.getCellBytes(), time = t * 50, pool = [], now = { crown: [], big: [] };
+      for (let y = 0; y < H - 4; y++) for (let x = 2; x < W - 2; x++) {
+        const cell = at(c, x, y);
+        if (cell.kind !== MATERIAL.Lava) continue;
+        const look = colorForCell({ ...cell, time, cells: c, width: W, height: H, x, y });
+        if (cell.flags & AIRBORNE) {
+          const part = Math.floor(cell.age / (shape.SPRAY_TICKS * shape.SPRAY_ROWS)), up = cell.age % shape.SPRAY_TICKS;
+          night.push(redmean(look, colorForCell({ kind: 0, variant: 0, age: 0, energy: 0, flags: 0, time, cells: c, width: W, height: H, x, y: 2 })));
+          if (part < shape.LAVA_CROWN) now.crown.push(sum(look));
+          else if (part < 10) (up < 8 ? fresh : up > 40 ? spent : []).push(sum(look));
+          else if (part === 10) now.big.push(sum(look));
+        } else if (cell.flags & LAVA_LUMP) (cell.age < 30 ? lump : cell.age > 50 ? melting : []).push(look);
+        else if (y > TOP + 2 && y < TOP + 8) pool.push(look);
+      }
+      // Side by side in one tick, which is how a player sees them.
+      if (now.crown.length > 10 && now.big.length > 10) { crown.push(middle(now.crown)); big.push(middle(now.big)); }
+    }
+  }
+  // Then every part, shade and age of it on its own: it only ever darkens, and never at a jump.
+  let brighter = 0, jump = 0;
+  const alone = (flags, age, variant) => { const c = new Uint8Array(9 * 8); c.set([MATERIAL.Lava, variant, age & 255, age >> 8, 255, 0, flags, 0], 32); return colorForCell({ kind: MATERIAL.Lava, variant, age, energy: 255, flags, time: 0, cells: c, width: 3, height: 3, x: 1, y: 1 }); };
+  const runs = [...shape.MOLTEN_PARTS.flatMap((_, part) => [0, 35, 71].map((row) => [AIRBORNE, (part * shape.SPRAY_ROWS + row) * shape.SPRAY_TICKS, shape.SPRAY_TICKS])), [LAVA_LUMP, 0, 130]];
+  for (const [flags, from, ages] of runs) for (let variant = 0; variant < 8; variant++) for (let t = 1; t < ages; t++) {
+    const [was, is] = [alone(flags, from + t - 1, variant), alone(flags, from + t, variant)];
+    if (sum(is) > sum(was) + 1) brighter++;
+    jump = Math.max(jump, redmean(was, is));
+  }
+  if (brighter) failures.push(`lava: ${brighter} times a cell of a splash is brighter than a tick before`);
+  const lumpSum = middle(lump.map(sum)), meltSum = middle(melting.map(sum));
+  note(`\nLava where a meteor lands: thrown lava is ${middle(night).toFixed(0)} from the night (${night.length} cells) and ${Math.min(...night).toFixed(0)} at the least; a blob sets off at ${middle(fresh).toFixed(0)} and comes down at ${middle(spent).toFixed(0)}, channels summed (${fresh.length} and ${spent.length}); the big one is ${(middle(big) - middle(crown)).toFixed(0)} brighter than the crown beside it (${big.length} ticks); a blob down in the pool goes from ${lumpSum.toFixed(0)} to ${meltSum.toFixed(0)} as it skins over (${lump.length} and ${melting.length})`);
+  if (night.length < 5000 || fresh.length < 300 || spent.length < 300 || big.length < 10 || lump.length < 1000 || melting.length < 500) failures.push(`lava: too little seen to judge (${[night, fresh, spent, big, lump, melting].map((l) => l.length)})`);
+  assertFloor("thrown lava shows against the night", 120, Math.round(Math.min(...night)), "The crown would sink into the sky behind it.");
+  assertFloor("a blob cools as it flies (channels summed)", 120, Math.round(middle(fresh) - middle(spent)), "A blob of one orange all the way is a ball, not lava.");
+  assertFloor("the big blob outshines the crown it climbs out of (channels summed)", 60, Math.round(middle(big) - middle(crown)), "It would not be seen until the crown was down.");
+  assertFloor("thrown lava cools without a jump (60 less the largest step in a tick)", 20, 60 - jump, "A step in its colour is a flicker.");
+  assertFloor("a blob back in the pool skins over (channels summed)", 60, Math.round(lumpSum - meltSum), "It would sit there as bright as it landed, then vanish.");
 }
 
 // ------------------------------------------------------- stardust, and the streaks fast lights leave
