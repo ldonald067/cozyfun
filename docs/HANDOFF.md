@@ -1,7 +1,7 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-26.*
+carry each batch's measurements. Written 2026-12-27.*
 
 **Nothing is half done.** The last batch was the pond (0043), which the owner picked as a mix of two moving mocks: a
 meteor landing in a pond throws the water up in a crown, and as it falls a tall jet rises out of the middle. Before it
@@ -153,17 +153,17 @@ a number that differs from this list may be old rather than new.
 ## The design canvas
 
 **"Flowers and Interactions"** (https://claude.ai/artifact/9DB9Smb5oY65EfpdKJkXkS, private to the owner)
-is up to date as of 2026-12-26. It has the eight species, a poppy's life and its weather, October beside
+is up to date as of 2026-12-27. It has the eight species, a poppy's life and its weather, October beside
 now; the elements since 29 October, before and after; the interaction roster with what shipped under each
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
 things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; seeds flung out of dry
-flowers; sand thrown by a landing; and ice cracked by one. Every plant and scene on it was played by the engine, not
-drawn.
+flowers; sand thrown by a landing; ice cracked by one; and a pond thrown up in a crown and a jet. Every plant and scene
+on it was played by the engine, not drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
-`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py`, `seeds.py`, `sand.py` and `ice.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py` and `iceboard.py` write the boards. Each edits the canvas as it was before its own
+`elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py`, `seeds.py`, `sand.py`, `ice.py` and `pond.py` cut theirs from films) and
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py`, `iceboard.py` and `pondboard.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -241,7 +241,8 @@ header, not this list.
   game before, 5 the mix they picked, 9 the build), `seeds.mjs` (amounts over many seeds), `many.sh` (water lost over two
   minutes, 32 seeds), `spring.mjs` (a wellspring under steady meteors), `gap.mjs` and `holes.mjs` (what opens a gap under
   the surface), `var.sh` (build a variant of the rule beside the real one), `both.mjs` (wasm against JS on a scene),
-  `sab.py` (breaks, on copies). `patch.py` writes the mocks and needs the engine as of `0b1718d`.
+  `fuzz.mjs` (the same on random boards, with clears and reloads), `lid.mjs` (a low roof over a pond), `sab.py` (breaks, on
+  copies). `patch.py` writes the mocks and needs the engine as of `0b1718d`.
 - **Ice cracked by a landing:** `.tmp/icechips/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the game
   before, 5 the mix they picked, 9 the build), `count.mjs` (splinters, dent, ice lost and how much they move, over
   many seeds), `holes.mjs` and `cell.mjs` (gaps under the surface, and what sits round one cell), `star2.mjs` (the
