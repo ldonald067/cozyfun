@@ -1,0 +1,5 @@
+// Scratch: how long the violet sparkles last on lava, by melting odds. node sparkle.mjs <mode,...>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { repo } from "../light/lib.mjs"; import { scenes, W, H } from "./scenes.mjs";
+for (const m of process.argv[2].split(",")) for (const n of ["dab", "shower"]) { const a = compileApp(`lavasplash-sparkle-${m}`, ["engine.ts", "materials.ts"], { root: m === "now" ? repo : resolve(repo, ".tmp/lavasplash/var/" + m) }), M = a.load("materials").MATERIAL, S = scenes(M)[n], at = [60, 80, 100, 120, 160, 200, 300, 500], sum = at.map(() => 0);
+  for (let seed = 1; seed <= 6; seed++) { const e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); S.build(p); for (let t = 0; t < S.warm; t++) e.tick(); for (let t = 1; t <= 500; t++) { S.act(p, t); e.tick(); const k = at.indexOf(t); if (k >= 0) { const c = e.getCellBytes(); for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Stardust) sum[k] += 1 / 6; } } }
+  console.log(m.padEnd(5), n.padEnd(7), at.map((t, k) => `${t}:${sum[k].toFixed(0)}`).join("  ")); }

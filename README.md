@@ -73,5 +73,6 @@ rule 51 ways. The rest is listed in the handoff.
 
 `lavasplash.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
 engine as of `f181fe9`, and so does `base/` (`git archive f181fe9 app/src`). `film.mjs` takes modes: 0 is the game
-before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the rule 55 ways. The rest is listed in
-the handoff.
+before, 1 to 5 the mocks (5 was picked), 8 the copy in `live/` (`git archive` of whatever is live), 9 the working tree.
+`thin.mjs` measures a splash by the size of its pool (0045). `soils.mjs` and `tally.py` count the gardens a landing burns
+in a minute (0046), on copies in `var/`. `sab.py` breaks the rules 82 ways. The rest is listed in the handoff.

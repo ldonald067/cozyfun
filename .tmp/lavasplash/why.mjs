@@ -1,9 +1,13 @@
-// Scratch: how much of each part of a lava splash goes up in the real build, and why the rest does not. node why.mjs <scene> <seed>
-import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
-const n = process.argv[2], seed = +(process.argv[3] ?? 7), a = compileApp(`lavasplash-why-${n}`, ["engine.ts", "materials.ts"]), M = a.load("materials").MATERIAL, e = a.load("engine").createFallbackEngine(W, H, seed), sc = scenes(M)[n], p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d); sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick();
-const part = (m) => { const q = Math.floor(m / (72 * 64)); return q < 4 ? "crown" : q < 10 ? "blobs" : q === 10 ? "big" : "neck"; }, tally = {}, up = {}, tell = (k, w) => { tally[k] ??= {}; tally[k][w] = (tally[k][w] ?? 0) + 1; };
-const lift = e.liftSplash.bind(e), clear = e.isClear.bind(e), open = e.isOpen.bind(e); let last = null;
-e.liftSplash = (...c) => { const ok = lift(...c); const k = part(c[6]); if (ok) { tell(k, "up"); (up[k] ??= {})[c[6] % 64] = ((up[k] ??= {})[c[6] % 64] ?? 0) + 1; } else tell(k, open(c[4], c[5], c[8]) ? "dug dry" : "taken"); return ok; };
-e.isClear = (...c) => { const ok = clear(...c); if (!ok) { for (let s = c[1]; s >= c[3]; s--) { const k = e.kindOrWall(c[0], s, c[4]); if (![M.Empty, M.Lava, M.Fire, M.Spark, M.Smoke, M.Steam, M.Stardust, M.Meteor].includes(k)) tell("blocked", `by ${Object.keys(M).find((q) => M[q] === k)}`); } } return ok; };
-let want = null; for (let t = 0; t < 200; t++) { sc.act(p, t); e.tick(); if (e.splashes[0] && !want) { want = {}; for (const s of e.splashes[0].waiting) want[part(s.mark)] = (want[part(s.mark)] ?? 0) + 1; } }
-console.log(n, "still to go after the first tick:", JSON.stringify(want)); console.log(JSON.stringify(tally)); console.log("ticks up when it left:", JSON.stringify(up));
+// Scratch: what takes the garden's wood? node why.mjs <mode> <seeds,>: when moss, fire, lava and stardust first get out of the pool, and what the first burning wood had beside it.
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { repo } from "../light/lib.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const m = +process.argv[2], a = compileApp(`lavasplash-why-${m}`, ["engine.ts", "materials.ts"], { root: m === 9 ? repo : resolve(repo, m === 8 ? ".tmp/lavasplash/live" : ".tmp/lavasplash/base") }), M = a.load("materials").MATERIAL, S = scenes(M).garden, name = Object.fromEntries(Object.entries(M).map(([k, v]) => [v, k]));
+for (const seed of process.argv[3].split(",").map(Number)) { const e = a.load("engine").createFallbackEngine(W, H, seed), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); S.build(p); for (let t = 0; t < S.warm; t++) e.tick();
+  const first = {}, log = []; let was = e.getCellBytes().slice(); const note = (k, t, v) => { if (!first[k]) { first[k] = 1; log.push(`${k} t${t} ${v}`); } };
+  for (let t = 1; t <= 1200; t++) { S.act(p, t); e.tick(); const c = e.getCellBytes(); let wood = 0;
+    for (let i = 0; i < W * H; i++) { const k = c[i * 8], b = was[i * 8], x = i % W, y = (i / W) | 0; if (k === M.Wood) wood++;
+      if (k === M.Stardust && y >= 72 && b !== k) note("dust on the bed", t, `${x},${y}`);
+      if (k === M.Moss && y >= 66 && b !== k) note("moss deep", t, `${x},${y} was ${name[b]}`);
+      if (k === M.Lava && (x < 55 || x > 101) && !(c[i * 8 + 6] & 64)) note("lava outside", t, `${x},${y}`);
+      if (b === M.Wood && k !== M.Wood) { const near = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.push(name[was[((y + dy) * W + x + dx) * 8]]); note("wood goes", t, `${x},${y} to ${name[k]}; beside ${[...new Set(near)].join("/")}`); } }
+    was = c.slice(); if (t % 400 === 0) log.push(`[t${t} wood ${wood}]`); }
+  console.log(seed, log.join(" | ")); }

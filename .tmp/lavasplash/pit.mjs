@@ -1,0 +1,6 @@
+// Scratch: which soil pit burns without the rule? node pit.mjs <root|now> <half> <deep> <seeds> <ticks>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; const [who, half, deep, seeds, T, moss, gap] = [process.argv[2], ...process.argv.slice(3).map(Number)];
+const a = compileApp(`lavasplash-pit-${who}-${half}-${deep}-${moss}-${gap}`, ["engine.ts", "materials.ts"], who === "now" ? {} : { root: resolve(import.meta.dirname, "var", who) }), M = a.load("materials").MATERIAL, W = 120, H = 70, out = [];
+for (let s = 1; s <= seeds; s++) { const e = a.load("engine").createFallbackEngine(W, H, s), p = (x, y, k) => e.paint(x, y, 0, k, 100); for (let x = 0; x < W; x++) for (let y = 44; y < H; y++) { const pool = Math.abs(x - 60) <= half && y < 48 + deep; const k = y >= 67 ? M.Wall : y < 46 ? (moss && x >= 60 - half - 30 && x <= 60 - half - gap ? M.Moss : 0) : !pool ? M.Soil : y >= 48 ? M.Lava : 0; if (k) p(x, y, k); }
+  const n = () => { const c = e.getCellBytes(); let k = 0; for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Soil) k++; return k; }, had = n(); e.paint(60, 8, 4, M.Meteor, 55); const at = []; for (let t = 1; t <= T; t++) { e.tick(); if (t === 600 || t === T) at.push(had - n()); } out.push(at.join("/")); }
+console.log(who.padEnd(7), `half ${half} deep ${deep} moss ${moss} gap ${gap}`, out.join("  "));

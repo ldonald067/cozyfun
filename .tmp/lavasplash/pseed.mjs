@@ -1,0 +1,5 @@
+// Scratch: which seeds burn the parity garden? node pseed.mjs <root|now> <seeds,>
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; const who = process.argv[2], a = compileApp(`lavasplash-pseed-${who}`, ["engine.ts", "materials.ts"], who === "now" ? {} : { root: resolve(import.meta.dirname, "var", who) }), M = a.load("materials").MATERIAL, out = [];
+for (const s of process.argv[3].split(",").map(Number)) { const e = a.load("engine").createFallbackEngine(120, 70, s), p = (x, y, r, k, d = 100) => e.paint(x, y, r, k, d); for (let x = 0; x < 120; x++) for (let y = 44; y < 70; y++) { const pit = x >= 52 && x <= 68 && y < 58; if (y >= 68) p(x, y, 0, M.Wall); else if (y >= 46 && !pit) p(x, y, 0, M.Soil); else if (y >= 48 && pit) p(x, y, 0, M.Lava); else if (y < 46 && x >= 22 && x <= 46) p(x, y, 0, M.Moss); }
+  const at = []; for (let t = 0; t < 700; t++) { if (t === 20) p(60, 8, 4, M.Meteor, 55); e.tick(); if (t % 100 === 99) { const c = e.getCellBytes(); let k = 0; for (let i = 0; i < 8400; i++) if (c[i * 8] === M.Soil) k++; at.push(k); } } out.push(`${s}: ${at.join(" ")}`); }
+console.log(who + "\n" + out.join("\n"));
