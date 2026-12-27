@@ -20,8 +20,8 @@ dark lump for a few seconds and melts in. What clears the bank lands as rock wit
   swallows a rock as it always did. Rocks that land close together share one splash, and eight or more make it bigger.
 - **The garden is safe.** Lava in the air touches nothing: it lights, boils, dries and melts nothing it passes. Off the
   pool it is rock by the time it is down. In the pool it never heaps up against a bank, where it would light what grows
-  there. A landing still lights what it always did, by the fire of the rock itself. Not so in a pool dug in bare soil:
-  see "Open" in 0045.
+  there. A landing still lights what it always did, by the fire of the rock itself. Not so in a pool dug in bare soil
+  until [0046](0046-lava-melts-stardust.md).
 - **The splash fits its pool.** It leans out only as far as the lava goes, all but two small blobs, one to each side,
   which may clear the bank.
 - **The pool stays a pool.** What falls inside it is lava, even where the splash has bared the bed. Dust and lone pebbles

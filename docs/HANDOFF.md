@@ -3,12 +3,11 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-27.*
 
-**One fault is open, and it is live: a shower of meteors on a lava pool dug in bare soil can burn the garden down**
-within a minute, 27 gardens in 96, 11 with the first splash and none before lava splashed. The cause and a cure tried
-on a copy (stardust melts beside lava: 0 in 96) are under "Open" in 0045. The cure is a new rule, so it waits for the
-owner's word.
+**Nothing is half done.** The last batch, on the owner's word, made lava melt stardust (0046): the dust of a shower got
+down the hole a splash opens, greened the bed of a pool dug in soil, and the moss burnt the garden. The count that
+missed it watched twenty seconds: **watch a garden for a minute, and look at the frames, before giving a rate.**
 
-The last batch finished the lava (0045): a small pool no longer loses lava at each
+The batch before finished the lava (0045): a small pool no longer loses lava at each
 landing, and thin lava, which used to swallow a meteor, throws a splash of its own size. That was on the
 owner's word, after the lava itself (0044), picked as a mix of two moving mocks: a meteor landing in lava
 heaves up a thick crown that throws glowing blobs, and then one big blob climbs out of the middle. Before it
@@ -52,7 +51,7 @@ The owner hits usage limits early.
 
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. Every batch agreed so far is done, every element has had its
-turn, and nothing is chosen next but the open fault above. The Roster board on the design canvas holds one new idea for each element.
+turn, and nothing is chosen next. The Roster board on the design canvas holds one new idea for each element.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
@@ -253,8 +252,8 @@ header, not this list.
   minutes), `fair2.mjs` (lava and garden lost to a landing, against a pool left alone), `narrow.mjs` (how much of each
   part goes up, by the size of the pool), `both.mjs` and `fuzz.mjs` (wasm against JS, on a scene and on random boards),
   `pondsame.mjs` (ponds against the game before), `buried.mjs` and `pillar.mjs` (what somebody built inside the pool),
-  `sab.py` (78 breaks, on copies), `gardens.mjs`, `gardens3.mjs` and `tally.py` (what a landing does to a garden over a
-  minute, here and on changed copies in `var/`). `patch.py` writes the mocks and needs the engine as of `f181fe9`.
+  `sab.py` (82 breaks, on copies), `soils.mjs` and `tally.py` (what a landing does to a garden over a minute, by the kind of
+  pool, here and on copies in `var/`), `play.mjs` (one audit check over many seeds). `patch.py` writes the mocks and needs the engine as of `f181fe9`.
 - **A pond splashed by a landing:** `.tmp/pondcrown/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
   game before, 5 the mix they picked, 9 the build), `seeds.mjs` (amounts over many seeds), `many.sh` (water lost over two
   minutes, 32 seeds), `spring.mjs` (a wellspring under steady meteors), `gap.mjs` and `holes.mjs` (what opens a gap under

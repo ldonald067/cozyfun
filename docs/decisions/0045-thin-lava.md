@@ -42,20 +42,8 @@ it.
 Part of what 0044 lost was a fault. The bit that marks a blob back in the pool also marks a whole shower's splash, so
 a blob dug up again before it melted in flew off with the wrong one, and fell as rock.
 
-**Open: a shower can burn a garden.** In a pool dug in bare soil, a shower's stardust falls down the hole and charges
-the bed, which greens to wet moss. Wet moss runs through bare soil, and the lava lights it. It takes a minute to show,
-and the first count, over twenty seconds, missed most of it.
-
-| A default brush in a garden pool, after 60 seconds | Before lava splashed | 0044 | 0045 | 0045, if lava melted stardust |
-|---|---|---|---|---|
-| gardens | 48 | 96 | 96 | 96 |
-| lost over 300 cells of soil | 0 | 11 | 27 | 0 |
-| lost their wood | 0 | 11 | 23 | 0 |
-| any of that, or moss over 100 cells deep in the ground | 4 | 20 | 31 | 7 |
-
-The last column is a trial on a copy of the JS engine, not a rule: stardust beside lava that is not in the air goes,
-one chance in 8 a tick. Tried and too weak: melting only the dust right under lava, keeping moss off soil that touches
-lava, and no greening within three cells of it.
+It made one thing worse: a shower on a pool dug in bare soil burnt 27 gardens in 96, and 11 with 0044.
+[0046](0046-lava-melts-stardust.md) ends that.
 
 Tried and dropped on the way:
 

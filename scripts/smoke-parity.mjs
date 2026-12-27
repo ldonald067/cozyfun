@@ -2401,6 +2401,43 @@ const scenarios = [
     },
   },
   {
+    // A pit of lava in bare soil, and a shower on it. Its dust melts in the lava, or it greens the bed and the moss burns
+    // the garden: 2,300 cells of soil left, or 4.
+    name: "stardust melts in lava, and the garden round it stands",
+    w: 120, h: 70, seed: 101, ticks: 700,
+    paint(p) {
+      for (let x = 0; x < 120; x++) for (let y = 44; y < 70; y++) {
+        const pit = x >= 52 && x <= 68 && y < 58;
+        if (y >= 68) p(x, y, 0, M.Wall);
+        else if (y >= 46 && !pit) p(x, y, 0, M.Soil);
+        else if (y >= 48 && pit) p(x, y, 0, M.Lava);
+        else if (y < 46 && x >= 22 && x <= 46) p(x, y, 0, M.Moss);
+      }
+    },
+    act(p, t) {
+      if (t === 20) p(60, 8, 4, M.Meteor, 55);
+    },
+    observe(seen, cells, w, h, tick) {
+      const lava = new Set(), dust = [];
+      let soil = 0, up = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] === M.Soil) soil++;
+        if (cells[o] === M.Stardust) dust.push(o / STRIDE);
+        if (cells[o] !== M.Lava) continue;
+        if (cells[o + 6] & AIRBORNE) up++;
+        else lava.add(o / STRIDE);
+      }
+      if (tick === 19) seen.had = soil;
+      seen.soil = soil; seen.up = Math.max(seen.up ?? 0, up);
+      seen.met = Math.max(seen.met ?? 0, dust.filter((i) => lava.has(i + w)).length);
+    },
+    expect(seen) {
+      if (seen.up < 30) return `only ${seen.up} cells of lava in the air`;
+      if (seen.met < 3) return `only ${seen.met} grains of stardust ever lay on lava at once`;
+      return seen.had - seen.soil > 600 ? `the garden burnt: ${seen.had - seen.soil} cells of soil gone` : null;
+    },
+  },
+  {
     // The same for a scene saved in the middle of it, with a blob back in the pool that has not melted in yet.
     name: "lava saved in the air comes down, and a blob melts in",
     w: 60, h: 40, seed: 96, ticks: 400,

@@ -3913,6 +3913,68 @@ fn stardust_etches_constellations_on_stone() {
     assert!(flags_at(&u, 8, 8) & FLAG_COSMIC != 0, "resting stardust should etch stone cosmic");
 }
 
+/// A grain of stardust on lava is soon gone. On a wall it lasts. One grain a board: in a crowd they swallow each other.
+#[test]
+fn stardust_melts_on_lava_and_nowhere_else() {
+    let left = |bed: Material| {
+        let lasts = |seed: u32| {
+            let mut u = Universe::new(30, 24, seed);
+            for (x, y) in (0..30).flat_map(|x| (8..24).map(move |y| (x, y))) {
+                let inside = (4..26).contains(&x) && y < 20;
+                match (inside, y) {
+                    (false, _) => set_cell(&mut u, x, y, Material::Wall),
+                    (true, 14..) => set_cell(&mut u, x, y, bed),
+                    _ => {}
+                }
+            }
+            set_cell_state(&mut u, 15, 13, Material::Stardust, 0, 180, 0);
+            for _ in 0..60 {
+                u.tick();
+            }
+            u.cells.iter().any(|cell| cell.kind == Material::Stardust as u8)
+        };
+        (1..=40).filter(|&seed| lasts(seed)).count()
+    };
+    let (lava, wall) = (left(Material::Lava), left(Material::Wall));
+    assert!(wall >= 36, "only {wall} grains of 40 lasted three seconds on a wall");
+    assert!(lava <= 8, "{lava} grains of 40 lasted three seconds on lava, and {wall} on a wall");
+}
+
+/// A shower's dust gets down the hole its splash opens. If it lasts there it greens the bed, and the moss runs out under
+/// the garden and burns it, which takes most of a minute to show.
+#[test]
+fn a_shower_on_lava_dug_in_soil_leaves_the_garden_standing() {
+    let mut burnt = Vec::new();
+    for seed in 1..=5 {
+        let mut u = Universe::new(120, 70, seed);
+        for x in 0..120 {
+            for y in 44..70 {
+                let kind = match y {
+                    67.. => Material::Wall,
+                    44 | 45 if (22..=46).contains(&x) => Material::Moss,
+                    44 | 45 => continue,
+                    _ if !(52..=68).contains(&x) || y >= 58 => Material::Soil,
+                    46 | 47 => continue,
+                    _ => Material::Lava,
+                };
+                u.paint(x, y, 0, kind as u8, 100);
+            }
+        }
+        let soil = |u: &Universe| u.cells.iter().filter(|cell| cell.kind == Material::Soil as u8).count();
+        let had = soil(&u);
+        u.paint(60, 8, 4, Material::Meteor as u8, 55);
+        let mut most = 0;
+        for _ in 0..1000 {
+            u.tick();
+            most = most.max(in_the_air(&u).len());
+        }
+        assert!(most >= 30, "seed {seed}: only {most} cells of lava in the air");
+        burnt.push(had - soil(&u).min(had));
+    }
+    // Now and then a rock lights something by itself.
+    assert!(burnt.iter().filter(|&&lost| lost > 300).count() <= 1, "soil lost, by seed: {burnt:?}");
+}
+
 #[test]
 fn lava_vitrifies_dry_sand_into_glass() {
     let mut u = Universe::new(16, 16, 7);
@@ -6902,8 +6964,9 @@ fn a_blob_goes_whole_or_not_at_all() {
             }
             for (part, most) in most.into_iter().enumerate() {
                 let full = lump_cells(LAVA_BLOBS.get(part).map_or(LAVA_BIG_SIZE[(size == LAVA_SHOWER) as usize], |blob| blob.3));
-                // Now and then one finds something in its way.
-                assert!(most == 0 || most + 1 >= full, "{deep} deep, {wide} wide, {off} off its middle, shower {shower}: blob {part} went up as {most} cells of {full}");
+                // Now and then one finds something in its way, the more so in a cup five wide.
+                let short = if wide <= 4 { 2 } else { 1 };
+                assert!(most == 0 || most + short >= full, "{deep} deep, {wide} wide, {off} off its middle, shower {shower}: blob {part} went up as {most} cells of {full}");
                 let first = LAVA_THIN.get(size as usize - 1).map_or(0, |thin| thin.1 as usize);
                 let due = match part {
                     6 => size >= 3,

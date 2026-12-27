@@ -621,6 +621,7 @@ const FIRE_GLASSES_SAND: u32 = 7;
 const LAVA_BOILS_MOONWATER: u32 = 3;
 const LAVA_GLASSES_SAND: u32 = 4;
 const LAVA_IGNITES: u32 = 3;
+const LAVA_MELTS_STARDUST: u32 = 40;
 const LAVA_EDGE_COOLS: u32 = 8;
 const QUENCHED_LAVA_SETS: u32 = 3;
 const COOLED_LAVA_SETS: u32 = 4;
@@ -2404,6 +2405,15 @@ impl Universe {
                         }
                         if other.kind == Material::Sand as u8 && self.chance(LAVA_GLASSES_SAND) {
                             next[nidx] = Cell::new(Material::Glass as u8, other.variant, 0);
+                            continue;
+                        }
+                        // Or a meteor's dust gets down the hole its splash opens and greens the bed of the pool, and
+                        // the moss runs out under the garden and burns it (`docs/decisions/0046-lava-melts-stardust.md`).
+                        if other.kind == Material::Stardust as u8
+                            && next[nidx].kind == Material::Stardust as u8
+                            && self.chance(LAVA_MELTS_STARDUST)
+                        {
+                            next[nidx] = Cell::empty();
                             continue;
                         }
                         if is_flammable(other.kind) && self.chance(LAVA_IGNITES) {

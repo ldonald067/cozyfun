@@ -1119,6 +1119,11 @@ class JsSandboxEngine implements SandboxEngine {
             writeCellBytes(next, nidx, MATERIAL.Glass, old[nidx + 1]);
             continue;
           }
+          // Or it greens the bed of the pool, and the moss burns the garden — see Universe::apply_reactions.
+          if (other === MATERIAL.Stardust && next[nidx] === MATERIAL.Stardust && this.chance(LAVA_MELTS_STARDUST)) {
+            writeCellBytes(next, nidx, MATERIAL.Empty, 0);
+            continue;
+          }
           if (flammable(other) && this.chance(LAVA_IGNITES)) {
             writeIgnitedCell(next, nidx, other, old[nidx + 1], 240, readU16(old, nidx + 6));
           }
@@ -3145,6 +3150,7 @@ const FIRE_GLASSES_SAND = 7;
 const LAVA_BOILS_MOONWATER = 3;
 const LAVA_GLASSES_SAND = 4;
 const LAVA_IGNITES = 3;
+const LAVA_MELTS_STARDUST = 40;
 const LAVA_EDGE_COOLS = 8;
 const QUENCHED_LAVA_SETS = 3;
 const COOLED_LAVA_SETS = 4;

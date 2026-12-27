@@ -967,6 +967,42 @@ export const CHECKS = [
   { m: "Meteor", covers: "meteor.impacts", role: "impacts into stone and fire", w: 30, h: 34, seed: 33, ticks: 900,
     paint: (p) => { p(15, 28, 3, M.Stone); p(15, 6, 1, M.Meteor); },
     outcome: (g, before) => [...g.appeared(M.Stardust, before), ...g.appeared(M.Fire, before)] },
+  { m: "Stardust", covers: "stardust.melts", role: "melts away on lava", w: 40, h: 34, seed: 195, ticks: 300,
+    // Two dabs let go over a pool in a walled basin. The witness is lava lying bare where a grain lay on it the tick before
+    // and no grain is within a cell now, which is one that went into it: a grain moves one cell at most.
+    paint: (p) => {
+      for (let x = 6; x <= 33; x++) for (let y = 14; y <= 31; y++) if (x < 9 || x > 30 || y > 29) p(x, y, 0, M.Wall);
+      for (let x = 9; x <= 30; x++) for (let y = 21; y <= 29; y++) p(x, y, 0, M.Lava);
+      p(14, 15, 3, M.Stardust); p(25, 15, 3, M.Stardust);
+    },
+    outcome: (g, before, memo, prev) => {
+      // Set against the grain that lay there, or a thing gone scores no contrast.
+      memo.gone ??= new Set(); memo.lay ??= g.cells.slice();
+      const dust = (i) => g.kindOf(i) === M.Stardust;
+      for (const i of prev.all(M.Stardust)) if (prev.energyAt(i) > 60 && touching(prev, i, (k) => k === M.Lava) && !dust(i) && !touching(g, i, (k) => k === M.Stardust)) {
+        memo.gone.add(i);
+        memo.lay.set(prev.cells.subarray(i * STRIDE, (i + 1) * STRIDE), i * STRIDE);
+      }
+      memo.against = grid(memo.lay, g.w, g.h);
+      return [...memo.gone].filter((i) => !dust(i));
+    } },
+  { m: "Stardust", covers: "stardust.melts", role: "so a shower on lava dug in a garden leaves the garden standing", w: 120, h: 70, seed: 196, ticks: 1000,
+    absent: true,
+    // A pit of lava in bare soil with moss a few cells off. Dust that lasts at the bottom of it greens the bed, and the
+    // moss runs out under the garden and burns: 2,400 cells of soil or none. It counts from 600, clear of what one rock
+    // lights by itself.
+    paint: (p) => {
+      for (let x = 0; x < 120; x++) for (let y = 44; y < 68; y++) {
+        const pit = x >= 52 && x <= 68 && y < 58;
+        if (y >= 46 && !pit) p(x, y, 0, M.Soil);
+        else if (y >= 48 && pit) p(x, y, 0, M.Lava);
+        else if (y < 46 && x >= 22 && x <= 46) p(x, y, 0, M.Moss);
+      }
+      for (let x = 0; x < 120; x++) p(x, 68, 0, M.Wall);
+    },
+    act: (p, t) => { if (t === 10) p(60, 8, 4, M.Meteor, 55); },
+    requires: (g) => g.all(M.Lava).filter((i) => g.hasFlag(i, F.Windborne)).length >= 30,
+    outcome: (g, before) => { const lost = g.vanished(M.Soil, before); return lost.length > 600 ? lost : []; } },
   { m: "Meteor", covers: "meteor.impacts", role: "lands as stardust", w: 30, h: 34, seed: 150, ticks: 900,
     // The scene above with a default-brush meteor; the check above passes on its fire ring alone.
     // The witness is stardust a meteor became where it stopped, followed as it drifts. 32 of
