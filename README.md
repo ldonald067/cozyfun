@@ -61,3 +61,10 @@ before, 1 to 5 the mocks (5 was picked), 9 the built rule. The rest is listed in
 engine as of `0021b43`, and so does `base/` (`git archive 0021b43 app/src`). `film.mjs` takes modes: 0 is the game
 before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the rule 49 ways. The rest is listed in
 the handoff.
+
+## `.tmp/pondcrown/` — a landing in a pond throws up a crown and then a jet (decision 0043)
+
+`pondcrown.ts` and `patch.py` are the three mocks and the two mixes the owner chose from; `patch.py` needs the
+engine as of `0b1718d`, and so does `base/` (`git archive 0b1718d app/src sim`, with its wasm as `base/today.wasm`).
+`film.mjs` takes modes: 0 is the game before, 1 to 5 the mocks (5 was picked), 9 the built rule. `sab.py` breaks the
+rule 51 ways. The rest is listed in the handoff.

@@ -1,0 +1,6 @@
+// Scratch: water a pond has lost at 5 s, 50 s and 125 s after one landing. node long.mjs <mode> <scene> <seeds>. 0 today, 9 the working tree.
+import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [mode, n, S] = [+process.argv[2], process.argv[3], +process.argv[4]], a = compileApp(`pondcrown-long-${mode}-${n}`, ["engine.ts", "materials.ts"], mode === 9 ? {} : { root: resolve(import.meta.dirname, "base") }), M = a.load("materials").MATERIAL, at = [100, 1000, 2500], all = at.map(() => []);
+for (let seed = 1; seed <= S; seed++) { const e = a.load("engine").createFallbackEngine(W, H, seed), sc = scenes(M)[n], p = (x, y, r, m, d = 100) => e.paint(x, y, r, m, d), wet = () => { const c = e.getCellBytes(); let q = 0; for (let i = 0; i < W * H; i++) if (c[i * 8] === M.Water || c[i * 8] === M.Moonwater) q++; return q; };
+  sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick(); const w0 = wet(); for (let t = 0; t < 51 + 2500; t++) { sc.act(p, t); e.tick(); const i = at.indexOf(t - 50); if (i >= 0) all[i].push(w0 - wet()); } }
+console.log(`${n.padEnd(7)} ${mode === 9 ? "built" : "today"}: lost ${all.map((v, i) => `${at[i] / 20}s ${(v.reduce((s, q) => s + q, 0) / S).toFixed(1)}`).join(", ")}`);

@@ -1,0 +1,8 @@
+// Scratch: which rule makes the steam in a landing. node steam.mjs <mode> <scene> <ticks>
+import { readFileSync, writeFileSync } from "node:fs"; import { resolve } from "node:path"; import { compileApp } from "../../scripts/compile-app.mjs"; import { scenes, W, H } from "./scenes.mjs";
+const [mode, n, T] = [+process.argv[2], process.argv[3], +process.argv[4]], tag = `pondcrown-steam-${mode}-${n}`; compileApp(tag, ["engine.ts", "materials.ts"], { root: resolve(import.meta.dirname, mode ? "mock" : "base") });
+const f = resolve(import.meta.dirname, `../${tag}/engine.js`); let src = readFileSync(f, "utf8"); const lines = src.split("\n"); globalThis.made = {};
+writeFileSync(f, src.replace(/function writeCellBytes\((\w+), (\w+), (\w+)([^)]*)\) \{/, (m, a, b, c) => `${m}\n if (${c} === 13 || ${c} === globalThis.STEAM) { const l = new Error().stack.split("\\n")[2].match(/engine\\.js:(\\d+)/)[1]; globalThis.made[l] = (globalThis.made[l] ?? 0) + 1; }`));
+const { createRequire } = await import("node:module"); const r = createRequire(import.meta.url), eng = r(f), M = r(resolve(import.meta.dirname, `../${tag}/materials.js`)).MATERIAL; globalThis.STEAM = M.Steam; if (mode) r(resolve(import.meta.dirname, `../${tag}/pondcrown.js`)).RING.mode = mode;
+const e = eng.createFallbackEngine(W, H, 7), sc = scenes(M)[n], p = (x, y, q, m, d = 100) => e.paint(x, y, q, m, d); sc.build(p); for (let t = 0; t < sc.warm; t++) e.tick(); globalThis.made = {}; for (let t = 0; t < T; t++) { sc.act(p, t); e.tick(); }
+const now = readFileSync(f, "utf8").split("\n"); for (const [l, q] of Object.entries(globalThis.made).sort((a, b) => b[1] - a[1]).slice(0, 7)) console.log(q, now[l - 1].trim().slice(0, 130), "| after:", now[l - 2].trim().slice(0, 90));
