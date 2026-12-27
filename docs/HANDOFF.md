@@ -3,7 +3,12 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-27.*
 
-**Nothing is half done.** The last batch finished the lava (0045): a small pool no longer loses lava at each
+**One fault is open, and it is live: a shower of meteors on a lava pool dug in bare soil can burn the garden down**
+within a minute, 27 gardens in 96, 11 with the first splash and none before lava splashed. The cause and a cure tried
+on a copy (stardust melts beside lava: 0 in 96) are under "Open" in 0045. The cure is a new rule, so it waits for the
+owner's word.
+
+The last batch finished the lava (0045): a small pool no longer loses lava at each
 landing, and thin lava, which used to swallow a meteor, throws a splash of its own size. That was on the
 owner's word, after the lava itself (0044), picked as a mix of two moving mocks: a meteor landing in lava
 heaves up a thick crown that throws glowing blobs, and then one big blob climbs out of the middle. Before it
@@ -47,7 +52,7 @@ The owner hits usage limits early.
 
 **The owner's direction: "a mix of realism but still pixel art" for every element, one batch at a
 time.** They decide from pictures that move. Every batch agreed so far is done, every element has had its
-turn, and nothing is chosen next. The Roster board on the design canvas holds one new idea for each element.
+turn, and nothing is chosen next but the open fault above. The Roster board on the design canvas holds one new idea for each element.
 
 **The phone timing stays open on the owner's word (2026-10-31).** It is not done and is not next: leave
 it until they bring it up. No phone has ever run the renderer. The one reading pasted back came from the
@@ -164,12 +169,12 @@ now; the elements since 29 October, before and after; the interaction roster wit
 material; the closed October shortlist; stardust, meteor, rocket and spark, before and after; light that lands on
 things; new rock cooling; meteor dust; ink in a pond; the gust from a landing; seeds flung out of dry
 flowers; sand thrown by a landing; ice cracked by one; a pond thrown up in a crown and a jet; and glowing blobs thrown
-out of lava. Every plant and scene on it was played by the engine, not drawn.
+out of lava, with the two fixes of 0045 and the open fault. Every plant and scene on it was played by the engine, not drawn.
 
 To edit it, follow the Design type's own `SKILL.md`, read the canvas first and publish to the same
 address: a publish against a stale version is refused. `.tmp/canvas/` makes the pictures (`flowers.mjs`,
 `elements.mjs`; one PNG pixel is one cell; `light.py`, `lava.py`, `dust.py`, `ink.py`, `gust.py`, `seeds.py`, `sand.py`, `ice.py`, `pond.py` and `lavasplash.py` cut theirs from films) and
-`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py`, `iceboard.py`, `pondboard.py` and `lavasplashboard.py` write the boards. Each edits the canvas as it was before its own
+`boards.py`, `lightboard.py`, `lavaboard.py`, `dustboard.py`, `inkboard.py`, `gustboard.py`, `seedsboard.py`, `sandboard.py`, `iceboard.py`, `pondboard.py` `lavasplashboard.py` and `lavasplashfix.py` write the boards. Each edits the canvas as it was before its own
 update, so start a new one from the live files rather than rerun it. The live files are backed up on
 `scratch-tools` under `design-canvas/`; compare their hashes with the canvas's before working from them.
 
@@ -248,7 +253,8 @@ header, not this list.
   minutes), `fair2.mjs` (lava and garden lost to a landing, against a pool left alone), `narrow.mjs` (how much of each
   part goes up, by the size of the pool), `both.mjs` and `fuzz.mjs` (wasm against JS, on a scene and on random boards),
   `pondsame.mjs` (ponds against the game before), `buried.mjs` and `pillar.mjs` (what somebody built inside the pool),
-  `sab.py` (55 breaks, on copies). `patch.py` writes the mocks and needs the engine as of `f181fe9`.
+  `sab.py` (78 breaks, on copies), `gardens.mjs`, `gardens3.mjs` and `tally.py` (what a landing does to a garden over a
+  minute, here and on changed copies in `var/`). `patch.py` writes the mocks and needs the engine as of `f181fe9`.
 - **A pond splashed by a landing:** `.tmp/pondcrown/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
   game before, 5 the mix they picked, 9 the build), `seeds.mjs` (amounts over many seeds), `many.sh` (water lost over two
   minutes, 32 seeds), `spring.mjs` (a wellspring under steady meteors), `gap.mjs` and `holes.mjs` (what opens a gap under
