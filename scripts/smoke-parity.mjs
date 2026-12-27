@@ -24,7 +24,7 @@ const app = compileApp("parity-cjs", ["engine.ts", "materials.ts"]);
 const { createFallbackEngine, BLOOM_SHAPES, MUSHROOM_SHAPES, SEED_HEADS } = app.load("engine");
 // Material ids and flags come from the compiled source rather than hand-typed copies: a
 // mirrored constant with nothing checking it is a promise.
-const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SAND_THROWN } = app.load("materials");
+const { MATERIAL: M, CELL_FLAG, MUSHROOM_FRUIT, MUSHROOM_BASE, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SAND_THROWN, WATER_AIRBORNE } = app.load("materials");
 
 const wasmBytes = await readFile(resolve(root, "app/public/sim/cozy_sandbox_sim.wasm"));
 const { instance } = await WebAssembly.instantiate(wasmBytes, {});
@@ -2163,6 +2163,101 @@ const scenarios = [
       if (seen.dabKept < seen.had - 6) return `the small dab left ${seen.dabKept} cells of ice of ${seen.had}`;
       return seen.most >= 60 ? null : `only ${seen.most} splinters at once (floor 60)`;
     },
+  },
+  {
+    // A pond between soil banks and one of moonwater under a plank, with a cup too narrow for a splash in the wall
+    // between them. A small dab in the pond and in the cup, a shower, a second into the first one's jet, showers on
+    // the bank, the violet pond and the board's edge, and a rocket whose sparks fall through it all. The last one
+    // comes down with a wellspring on the board, whose pond is not kept from misting.
+    name: "a landing in a pond throws a crown, a jet and a ring",
+    w: 170, h: 90, seed: 93, ticks: 1100,
+    paint(p) {
+      const block = (kind, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p(x, y, 0, kind); };
+      block(M.Wall, 0, 169, 86, 89);
+      block(M.Water, 0, 14, 64, 85);
+      block(M.Soil, 15, 24, 62, 85);
+      block(M.Water, 25, 94, 64, 85);
+      block(M.Soil, 95, 100, 62, 85);
+      block(M.Wall, 101, 118, 64, 85);
+      block(M.Water, 109, 109, 64, 80);
+      block(M.Moonwater, 119, 167, 64, 85);
+      block(M.Wall, 168, 169, 50, 85);
+      block(M.Wood, 146, 169, 52, 53);
+    },
+    act(p, t) {
+      if (t === 60) { p(60, 8, 1, M.Meteor); p(109, 8, 1, M.Meteor); }
+      if (t === 300) p(50, 8, 4, M.Meteor, 55);
+      if (t === 335) p(68, 8, 4, M.Meteor, 55);
+      if (t === 350) p(58, 30, 1, M.Rocket);
+      if (t === 380) p(58, 38, 1, M.Fire);
+      if (t === 520) { p(4, 8, 4, M.Meteor, 55); p(94, 8, 4, M.Meteor, 55); }
+      if (t === 700) p(140, 8, 4, M.Meteor, 55);
+      if (t === 900) { p(32, 40, 1, M.Wellspring); p(32, 37, 1, M.Water); p(70, 8, 4, M.Meteor, 55); }
+    },
+    observe(seen, cells, w, h, tick) {
+      seen.crown ??= [0, 0]; seen.ring ??= [0, 0]; seen.jet ??= 90; seen.violet ??= 0; seen.edge ??= 0; seen.wrong ??= 0;
+      let up = 0, water = 0, stood = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        if (cells[o] !== M.Water && cells[o] !== M.Moonwater) continue;
+        const i = o / STRIDE, x = i % w, y = Math.floor(i / w);
+        water++;
+        if (!(cells[o + 6] & WATER_AIRBORNE)) continue;
+        up++;
+        const sheet = Math.floor((cells[o + 2] | (cells[o + 3] << 8)) / (72 * 64)), side = cells[o + 6] & CELL_FLAG.DriftEast ? 1 : 0;
+        if (tick < 280 && sheet < 4) { seen.crown[side] = Math.max(seen.crown[side], Math.abs(x - 60)); stood++; }
+        if (tick < 280 && sheet >= 4 && sheet < 7) seen.jet = Math.min(seen.jet, y);
+        if (tick < 280 && sheet === 7) seen.ring[side] = Math.max(seen.ring[side], Math.abs(x - 60));
+        if (cells[o] === M.Moonwater && x > 119) seen.violet++;
+        if (tick > 520 && x < 15) seen.edge++;
+        if (tick < 280 && x > 100) seen.wrong++;
+      }
+      if (tick < 280 && seen.jet < 40 && !seen.after) { seen.after = true; seen.stood = stood; }
+      seen.most = Math.max(seen.most ?? 0, up);
+      if (tick === 59) seen.had = water;
+      if (tick === 290) seen.kept = water;
+      seen.left = up;
+    },
+    expect(seen) {
+      if (Math.min(...seen.crown) < 16) return `the crown reached ${seen.crown.join(" and ")} columns out (floor 16)`;
+      if (seen.jet > 34) return `the jet rose only to row ${seen.jet} (the pond is at 64)`;
+      if (seen.stood > 10) return `${seen.stood} cells of the crown were still up beside the jet`;
+      if (Math.min(...seen.ring) < 28) return `the ring ran ${seen.ring.join(" and ")} columns (floor 28)`;
+      if (seen.kept < seen.had - 12) return `the small dab left ${seen.kept} cells of water of ${seen.had}`;
+      if (!seen.violet || !seen.edge) return "nothing splashed in the violet pond, or at the board's edge";
+      if (seen.wrong) return "a cup three wide threw a splash";
+      if (seen.left) return `${seen.left} cells of water still hang in the air`;
+      return seen.most >= 120 ? null : `only ${seen.most} cells in the air at once (floor 120)`;
+    },
+  },
+  {
+    // A scene saved in the middle of a splash. The splash itself is not saved, so the water it had in the air has to
+    // come down in both engines.
+    name: "water saved in the air comes down",
+    w: 60, h: 40, seed: 94, ticks: 200,
+    cells(w, h) {
+      const bytes = new Uint8Array(w * h * STRIDE);
+      const put = (x, y, kind, age = 0, flags = 0) => {
+        const o = (y * w + x) * STRIDE;
+        bytes[o] = kind; bytes[o + 2] = age & 255; bytes[o + 3] = age >> 8; bytes[o + 6] = flags & 255; bytes[o + 7] = flags >> 8;
+      };
+      for (let x = 0; x < w; x++) for (let y = 28; y < h; y++) put(x, y, x < 2 || x >= w - 2 || y >= h - 2 ? M.Wall : M.Water);
+      for (let k = 0; k < 24; k++) {
+        put(18 + k, 8 + (k % 5), k % 3 ? M.Water : M.Moonwater, (((k % 8) * 72 + k) * 64 + 9), WATER_AIRBORNE | (k % 2 ? CELL_FLAG.DriftEast : 0) | (k % 4 ? 0 : CELL_FLAG.Bedded));
+      }
+      return bytes;
+    },
+    paint() {},
+    observe(seen, cells, w, h, tick) {
+      let up = 0, high = 0;
+      for (let o = 0; o < 24 * w * STRIDE; o += STRIDE) {
+        if (cells[o] !== M.Water && cells[o] !== M.Moonwater) continue;
+        high++;
+        if (cells[o + 6] & WATER_AIRBORNE) up++;
+      }
+      seen.most = Math.max(seen.most ?? 0, high);
+      seen.left = up + high;
+    },
+    expect: (seen) => (seen.most < 20 ? `only ${seen.most} cells started in the air` : seen.left ? `${seen.left} cells never came down` : null),
   },
   {
     // One old flower of every species, two of them moonlit and one half off the board. The middles dry on

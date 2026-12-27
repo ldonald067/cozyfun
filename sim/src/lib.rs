@@ -359,6 +359,44 @@ const CRACK_HEALS: u16 = 1150;
 const CRACK_FRESH: u16 = 1024;
 const CRACK_SHARED: i32 = 12;
 
+/// A rock that lands in a pond throws the water up in a crown, and as that falls a jet answers it out of the
+/// middle (`docs/decisions/0043-pond-crown.md`). Each sheet of water by how many columns from the strike it
+/// goes up, how many cells tall it is, how fast its tip goes and how fast that leans out, in hundredths of a
+/// cell a tick, and how many drops tear loose ahead of it. The crown's four go up on both sides.
+const SPLASH_SHEETS: [(i32, i32, i32, i32, i32); 7] =
+    [(4, 40, 268, 84, 4), (3, 38, 244, 74, 1), (5, 28, 206, 84, 2), (2, 24, 176, 40, 0), (0, 52, 350, 0, 4), (1, 40, 291, 3, 0), (2, 20, 192, 6, 0)];
+/// The first sheet of the jet, and how long after the strike it sets off.
+const SPLASH_JET: i32 = 4;
+const SPLASH_JET_LATE: i32 = 19;
+/// The foot of a sheet goes up this fast, and what is up slows by this much a tick, in hundredths of a cell.
+const SPLASH_FOOT: i32 = 40;
+const SPLASH_PULL: i32 = 22;
+/// This many rocks coming down together make the bigger splash.
+const SPLASH_SHOWER: u32 = 8;
+/// A rock that lands this close to a splash this young is part of it. A shower strays further: at 9, one in four
+/// threw two crowns through each other.
+const SPLASH_SHARED: i32 = 9;
+const SPLASH_SHARED_BIG: i32 = 13;
+const SPLASH_FRESH: i32 = 44;
+/// The ring that runs out over the pond: how high it starts in each column, when, and for how many ticks each
+/// row of it runs.
+const RING_SHAPE: [i32; 4] = [1, 2, 2, 1];
+const RING_LATE: i32 = 5;
+const RING_LASTS: [i32; 3] = [48, 36, 28];
+/// How far to each side of the strike the water comes out of the pond, row by row: a bowl.
+const SPLASH_BOWL: [i32; 7] = [8, 7, 6, 5, 4, 3, 1];
+/// A splash is over, and its pond level again, by this many ticks. Until then the water for this many columns
+/// round it throws no mist: with the surface torn open it threw a row of a wide pond away in two minutes.
+const SPLASH_LASTS: i32 = 160;
+const SPLASH_CALMS: i32 = 70;
+/// From here on, with everything down, the pond finds its level.
+const SPLASH_LEVELS: i32 = 100;
+/// Water in the air carries its place in the splash as its age: which sheet, how far down it, and how many
+/// ticks it has been up. The ring is one more sheet.
+const SPRAY_TICKS: i32 = 64;
+const SPRAY_ROWS: i32 = 72;
+const SPRAY_RING: i32 = SPLASH_SHEETS.len() as i32;
+
 /// Mushrooms: a mat that is still feeding pushes one up into open air now and then
 /// (`docs/decisions/0030-moss-fungus-mushrooms.md`). Each is drawn as a grid in `MUSHROOM_ART`
 /// (`app/src/rendering/shapeLanguage.ts`), and these are its cells as offsets from the base, the
@@ -448,6 +486,10 @@ const FLAG_THROWN: u16 = FLAG_WINDBORNE;
 /// which way it skates. The bedded bit marks a crack, which its age shows and then heals.
 const FLAG_SPLINTER: u16 = FLAG_WINDBORNE;
 const FLAG_CRACKED: u16 = FLAG_BEDDED;
+/// On water and moonwater, the windborne bit marks a cell a meteor threw into the air, until it comes down
+/// (`throw_water`), the drift bit which way, and the bedded bit that a whole shower threw it.
+const FLAG_AIRBORNE: u16 = FLAG_WINDBORNE;
+const FLAG_BIG_SPLASH: u16 = FLAG_BEDDED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
 /// otherwise read only on oil, a gliding seed and a mote in a gust.
 const FLAG_BILLOWED: u16 = FLAG_DRIFT_EAST;
@@ -646,6 +688,66 @@ pub struct Universe {
     cells: Vec<Cell>,
     tick_count: u32,
     rng: u32,
+    /// Splashes under way. A saved board does not keep them: what is in the air then just comes down.
+    splashes: Vec<Splash>,
+}
+
+/// A splash: the column and row of the pond's surface that was struck, how many ticks ago, whether by a whole
+/// shower, whether a wellspring is on the board, and the water still to go up, quickest first.
+struct Splash {
+    x: i32,
+    y: i32,
+    beat: i32,
+    big: bool,
+    sprung: bool,
+    waiting: Vec<Spray>,
+}
+
+/// One cell of a splash: the age it carries at the start, the column it goes up from and how fast it goes up
+/// and out.
+#[derive(Clone, Copy)]
+struct Spray {
+    mark: i32,
+    way: i32,
+    foot: i32,
+    up: i32,
+    out: i32,
+}
+
+impl Spray {
+    fn new(sheet: i32, row: i32, big: bool, way: i32) -> Self {
+        let (foot, _, speed, lean, loose) = SPLASH_SHEETS[sheet as usize];
+        let (tall, crown) = (Self::tall(sheet, big), sheet < SPLASH_JET);
+        let speed = if big { speed * 6 / 5 } else { speed };
+        let lean = if big { lean * 13 / 10 } else { lean };
+        // Each cell a little slower than the one above it, so a sheet stays whole from the pond to its tip.
+        let left = (tall - row).max(0);
+        let ahead = (loose - row).max(0);
+        Spray {
+            mark: (sheet * SPRAY_ROWS + row) * SPRAY_TICKS,
+            way,
+            foot: way * (foot + if big && crown { 3 } else { 0 }),
+            up: SPLASH_FOOT + (speed - SPLASH_FOOT) * left / tall + 14 * ahead,
+            out: lean * left * left / (tall * tall) + lean * ahead / 16,
+        }
+    }
+
+    fn tall(sheet: i32, big: bool) -> i32 {
+        let tall = SPLASH_SHEETS[sheet as usize].1;
+        if big { tall * 27 / 20 } else { tall }
+    }
+
+    /// The splash a cell in the air is part of.
+    fn of(cell: Cell) -> Self {
+        let place = cell.age as i32 / SPRAY_TICKS;
+        let way = if cell.flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        Self::new(place / SPRAY_ROWS, place % SPRAY_ROWS, cell.flags & FLAG_BIG_SPLASH != 0, way)
+    }
+
+    /// How far out and how high it is, `t` ticks after it set off.
+    fn at(self, t: i32) -> (i32, i32) {
+        (self.way * ((self.out * t + 50) / 100), (self.up * t - SPLASH_PULL * t * t / 2 + 50).div_euclid(100))
+    }
 }
 
 impl Universe {
@@ -658,6 +760,7 @@ impl Universe {
             cells: vec![Cell::empty(); (width * height) as usize],
             tick_count: 0,
             rng: seed.max(1),
+            splashes: Vec::new(),
         }
     }
 
@@ -690,6 +793,7 @@ impl Universe {
             *cell = Cell::empty();
         }
         self.tick_count = 0;
+        self.splashes.clear();
     }
 
     pub fn paint(&mut self, x: i32, y: i32, radius: u32, material: u8, density: u32) {
@@ -726,6 +830,7 @@ impl Universe {
         if data.len() != self.cells.len() * size_of::<Cell>() {
             return false;
         }
+        self.splashes.clear();
         for (idx, chunk) in data.chunks_exact(size_of::<Cell>()).enumerate() {
             let kind = chunk[0].min(Material::Spark as u8);
             self.cells[idx] = if kind == Material::Empty as u8 {
@@ -742,6 +847,10 @@ impl Universe {
                     flags: u16::from_le_bytes([chunk[6], chunk[7]]) & FLAG_MASK,
                 }
             };
+            // Water saved in the air is plain water, and falls: its splash was not saved.
+            if is_airborne(self.cells[idx]) {
+                self.cells[idx].flags &= !(FLAG_AIRBORNE | FLAG_DRIFT_EAST | FLAG_BIG_SPLASH);
+            }
         }
         true
     }
@@ -801,9 +910,310 @@ impl Universe {
             }
         }
 
+        self.throw_water(&mut next);
         self.sink_ink(&mut next);
         self.share_heat(&mut next);
         self.cells = next;
+    }
+
+    /// A rock strikes the pond at column `x`, at or near row `y`: water at least two deep, and wide enough to
+    /// stand a crown on. Rocks that land together make one splash.
+    fn strike_pond(&mut self, x: i32, y: i32, next: &[Cell]) {
+        let Some(y) = self.pond_top(x, y, next) else { return };
+        if self.is_splashing(x, y) || [-2, 2].iter().any(|dx| self.pond_top(x + dx, y, next).is_none()) {
+            return;
+        }
+        let mut rocks = 0;
+        for cy in y - 34..=y {
+            for cx in x - 12..=x + 12 {
+                if self.cell_or_wall(cx, cy, next).kind == Material::Meteor as u8 {
+                    rocks += 1;
+                }
+            }
+        }
+        let big = rocks >= SPLASH_SHOWER;
+        let mut waiting = Vec::new();
+        for sheet in 0..SPRAY_RING {
+            for row in 0..Spray::tall(sheet, big) {
+                for way in [1, -1] {
+                    let spray = Spray::new(sheet, row, big, way);
+                    // It goes up where there is water, not through the bank.
+                    if (spray.foot != 0 || way == 1) && self.pond_top(x + spray.foot, y, next).is_some() {
+                        waiting.push(spray);
+                    }
+                }
+            }
+        }
+        waiting.sort_by_key(|spray| -spray.up);
+        let sprung = next.iter().any(|cell| cell.kind == Material::Wellspring as u8);
+        self.splashes.push(Splash { x, y, beat: 0, big, sprung, waiting });
+    }
+
+    fn is_splashing(&self, x: i32, y: i32) -> bool {
+        self.splashes.iter().any(|splash| {
+            let shared = if splash.big { SPLASH_SHARED_BIG } else { SPLASH_SHARED };
+            splash.beat < SPLASH_FRESH && (splash.x - x).abs() <= shared && (splash.y - y).abs() <= shared
+        })
+    }
+
+    /// Whether column `x` is part of a splash still under way, and its pond is to be kept. A spring fills its pond
+    /// again by itself, and mist is the only sink it has: with a rock every five seconds and no mist, one filled a
+    /// third of the board in seven minutes.
+    fn is_calmed(&self, x: i32) -> bool {
+        self.splashes.iter().any(|splash| !splash.sprung && (splash.x - x).abs() <= SPLASH_CALMS)
+    }
+
+    /// The row of a pond's surface in a column, near a row, if it is two deep there.
+    fn pond_top(&self, x: i32, near: i32, cells: &[Cell]) -> Option<i32> {
+        let still = |y: i32| is_still_water(self.cell_or_wall(x, y, cells));
+        let top = (near - 5..=near + 6).find(|&y| still(y))?;
+        still(top + 1).then_some(top)
+    }
+
+    fn is_open(&self, x: i32, y: i32, cells: &[Cell]) -> bool {
+        let kind = self.cell_or_wall(x, y, cells).kind;
+        kind == Material::Empty as u8 || is_gas(kind)
+    }
+
+    /// The lowest open row in a column, near a row.
+    fn lowest_open(&self, x: i32, y: i32, cells: &[Cell]) -> i32 {
+        let mut row = y;
+        while row > 0 && !self.is_open(x, row, cells) {
+            row -= 1;
+        }
+        while row < y + 6 && self.is_open(x, row + 1, cells) {
+            row += 1;
+        }
+        row
+    }
+
+    /// Everything a splash has in the air moves on, and what is due goes up. Its own step, after the movers:
+    /// a sheet of water holds together only if each cell of it moves whatever its neighbours have done. Every
+    /// move trades places with air or a gas, so nothing is made or lost, and it never draws on the RNG.
+    fn throw_water(&mut self, next: &mut [Cell]) {
+        if self.splashes.is_empty() {
+            return;
+        }
+        let thrown: Vec<usize> = (0..next.len()).filter(|&idx| is_airborne(next[idx])).collect();
+        let is_ring = |cell: Cell| cell.age as i32 >= SPRAY_RING * SPRAY_ROWS * SPRAY_TICKS;
+        let (mut ring, spray): (Vec<usize>, Vec<usize>) = thrown.into_iter().partition(|&idx| is_ring(next[idx]));
+        // What falls goes lowest first and what rises highest first, or each stops against the next.
+        let falls = |idx: usize| {
+            let t = next[idx].age as i32 % SPRAY_TICKS;
+            Spray::of(next[idx]).at(t).1 < Spray::of(next[idx]).at(t - 1).1
+        };
+        let (falling, rising): (Vec<usize>, Vec<usize>) = spray.into_iter().partition(|&idx| falls(idx));
+        for idx in falling.into_iter().rev().chain(rising) {
+            self.fly_spray(idx, next);
+        }
+        // The ring runs from its lowest row up, and in each row the leading cell goes first.
+        ring.sort_by_key(|&idx| {
+            let x = self.xy(idx).0;
+            (next[idx].age as i32 / SPRAY_TICKS, if next[idx].flags & FLAG_DRIFT_EAST != 0 { -x } else { x })
+        });
+        for idx in ring {
+            self.run_ring(idx, next);
+        }
+        // Dust that fell in the hole floats up again. Left under the pond, each grain faded into a gap, and a
+        // gap under the surface sloshes until it has thrown that whole row away as mist. Not in the tick it is
+        // made: what a rock leaves is found where the rock was.
+        for idx in self.width as usize..next.len() {
+            let above = idx - self.width as usize;
+            if is_mote(next[idx].kind) && next[idx].age > 0 && is_still_water(next[above]) && self.is_calmed(self.xy(idx).0) {
+                next.swap(idx, above);
+            }
+        }
+        // Then the pond finds its level, an eighth of it a tick. Water that cannot fall only shuffles to and fro,
+        // so the bumps and gaps would stay, each throwing mist until its whole row was gone.
+        let level: Vec<(i32, i32)> = self.splashes.iter().filter(|s| !s.sprung && s.beat >= SPLASH_LEVELS).map(|s| (s.x, s.beat)).collect();
+        for idx in 0..next.len() {
+            let (x, y) = self.xy(idx);
+            if level.iter().any(|(at, beat)| (at - x).abs() <= SPLASH_CALMS && (x + beat) % 8 == 0)
+                && is_still_water(next[idx])
+                && self.is_open(x, y - 1, next)
+            {
+                self.find_level(idx, next);
+            }
+        }
+        let mut splashes = std::mem::take(&mut self.splashes);
+        for splash in &mut splashes {
+            self.raise_water(splash, next);
+            splash.beat += 1;
+        }
+        splashes.retain(|splash| splash.beat < SPLASH_LASTS);
+        self.splashes = splashes;
+    }
+
+    /// What is due to go up this tick leaves the pond.
+    fn raise_water(&self, splash: &mut Splash, next: &mut [Cell]) {
+        let Splash { x, y, beat, big, .. } = *splash;
+        let flags = FLAG_AIRBORNE | if big { FLAG_BIG_SPLASH } else { 0 };
+        let mut dug = beat * 11;
+        let row = beat - RING_LATE;
+        if (0..RING_LASTS.len() as i32).contains(&row) {
+            for (off, high) in RING_SHAPE.iter().enumerate() {
+                for way in [1, -1] {
+                    if row >= high + if big { 1 } else { 0 } {
+                        continue;
+                    }
+                    let cx = x + way * (off as i32 + if big { 8 } else { 5 });
+                    let cy = self.lowest_open(cx, y, next);
+                    dug += 1;
+                    if is_water_like(self.cell_or_wall(cx, cy + 1, next).kind) {
+                        let mark = (SPRAY_RING * SPRAY_ROWS + row) * SPRAY_TICKS + row;
+                        self.lift_water((x, y), dug, (cx, cy), mark, flags | if way > 0 { FLAG_DRIFT_EAST } else { 0 }, next);
+                    }
+                }
+            }
+        }
+        for spray in std::mem::take(&mut splash.waiting) {
+            let t = beat - if spray.mark >= SPLASH_JET * SPRAY_ROWS * SPRAY_TICKS { SPLASH_JET_LATE } else { 0 };
+            if t > 0 && spray.up <= SPLASH_PULL * t {
+                continue; // It would be coming down by now.
+            }
+            let (out, up) = spray.at(t.max(0));
+            let at = (x + spray.foot + out, y - up);
+            // Each cell leaves the first moment there is room for it over the pond, which is what spaces a
+            // sheet out: going up all at once they would share a few places, and most of it would be lost.
+            if up < 1 || !self.is_open(at.0, at.1, next) {
+                splash.waiting.push(spray);
+                continue;
+            }
+            // A cell that waited starts as high as it would be by now, which could be on top of a lid.
+            if !self.is_clear((x + spray.foot, y), at, next) {
+                continue;
+            }
+            dug += 1;
+            let flags = flags | if spray.way > 0 { FLAG_DRIFT_EAST } else { 0 };
+            if !self.lift_water((x, y), dug, at, spray.mark + t, flags, next) {
+                splash.waiting.push(spray);
+            }
+        }
+    }
+
+    /// Whether nothing solid stands between two cells.
+    fn is_clear(&self, from: (i32, i32), to: (i32, i32), next: &[Cell]) -> bool {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let steps = dx.abs().max(dy.abs());
+        (1..=steps).all(|step| {
+            let x = from.0 + (2 * dx * step + steps).div_euclid(2 * steps);
+            let y = from.1 + (2 * dy * step + steps).div_euclid(2 * steps);
+            gives_way(self.cell_or_wall(x, y, next))
+        })
+    }
+
+    /// One cell of water out of the bowl round a strike, up to an open cell in the air.
+    fn lift_water(&self, strike: (i32, i32), dug: i32, to: (i32, i32), mark: i32, flags: u16, next: &mut [Cell]) -> bool {
+        if !self.is_open(to.0, to.1, next) {
+            return false;
+        }
+        for tries in 0..12 {
+            let x = strike.0 + bowl_column(dug + tries);
+            for y in strike.1 - 2..strike.1 + 8 {
+                let cell = self.cell_or_wall(x, y, next);
+                if is_still_water(cell) && is_still_water(self.cell_or_wall(x, y + 1, next)) {
+                    let (from, to) = (self.idx(x as u32, y as u32), self.idx(to.0 as u32, to.1 as u32));
+                    next.swap(from, to);
+                    next[to].age = mark as u16;
+                    next[to].flags |= flags;
+                    return true;
+                }
+                // It is dug from under the rocks and what they burn, but not from under a bank.
+                if !gives_way(cell) {
+                    break;
+                }
+            }
+        }
+        false
+    }
+
+    /// One cell of water on its way up or down. It goes past what the shower has in the air, and comes down on
+    /// anything else.
+    fn fly_spray(&self, idx: usize, next: &mut [Cell]) {
+        let (x, y) = self.xy(idx);
+        let t = next[idx].age as i32 % SPRAY_TICKS;
+        let spray = Spray::of(next[idx]);
+        let ((was_out, was_up), (out, up)) = (spray.at(t - 1), spray.at(t));
+        let (dx, dy) = (out - was_out, was_up - up);
+        let steps = dx.abs().max(dy.abs());
+        let (mut to, mut lands) = (idx, t >= SPRAY_TICKS - 2);
+        for step in 1..=steps {
+            let nx = x + (2 * dx * step + steps).div_euclid(2 * steps);
+            let ny = y + (2 * dy * step + steps).div_euclid(2 * steps);
+            let there = self.cell_or_wall(nx, ny, next);
+            if self.is_open(nx, ny, next) {
+                to = self.idx(nx as u32, ny as u32);
+            } else if !(is_airborne(there) || there.kind == Material::Meteor as u8 || lies_loose(there) && (dy < 0 || !is_pebble(there))) {
+                lands = true;
+                break;
+            }
+        }
+        next.swap(idx, to);
+        if lands {
+            self.land_water(to, next);
+        }
+    }
+
+    /// One cell of the ring, running out over the pond. At the bank it is the pond's again.
+    fn run_ring(&self, idx: usize, next: &mut [Cell]) {
+        let (x, y) = self.xy(idx);
+        let t = next[idx].age as i32 % SPRAY_TICKS;
+        let row = (next[idx].age as i32 / SPRAY_TICKS - SPRAY_RING * SPRAY_ROWS).clamp(0, RING_LASTS.len() as i32 - 1);
+        let way = if next[idx].flags & FLAG_DRIFT_EAST != 0 { 1 } else { -1 };
+        let nx = x + way * if t % 3 == 0 { 1 } else { 2 };
+        let ny = self.lowest_open(nx, y, next);
+        let afloat = self.is_open(nx, ny, next) && y - ny <= 3 && is_water_like(self.cell_or_wall(nx, ny + 1, next).kind);
+        let to = if afloat { self.idx(nx as u32, ny as u32) } else { idx };
+        next.swap(idx, to);
+        if !afloat || t > RING_LASTS[row as usize] {
+            self.land_water(to, next);
+        }
+    }
+
+    /// Thrown water is down.
+    fn land_water(&self, idx: usize, next: &mut [Cell]) {
+        next[idx].age = 0;
+        next[idx].flags &= !(FLAG_AIRBORNE | FLAG_DRIFT_EAST | FLAG_BIG_SPLASH);
+        self.find_level(idx, next);
+    }
+
+    /// Water lying on a pond goes to the nearest dip in the surface below it, if there is one. Violet stays
+    /// where it is, and the water under it goes instead, or a splash strews one patch of it along both banks.
+    /// Where it is violet a long way down, violet goes, or an all-violet pond never lies flat and mists away.
+    ///
+    /// It gets past one cell of bank, as water does (`update_liquid` hops two). When a splash draws the surface
+    /// down, the pockets inside a mossy bank run dry, and each one left empty went on leaking the pond away.
+    fn find_level(&self, idx: usize, next: &mut [Cell]) {
+        let (x, y) = self.xy(idx);
+        if !is_still_water(self.cell_or_wall(x, y + 1, next)) {
+            return;
+        }
+        let violet = |row: i32| self.cell_or_wall(x, row, next).kind == Material::Moonwater as u8;
+        let under = (y..y + 9).find(|&row| !violet(row)).filter(|&row| {
+            let cell = self.cell_or_wall(x, row, next);
+            cell.kind == Material::Water as u8 && !is_airborne(cell)
+        });
+        let water = self.idx(x as u32, under.unwrap_or(y) as u32);
+        let mut shut = [0; 2];
+        for off in 1..self.width as i32 {
+            for (side, way) in [1, -1].into_iter().enumerate() {
+                let cx = x + way * off;
+                if shut[side] > 1 {
+                    continue;
+                }
+                if !self.is_open(cx, y + 1, next) {
+                    shut[side] = if is_water_like(self.cell_or_wall(cx, y + 1, next).kind) { 0 } else { shut[side] + 1 };
+                    continue;
+                }
+                shut[side] = 0;
+                let cy = self.lowest_open(cx, y + 1, next);
+                if !self.is_open(cx, cy + 1, next) {
+                    next.swap(idx, water);
+                    next.swap(idx, self.idx(cx as u32, cy as u32));
+                    return;
+                }
+            }
+        }
     }
 
     /// The ink a grain of stardust gives the water at column `x` when it turns it to moonwater. It comes
@@ -823,7 +1233,7 @@ impl Universe {
     ///
     /// With no ink on the board it never draws on the RNG.
     fn sink_ink(&mut self, cells: &mut [Cell]) {
-        let inked: Vec<usize> = (0..cells.len()).filter(|&idx| ink_in(cells[idx]) > 0).collect();
+        let inked: Vec<usize> = (0..cells.len()).filter(|&idx| ink_in(cells[idx]) > 0 && !is_airborne(cells[idx])).collect();
         for idx in inked {
             let ink = ink_in(cells[idx]);
             let (x, y) = self.xy(idx);
@@ -849,7 +1259,9 @@ impl Universe {
             let inside = self.in_bounds(x + dx, y + dy);
             let to = if inside { self.idx((x + dx) as u32, (y + dy) as u32) } else { idx };
             let there = if inside { cells[to] } else { Cell::empty() };
-            if there.kind == Material::Water as u8 {
+            if is_airborne(there) {
+                continue; // Water in the air takes no ink until it is down.
+            } else if there.kind == Material::Water as u8 {
                 let passed = if sinking { ink - 1 - INK_TRAIL } else { (ink - 1) / 2 };
                 cells[to] = Cell::new(Material::Moonwater as u8, there.variant, MOONWATER_CHARGED + passed);
                 cells[to].flags = FLAG_COSMIC | FLAG_INK;
@@ -1593,7 +2005,7 @@ impl Universe {
                             next[nidx].energy = next[nidx].energy.saturating_add(24).min(255);
                             next[nidx].flags |= FLAG_COSMIC;
                         }
-                        if other.kind == Material::Water as u8 {
+                        if other.kind == Material::Water as u8 && !is_airborne(other) {
                             let grain = if next[idx].kind == cell.kind { next[idx].energy } else { 0 };
                             let ink = self.ink_for(nidx as u32 % self.width, other.variant, grain);
                             next[nidx] = Cell::new(Material::Moonwater as u8, other.variant, MOONWATER_CHARGED + ink);
@@ -1676,7 +2088,18 @@ impl Universe {
                             continue;
                         }
                         if !is_moonwater && other.kind == Material::Meteor as u8 {
-                            next[idx] = Cell::new(Material::Steam as u8, cell.variant, 230);
+                            // One wisp of steam to a rock, and none out of water in the air.
+                            if is_airborne(cell) || next[nidx].kind != Material::Meteor as u8 {
+                                continue;
+                            }
+                            // Only the first of a shower hisses, or two dozen puffs hide the splash.
+                            let (rock_x, rock_y) = self.xy(nidx);
+                            if !self.is_splashing(rock_x, y) {
+                                if rock_y < y {
+                                    self.strike_pond(rock_x, y, next);
+                                }
+                                next[idx] = Cell::new(Material::Steam as u8, cell.variant, 230);
+                            }
                             next[nidx] = Cell::new(Material::Stone as u8, other.variant, 0);
                             next[nidx].flags = FLAG_SCORCHED;
                             continue;
@@ -2243,7 +2666,12 @@ impl Universe {
     }
 
     fn update_liquid(&mut self, idx: usize, cell: Cell, old: &[Cell], next: &mut [Cell]) {
+        // `throw_water` moves what is in the air.
+        if is_airborne(cell) || is_airborne(next[idx]) {
+            return;
+        }
         let (x, y) = self.xy(idx);
+        let calm = self.is_calmed(x);
         let side = if self.tick_count % 2 == 0 { 1 } else { -1 };
         let dirs = [
             (0, 1),
@@ -2258,7 +2686,7 @@ impl Universe {
             if self.try_move(idx, x + dx, y + dy, cell, old, next, true) {
                 // Moving water throws spray (MIST_ODDS). The roll comes after the move, so
                 // water that cannot move — a settled pond — never draws on the RNG at all.
-                if is_water_like(cell.kind) && self.chance(MIST_ODDS) {
+                if is_water_like(cell.kind) && !calm && self.chance(MIST_ODDS) {
                     let landed = self.idx((x + dx) as u32, (y + dy) as u32);
                     // An odd variant: expiring steam condenses back into a droplet when `variant &
                     // 3 == 0`, and mist that kept the water's variant would rain back forever, so a
@@ -3574,6 +4002,15 @@ impl Universe {
                 next[below] = Cell::empty();
                 return;
             }
+            // Nor is a splash: it falls through, and the water it meets goes round it.
+            if is_airborne(next[below]) {
+                next.swap(idx, below);
+                return;
+            }
+            // Moonwater does not quench it, so it lands here; plain water does (`apply_reactions`).
+            if is_water_like(under) {
+                self.strike_pond(x, y + 1, next);
+            }
         }
 
         next[idx] = if self.chance(METEOR_LEAVES_STARDUST) {
@@ -3587,7 +4024,7 @@ impl Universe {
         for nidx in self.neighbor_indices(x, y) {
             // The strike spares the rest of its shower: a rock can have dropped this tick into a cell
             // that `old` still shows as air, moonwater or sand.
-            if next[nidx].kind == Material::Meteor as u8 {
+            if next[nidx].kind == Material::Meteor as u8 || is_airborne(next[nidx]) {
                 continue;
             }
             // Ice it lands on breaks, and gives fire no hold. A splinter flies on; and where one has just left,
@@ -4166,7 +4603,7 @@ impl Universe {
         if self
             .neighbor_indices(x, y)
             .iter()
-            .any(|&nidx| is_water_like(old[nidx].kind))
+            .any(|&nidx| is_water_like(old[nidx].kind) && !is_airborne(old[nidx]))
         {
             next[idx] = Cell::new(Material::Steam as u8, cell.variant, 60);
             return;
@@ -4259,6 +4696,10 @@ impl Universe {
         }
         // Nor a splinter of ice, for the same reason (`skate_splinter`).
         if target_next.kind == Material::Ice as u8 && target_next.flags & FLAG_SPLINTER != 0 {
+            return false;
+        }
+        // Nor water a landing threw up (`throw_water`).
+        if is_airborne(target_next) {
             return false;
         }
         // Nor oil oil, or a pour shrinks to a few dots within seconds. Its sink spares a slick:
@@ -4490,6 +4931,33 @@ fn ink_in(cell: Cell) -> u16 {
 
 fn is_water_like(kind: u8) -> bool {
     kind == Material::Water as u8 || kind == Material::Moonwater as u8
+}
+
+/// Water a meteor threw up, still in the air.
+fn is_airborne(cell: Cell) -> bool {
+    is_water_like(cell.kind) && cell.flags & FLAG_AIRBORNE != 0
+}
+
+fn is_still_water(cell: Cell) -> bool {
+    is_water_like(cell.kind) && !is_airborne(cell)
+}
+
+/// What a splash is dug from under and thrown past: water, the falling rocks and what they burn and scatter.
+fn gives_way(cell: Cell) -> bool {
+    lies_loose(cell) || is_water_like(cell.kind) || cell.kind == Material::Meteor as u8
+}
+
+/// The column, out from the strike, that the next cell of a splash is dug from: over each row of the bowl
+/// from the middle out, then the row below, and round again.
+fn bowl_column(dug: i32) -> i32 {
+    let mut left = dug % SPLASH_BOWL.iter().map(|reach| 2 * reach + 1).sum::<i32>();
+    for reach in SPLASH_BOWL {
+        if left <= 2 * reach {
+            return if left % 2 == 1 { (left + 1) / 2 } else { -left / 2 };
+        }
+        left -= 2 * reach + 1;
+    }
+    0
 }
 
 /// What a meteor's gust cannot blow through. Soil, sand and moss are ground, and it rolls over them.

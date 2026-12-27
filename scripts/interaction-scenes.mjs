@@ -2338,6 +2338,30 @@ export const CHECKS = [
       for (const i of off) memo.sides.add(i % g.w >= 55);
       return memo.sides.size === 2 ? off : [];
     } },
+  { m: "Meteor", covers: "meteor.impacts", role: "throws up a crown of water, and then a jet, from a pond", w: 110, h: 70, seed: 191, ticks: 300,
+    // A pond from the brush and one default dab over it. Thrown water carries its sheet and its row in its age. The
+    // witness is that water once the crown has stood a dozen columns out to each side, and then the jet, on the
+    // spot, a dozen rows clear of the pond.
+    paint: (p) => { for (let x = 0; x < 110; x += 2) { p(x, 67, 1, M.Wall); p(x, 60, 5, M.Water); } for (const x of [1, 108]) for (let y = 40; y < 66; y += 2) p(x, y, 1, M.Wall); },
+    act: (p, t) => { if (t === 40) p(55, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const up = g.all(M.Water).filter((i) => g.hasFlag(i, F.Windborne)), jet = (i) => g.ageAt(i) >= 4 * 72 * 64, off = (i) => (i % g.w) - 55;
+      const crown = up.filter((i) => !jet(i));
+      if (crown.some((i) => off(i) <= -12) && crown.some((i) => off(i) >= 12)) memo.crowned = true;
+      if (!memo.crowned) return [];
+      return up.filter((i) => !jet(i) || (Math.abs(off(i)) <= 14 && i < 42 * g.w));
+    } },
+  { m: "Meteor", covers: "meteor.impacts", role: "sends a ring running out over a pond", w: 160, h: 70, seed: 192, ticks: 300,
+    // The scene above on a wider pond, since it goes out at the bank. The witness is the ring, a dozen columns or more from the landing and still going away from it.
+    paint: (p) => { for (let x = 0; x < 160; x += 2) { p(x, 67, 1, M.Wall); p(x, 60, 5, M.Water); } for (const x of [1, 158]) for (let y = 40; y < 66; y += 2) p(x, y, 1, M.Wall); },
+    act: (p, t) => { if (t === 40) p(80, 6, 4, M.Meteor, 55); },
+    outcome: (g, before, memo) => {
+      const ring = g.all(M.Water).filter((i) => g.hasFlag(i, F.Windborne) && g.ageAt(i) >= 7 * 72 * 64 && Math.abs((i % g.w) - 80) >= 12
+        && g.hasFlag(i, F.DriftEast) === (i % g.w >= 80));
+      memo.sides ??= new Set();
+      for (const i of ring) memo.sides.add(i % g.w >= 80);
+      return memo.sides.size === 2 ? ring : [];
+    } },
   { m: "Meteor", covers: "meteor.vitrifies", role: "vitrifies nearby sand on impact", w: 30, h: 34, seed: 121, ticks: 900,
     paint: (p) => { p(15, 28, 6, M.Sand); p(15, 5, 1, M.Meteor); p(21, 5, 1, M.Meteor); p(9, 5, 1, M.Meteor); },
     outcome: (g, before, memo) => {

@@ -5028,6 +5028,7 @@ fn a_mushroom_crumbles_to_soil_once_its_base_is_gone_and_stands_while_it_is_ther
         cells: kept.cells.clone(),
         tick_count: kept.tick_count,
         rng: kept.rng,
+        splashes: Vec::new(),
     };
     for c in cut.cells.iter_mut() {
         if c.kind == Material::Fungus as u8 && c.flags & FLAG_FRUIT == 0 {
@@ -6227,4 +6228,334 @@ fn the_long_cracks_keep_to_a_thin_ragged_sheet() {
         let (west, east) = (cracks.iter().map(|c| c.0).min().unwrap(), cracks.iter().map(|c| c.0).max().unwrap());
         assert!(west <= 24 && east >= 56, "seed {seed}: the star runs only from {west} to {east}");
     }
+}
+
+/// A pond twenty deep between walls, its surface at row 60, for a rock to land in at column 60.
+fn pond(seed: u32, kind: Material) -> Universe {
+    let mut u = Universe::new(120, 86, seed);
+    for x in 0..120 {
+        let bank = !(2..118).contains(&x);
+        for y in if bank { 40 } else { 80 }..86 {
+            set_cell(&mut u, x, y, Material::Wall);
+        }
+        for y in 60..80 {
+            if !bank {
+                set_cell(&mut u, x, y, kind);
+            }
+        }
+    }
+    u
+}
+
+fn water_in(cells: &[Cell]) -> usize {
+    cells.iter().filter(|c| is_water_like(c.kind)).count()
+}
+
+/// The water a landing has in the air, as columns from the rock, rows above the pond and the sheet it is in.
+fn in_the_air(u: &Universe) -> Vec<(i32, i32, i32)> {
+    let sheet = |c: &Cell| c.age as i32 / SPRAY_TICKS / SPRAY_ROWS;
+    u.cells.iter().enumerate().filter(|(_, c)| is_airborne(**c)).map(|(i, c)| ((i % 120) as i32 - 60, 60 - (i / 120) as i32, sheet(c))).collect()
+}
+
+/// The columns and rows above the pond that a part of the splash reaches: the crown, the jet or the ring.
+fn reach(air: &[(i32, i32, i32)], part: impl Fn(i32) -> bool) -> (usize, i32, i32, i32) {
+    let its: Vec<_> = air.iter().filter(|a| part(a.2)).collect();
+    let most = |of: fn(&(i32, i32, i32)) -> i32| its.iter().map(|a| of(a)).max().unwrap_or(0);
+    (its.len(), most(|a| a.1), most(|a| -a.0), most(|a| a.0))
+}
+
+const CROWN: fn(i32) -> bool = |sheet| sheet < SPLASH_JET;
+const JET: fn(i32) -> bool = |sheet| (SPLASH_JET..SPRAY_RING).contains(&sheet);
+const RING: fn(i32) -> bool = |sheet| sheet == SPRAY_RING;
+
+#[test]
+fn a_landing_in_a_pond_throws_up_a_crown_and_then_a_jet() {
+    for seed in 1..=12 {
+        for kind in [Material::Water, Material::Moonwater] {
+            let mut u = pond(seed, kind);
+            let had = water_in(&u.cells);
+            set_cell(&mut u, 60, 58, Material::Meteor);
+            let (mut crown, mut jet, mut ring, mut rides, mut ringed) = ((0, 0, 0, 0), (0, 0, 0, 0), 0, 0, 0);
+            let grow = |most: &mut (usize, i32, i32, i32), now: (usize, i32, i32, i32)| {
+                *most = (most.0.max(now.0), most.1.max(now.1), most.2.max(now.2), most.3.max(now.3));
+            };
+            for _ in 0..200 {
+                u.tick();
+                let air = in_the_air(&u);
+                grow(&mut crown, reach(&air, CROWN));
+                grow(&mut jet, reach(&air, JET));
+                // The jet stands alone at its height, or the two run together into one tangle.
+                if reach(&air, JET).1 >= 30 {
+                    assert!(reach(&air, CROWN).0 <= 4, "seed {seed}: the crown is still up beside the jet");
+                }
+                for &(x, up, _) in air.iter().filter(|a| RING(a.2)) {
+                    ring = ring.max(x.abs());
+                    ringed += 1;
+                    rides += usize::from(is_water_like(kind_at(&u, (x + 60) as u32, (61 - up) as u32)));
+                }
+            }
+            assert!(crown.0 >= 80 && crown.1 >= 20 && crown.2 >= 18 && crown.3 >= 18, "seed {seed}, {kind:?}: crown {crown:?}");
+            assert!(jet.0 >= 50 && jet.1 >= 32 && jet.2 <= 5 && jet.3 <= 5, "seed {seed}, {kind:?}: jet {jet:?}");
+            assert!(ring >= 45, "seed {seed}, {kind:?}: the ring ran only {ring}");
+            assert!(ringed >= 200 && rides * 10 >= ringed * 9, "seed {seed}, {kind:?}: {rides} of {ringed} cells of ring ride on the pond");
+            assert!(in_the_air(&u).is_empty() && u.splashes.is_empty(), "seed {seed}, {kind:?}: it all comes down");
+            // Of a violet pond, the rock turns what it touches to stardust, as it always has.
+            let spent = if kind == Material::Water { 2 } else { 30 };
+            assert!(water_in(&u.cells) + spent >= had, "seed {seed}, {kind:?}: {had} cells of water became {}", water_in(&u.cells));
+        }
+    }
+}
+
+#[test]
+fn a_shower_makes_one_bigger_splash() {
+    for seed in 1..=8 {
+        let size = |shower: bool| {
+            let mut u = pond(seed, Material::Water);
+            if shower {
+                u.paint(60, 20, 4, Material::Meteor as u8, 55);
+            } else {
+                set_cell(&mut u, 60, 58, Material::Meteor);
+            }
+            let (mut most, mut wide, mut high) = (0, 0, 0);
+            for tick in 0..240 {
+                u.tick();
+                assert!(u.splashes.len() <= 1, "seed {seed}, tick {tick}: {} splashes", u.splashes.len());
+                let air = in_the_air(&u);
+                most = most.max(air.len());
+                high = high.max(air.iter().map(|a| a.1).max().unwrap_or(0));
+                wide = wide.max(air.iter().filter(|a| CROWN(a.2)).map(|a| a.0.abs()).max().unwrap_or(0));
+            }
+            (most, wide, high)
+        };
+        let (small, big) = (size(false), size(true));
+        assert!(big.0 >= small.0 + 20 && big.1 >= small.1 + 8 && big.2 >= small.2 + 6, "seed {seed}: {small:?} and {big:?}");
+    }
+}
+
+/// Water one deep, a trickle and a full cup three wide hold no crown, nor does a pond something else falls in.
+#[test]
+fn only_a_meteor_in_a_real_pond_makes_a_splash() {
+    for (what, deep, wide) in [("one deep", 1, 116), ("three wide", 20, 3), ("a pond", 20, 116)] {
+        for falls in [Material::Meteor, Material::Stone, Material::Sand] {
+            let mut u = pond(5, Material::Wall);
+            for x in 61 - (wide + 1) / 2..61 + wide / 2 {
+                for y in 60..60 + deep {
+                    set_cell(&mut u, x, y, Material::Water);
+                }
+            }
+            set_cell(&mut u, 60, 58, falls);
+            let mut splashed = false;
+            for _ in 0..60 {
+                u.tick();
+                splashed |= !u.splashes.is_empty() || !in_the_air(&u).is_empty();
+            }
+            assert_eq!(splashed, falls == Material::Meteor && what == "a pond", "{falls:?} into {what}");
+        }
+    }
+}
+
+/// Under a beam, beside a bank, in a cup and through the rest of its own shower, thrown water only ever trades
+/// places with what is there.
+#[test]
+fn a_splash_makes_nothing_and_loses_nothing() {
+    let count = |cells: &[Cell]| {
+        let mut kinds = [0; 32];
+        cells.iter().for_each(|c| kinds[c.kind as usize] += 1);
+        kinds
+    };
+    for seed in 1..=8 {
+        for at in [4, 30, 60, 116] {
+            let mut u = pond(seed, Material::Water);
+            for x in 62..90 {
+                set_cell(&mut u, x, 50, Material::Wood);
+            }
+            for y in 58..80 {
+                set_cell(&mut u, 24, y, Material::Wall);
+                set_cell(&mut u, 36, y, Material::Moss);
+            }
+            u.paint(at, 20, 4, Material::Meteor as u8, 55);
+            let mut thrown = 0;
+            for tick in 0..240 {
+                u.tick();
+                let mut next = u.cells.clone();
+                u.throw_water(&mut next);
+                assert_eq!(count(&next), count(&u.cells), "seed {seed}, a shower at {at}, tick {tick}");
+                u.cells = next;
+                thrown = thrown.max(in_the_air(&u).len());
+            }
+            assert!(thrown >= 40, "seed {seed}, a shower at {at}: only {thrown} in the air");
+            assert!(in_the_air(&u).is_empty(), "seed {seed}, a shower at {at}: some hangs");
+        }
+    }
+}
+
+/// A lid low over the pond, open where the rock comes down. Water that had waited its turn went up on top of the lid.
+#[test]
+fn thrown_water_does_not_go_through_a_lid() {
+    for gap in [1, 2, 3, 5, 8] {
+        let mut u = pond(3, Material::Water);
+        for x in 63..118 {
+            for y in 58 - gap..60 - gap {
+                set_cell(&mut u, x, y, Material::Wall);
+            }
+        }
+        set_cell(&mut u, 60, 40, Material::Meteor);
+        let mut west = 0;
+        for tick in 0..120 {
+            u.tick();
+            let air = in_the_air(&u);
+            assert!(!air.iter().any(|a| CROWN(a.2) && a.0 >= 6 && a.1 > gap as i32), "gap {gap}, tick {tick}: over the lid");
+            west = west.max(air.iter().filter(|a| CROWN(a.2) && a.0 < 0).count());
+        }
+        assert!(west >= 35, "gap {gap}: only {west} on the open side");
+    }
+}
+
+#[test]
+fn nothing_that_moves_deletes_thrown_water() {
+    let u = Universe::new(16, 16, 7);
+    for (flags, taken) in [(FLAG_AIRBORNE, false), (0, true)] {
+        let old = vec![Cell::empty(); u.cells.len()];
+        let mut next = old.clone();
+        let (from, to) = (u.idx(8, 7), u.idx(8, 8));
+        let falling = Cell::new(Material::Meteor as u8, 0, 180);
+        next[from] = falling;
+        next[to] = Cell::new(Material::Water as u8, 0, 0);
+        next[to].flags = flags;
+        assert_eq!(u.try_move(from, 8, 8, falling, &old, &mut next, true), taken, "flags {flags}");
+    }
+}
+
+/// Water in the air belongs to a splash, which is not saved. Loaded without one it is water again and falls.
+#[test]
+fn a_splash_saved_in_the_air_comes_down() {
+    let mut u = pond(4, Material::Water);
+    set_cell(&mut u, 60, 58, Material::Meteor);
+    for _ in 0..14 {
+        u.tick();
+    }
+    let up = in_the_air(&u).len();
+    let bytes: Vec<u8> = u
+        .cells
+        .iter()
+        .flat_map(|c| {
+            let (age, energy, flags) = (c.age.to_le_bytes(), c.energy.to_le_bytes(), c.flags.to_le_bytes());
+            [c.kind, c.variant, age[0], age[1], energy[0], energy[1], flags[0], flags[1]]
+        })
+        .collect();
+    // Loaded over a board with a splash of its own, which goes with that board.
+    let mut reloaded = pond(9, Material::Water);
+    set_cell(&mut reloaded, 60, 58, Material::Meteor);
+    for _ in 0..14 {
+        reloaded.tick();
+    }
+    assert!(!reloaded.splashes.is_empty());
+    assert!(reloaded.load_cells(&bytes), "the saved board should load");
+    assert!(reloaded.splashes.is_empty(), "the old board's splash is gone");
+    assert!(up >= 60 && in_the_air(&reloaded).is_empty(), "{up} in the air when it was saved");
+    let had = water_in(&reloaded.cells);
+    for _ in 0..90 {
+        reloaded.tick();
+    }
+    let above = (0..58 * 120).filter(|&i| is_water_like(reloaded.cells[i].kind)).count();
+    assert!(in_the_air(&reloaded).is_empty() && above == 0, "{above} cells still hang over the pond");
+    assert!(water_in(&reloaded.cells) + 100 >= had, "{had} cells of water became {}", water_in(&reloaded.cells));
+}
+
+/// Dust left under the surface fades into a gap, and a gap there throws its whole row away as mist.
+#[test]
+fn dust_that_falls_in_the_hole_floats_up_and_the_pond_lies_flat_again() {
+    let (mut sank, mut rough) = (0, 0);
+    for seed in 1..=8 {
+        let mut u = pond(seed, Material::Water);
+        u.paint(60, 20, 4, Material::Meteor as u8, 55);
+        let sunk = |u: &Universe| (240..u.cells.len()).filter(|&i| is_mote(u.cells[i].kind) && [120, 240].iter().all(|up| is_still_water(u.cells[i - up]))).count();
+        for _ in 0..260 {
+            u.tick();
+            sank += sunk(&u);
+        }
+        assert!(u.splashes.is_empty() && sunk(&u) == 0, "seed {seed}: {} motes under the pond", sunk(&u));
+        let gaps = (62 * 120..80 * 120).filter(|&i| u.cells[i].is_empty()).count();
+        assert_eq!(gaps, 0, "seed {seed}: gaps under the surface");
+        // Where it struck, dust and pebbles hold water up.
+        rough += (2..38).chain(82..118).filter(|&x| !(59..=61).contains(&(0..80).find(|&y| is_water_like(kind_at(&u, x, y))).unwrap_or(99))).count();
+    }
+    assert!(sank > 0, "no dust ever went under, so this proves nothing");
+    assert!(rough == 0, "{rough} columns of eight ponds stand out of true");
+}
+
+/// Each cell of a shower's splash that met a spark or a hot rock went off as steam, and hid the splash.
+#[test]
+fn a_splash_is_not_boiled_away_or_dyed_in_the_air() {
+    for (beside, energy) in [(Material::Spark, 200), (Material::Stardust, 200), (Material::Meteor, 0)] {
+        for (flags, changes) in [(FLAG_AIRBORNE, false), (0, true)] {
+            let mut changed = 0;
+            for seed in 1..=12 {
+                let mut u = Universe::new(24, 24, seed);
+                for x in 4..20 {
+                    for y in 8..20 {
+                        set_cell(&mut u, x, y, if y == 8 || y > 17 || !(6..18).contains(&x) { Material::Wall } else { Material::Water });
+                        if kind_at(&u, x, y) == Material::Water as u8 {
+                            set_cell_state(&mut u, x, y, Material::Water, 5, 0, flags);
+                        }
+                    }
+                }
+                set_cell_state(&mut u, 12, 12, beside, 0, energy, 0);
+                u.splashes.push(Splash { x: 12, y: 12, beat: 6, big: false, sprung: false, waiting: Vec::new() });
+                u.tick();
+                changed += count_kind(&u, Material::Moonwater) + usize::from(count_kind(&u, beside) == 0);
+            }
+            assert_eq!(changed > 0, changes, "{beside:?} beside water with flags {flags}: {changed} changed");
+        }
+    }
+}
+
+/// The pond finds its level through violet and over a bank, but never through a floor into the room below.
+#[test]
+fn water_finds_its_level_on_its_own_side_of_a_floor() {
+    for (above, below) in [(Material::Moonwater, Material::Water), (Material::Moonwater, Material::Moonwater), (Material::Water, Material::Water)] {
+        let mut u = Universe::new(40, 30, 3);
+        for x in 0..40 {
+            for y in 8..30 {
+                let kind = match (x, y) {
+                    (0..=1 | 38..=39, _) | (_, 15..=16 | 28..=29) => Material::Wall,
+                    (_, 12..=14) => above,
+                    (_, 17..=27) => below,
+                    _ => Material::Empty,
+                };
+                set_cell(&mut u, x, y, kind);
+            }
+        }
+        set_cell(&mut u, 9, 11, above);
+        set_cell(&mut u, 30, 12, Material::Empty);
+        let mut next = u.cells.clone();
+        u.find_level(u.idx(9, 11), &mut next);
+        assert_eq!(next[u.idx(9, 11)].kind, Material::Empty as u8, "{above:?}: the bump is gone");
+        assert_eq!(next[u.idx(30, 12)].kind, above as u8, "{above:?}: and the dip is filled");
+        assert!((17..28).all(|y| next[u.idx(9, y)].kind == below as u8), "{above:?}: the room below is as it was");
+    }
+}
+
+/// Mist is the only sink a spring has. With none thrown while a splash lasts, a rock every five seconds had one fill a
+/// third of the board.
+#[test]
+fn a_spring_under_steady_meteors_does_not_flood_the_board() {
+    let mut u = pond(3, Material::Empty);
+    for i in 74 * 120..80 * 120 {
+        if u.cells[i].is_empty() {
+            u.cells[i] = Cell::new(Material::Water as u8, 0, 0);
+        }
+    }
+    set_cell(&mut u, 30, 62, Material::Wellspring);
+    set_cell(&mut u, 30, 61, Material::Water);
+    let mut splashed = 0;
+    for tick in 0..3000 {
+        if tick % 100 == 0 {
+            set_cell(&mut u, 60 + (tick / 100 * 7) % 40, 4, Material::Meteor);
+        }
+        u.tick();
+        splashed += usize::from(u.splashes.iter().any(|splash| splash.beat == 1));
+    }
+    assert!(splashed >= 8, "only {splashed} splashes");
+    assert!(water_in(&u.cells) <= 1000, "the spring has filled the tray with {} cells", water_in(&u.cells));
 }

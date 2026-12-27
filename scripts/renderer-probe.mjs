@@ -33,7 +33,7 @@ const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
 const wakes = app.load("rendering/wakes");
-const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, WELLSPRING_TAUGHT } = app.load("materials");
+const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, WATER_AIRBORNE, WATER_BIG_SPLASH, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
 // The renderer reads a few numbers that BELONG to the simulation, so that a seed head is
@@ -56,10 +56,12 @@ const MIRRORED = [
   { name: "SPLINTER_GOES", renderer: shape.SPLINTER_GOES },
   { name: "SPLINTER_SLOWS", renderer: shape.SPLINTER_SLOWS },
   { name: "SPLINTER_DRAGS", renderer: shape.SPLINTER_DRAGS },
+  { name: "SPRAY_TICKS", renderer: shape.SPRAY_TICKS },
+  { name: "SPRAY_ROWS", renderer: shape.SPRAY_ROWS },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
-  const inRust = rust.match(new RegExp(`const ${name}: u16 = (\\d+);`))?.[1];
+  const inRust = rust.match(new RegExp(`const ${name}: (?:u16|i32) = (\\d+);`))?.[1];
   const inEngine = engine.match(new RegExp(`const ${name} = (\\d+);`))?.[1];
   if (inRust === undefined) { failures.push(`${name}: not found in sim/src/lib.rs — has it been renamed?`); continue; }
   if (inEngine === undefined) { failures.push(`${name}: not found in app/src/engine.ts — has it been renamed?`); continue; }
@@ -2136,6 +2138,52 @@ function assertFloor(label, floor, worst, detail) {
   assertFloor("and has closed by the time it is healed (30 less what is left)", 0, Math.round(30 - Math.max(0, ...healed)), "A crack that vanishes at a stroke looks like a fault.");
   assertFloor("a crack has a shaded side (red it loses)", 25, Math.round(middle(shade)), "Without it a crack is a line drawn on the ice.");
   assertFloor("a quick splinter draws a streak (cells)", 4, most, "A splinter two cells a tick is only a dot that jumps.");
+}
+
+// ------------------------------------------------------------------ water where a meteor lands
+//
+// Played on the real engine. Thrown water has to be white at the edge of its sheet and still water in its body, show
+// against the night and against the pond, and keep its violet if it was violet.
+{
+  const { createFallbackEngine } = compileApp("probe-pond", ["engine.ts", "materials.ts"]).load("engine");
+  const talls = (src) => [...(src.match(/const SPLASH_SHEETS[^=]*=\s*[[(\s]*([\s\S]*?);/)?.[1] ?? "").matchAll(/(\d+), (\d+), (\d+), (\d+), (\d+)/g)].map((m) => Number(m[2]));
+  const drawn = shape.SPRAY_SHEETS.map(([tall]) => tall);
+  if (String(talls(rust)) !== String(drawn) || String(talls(engine)) !== String(drawn)) failures.push(`the sheets of a splash are ${talls(rust)} cells tall in the sim, ${talls(engine)} in engine.ts and ${drawn} in the renderer: the white edge would sit in the wrong place.`);
+  const W = 130, H = 90, TOP = 60;
+  const at = (c, x, y) => { const o = (y * W + x) * 8; return { kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8) }; };
+  const sum = (c) => c[0] + c[1] + c[2], middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1] ?? 0;
+  const night = [], tips = [], body = [], lead = [], ring = [], violet = [], big = [];
+  for (const kind of [MATERIAL.Water, MATERIAL.Moonwater]) for (const seed of [1, 2, 3]) for (const shower of [false, true]) {
+    const e = createFallbackEngine(W, H, seed);
+    for (let x = 0; x < W; x++) for (let y = x < 2 || x >= W - 2 ? 40 : TOP; y < H; y++) e.paint(x, y, 0, x < 2 || x >= W - 2 || y >= H - 4 ? MATERIAL.Wall : kind);
+    e.paint(65, 14, shower ? 4 : 0, MATERIAL.Meteor, shower ? 55 : 100);
+    for (let t = 0; t < 130; t++) {
+      e.tick();
+      const c = e.getCellBytes(), time = t * 50;
+      for (let y = 0; y < H - 4; y++) for (let x = 2; x < W - 2; x++) {
+        const cell = at(c, x, y);
+        if (cell.kind !== kind || !(cell.flags & WATER_AIRBORNE)) continue;
+        const look = colorForCell({ ...cell, time, cells: c, width: W, height: H, x, y });
+        const place = Math.floor(cell.age / shape.SPRAY_TICKS), sheet = Math.floor(place / shape.SPRAY_ROWS), row = place % shape.SPRAY_ROWS;
+        if (kind === MATERIAL.Moonwater) { if (sheet < 7) violet.push(look[0] - look[1]); continue; }
+        if (sheet < 7) night.push(redmean(look, colorForCell({ kind: 0, variant: 0, age: 0, energy: 0, flags: 0, time, cells: c, width: W, height: H, x, y: 2 })));
+        // One cell in four glints wherever it is, so the body of a sheet is judged by the rest.
+        if (sheet === 0 && row < 3) tips.push(sum(look)); else if (sheet === 0 && row > 24 && cell.variant & 3) body.push(sum(look));
+        if (sheet === 0 && row > 40) big.push(cell.flags & WATER_BIG_SPLASH ? 1 : 0);
+        if (sheet === 7 && at(c, x, y - 1).kind === MATERIAL.Empty) {
+          const pond = colorForCell({ ...at(c, 65, TOP + 3), time, cells: c, width: W, height: H, x: 65, y: TOP + 3 });
+          (at(c, x + (cell.flags & CELL_FLAG.DriftEast ? 1 : -1), y).kind === MATERIAL.Empty ? lead : ring).push(redmean(look, pond));
+        }
+      }
+    }
+  }
+  note(`\nWater where a meteor lands: thrown water is ${middle(night).toFixed(0)} from the night (${night.length} cells) and ${Math.min(...night).toFixed(0)} at the least; the edge of the outer sheet is ${(middle(tips) - middle(body)).toFixed(0)} brighter than its body (${tips.length} and ${body.length}); the ring's front is ${middle(lead).toFixed(0)} from the pond and the rest of it ${middle(ring).toFixed(0)} (${lead.length} and ${ring.length}); violet water is thrown ${middle(violet).toFixed(0)} redder than green`);
+  if (night.length < 5000 || tips.length < 100 || body.length < 100 || lead.length < 200 || ring.length < 200 || violet.length < 5000) failures.push(`pond: too little seen to judge (${[night, tips, body, lead, ring, violet].map((l) => l.length)})`);
+  if (!big.length || big.some((b) => !b)) failures.push("pond: only the big splash has rows past the fortieth, and none was seen, or one without its mark");
+  assertFloor("thrown water shows against the night", 300, Math.round(Math.min(...night)), "The crown would sink into the sky behind it.");
+  assertFloor("the edge of a sheet is whiter than its body (channels summed)", 120, Math.round(middle(tips) - middle(body)), "Water all of one blue is a shape cut out, not a splash.");
+  assertFloor("the ring's front shows on the pond", 200, Math.round(middle(lead)), "The ring runs out unseen.");
+  assertFloor("violet water keeps its violet in the air (red less green)", 5, Math.round(middle(violet)), "A violet pond would throw blue water.");
 }
 
 // ------------------------------------------------------- stardust, and the streaks fast lights leave

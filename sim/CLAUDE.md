@@ -33,7 +33,7 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
   - a mote (pollen, stardust) never overwrites water;
   - nothing overwrites a falling meteor;
   - nothing overwrites sand a meteor threw, until it lands (`FLAG_THROWN`), nor a splinter of ice until it stops
-    (`FLAG_SPLINTER`).
+    (`FLAG_SPLINTER`), nor water a meteor threw up (`FLAG_AIRBORNE`).
 - **Never conserve a liquid that has no sink**, or its spring floods the tray (an oil spring
   without one filled a third of the board). Each conserved liquid has its own: moving water
   throws mist (`MIST_ODDS`), deep lava cools (`LAVA_DEEP_COOLS`), so a lava spring seals itself
@@ -55,13 +55,16 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
   and skips its roll, or a stone pot would make water out of nothing; a new one must too. A
   puff wets nothing either: heat vents a wet wall as ordinary steam, which condenses.
   A puff that meets ice simply vanishes, so puffs never crowd wisps off an ice face.
+- **A gap or a bump in a pond's surface empties it.** Loose surface water only shuffles to and fro, and each move
+  can throw mist, so one gap under the surface takes the whole row above it. A rule that tears a surface open has to
+  leave it level (`find_level`); measure over two minutes, because after two seconds nothing shows.
 - **"Running water" has to be written as running water.** The soot rinse and the char wash
   gate on `liquid_can_flow` — somewhere the water could actually move. Not touching water,
   and not erosion's `water_can_move` (any empty neighbour), which counts the open sky above a
   still pond as flow; erosion keeps that looser test on purpose, so a pond's waterline wears.
   If a rule says flow, test flow — and a sealed test fixture will not tell you whether it does.
 - **Order matters inside a tick.** `age_and_decay` runs, then `apply_reactions`, then the
-  bottom-up pass, then the top-down pass, then `sink_ink`, then `share_heat`. Rules read `old` and write `next`;
+  bottom-up pass, then the top-down pass, then `throw_water`, then `sink_ink`, then `share_heat`. Rules read `old` and write `next`;
   reading `next` means you see whatever earlier cells in the same tick already did.
 - **A rule that MOVES a quantity between cells cannot share a pass with rules that spend it.**
   Conduction computed from `old` and debited from `next` gave away heat a vent or the chill had

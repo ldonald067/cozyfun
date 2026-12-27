@@ -1,4 +1,4 @@
-import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
+import { CELL_FLAG, CELL_STRIDE, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, MATERIAL, MATERIAL_BY_ID, MOONWATER_INK, MUSHROOM_BASE, MUSHROOM_FRUIT, POLLEN_HUSK, POLLEN_PETAL, SEED_FLYING, WATER_AIRBORNE, WATER_BIG_SPLASH, WELLSPRING_TAUGHT, type MaterialId } from "../materials";
 import { adjustRgb, hexToRgb, mixRgb, type Rgb, type Rgba } from "./color";
 import { cardinalNeighborCount, contactInfo, edgeInfo, hasNearbyKind, kindAt, readU16, sameKind, sameLiquid } from "./cells";
 import { crustHeat } from "./freshCrust";
@@ -1940,7 +1940,37 @@ function oilFilm(x: number, y: number, time: number) {
   return OIL_FILM[Math.floor(phase + OIL_FILM.length) % OIL_FILM.length];
 }
 
-function liquidColor({ kind, color, variant, energy, flags, time, cells, width, height, x, y }: ShapeContext) {
+// Mirrored from the sim: water a landing threw up carries its place in the splash as its age, which sheet it is
+// in, how far down that sheet, and how long it has been up. The sheet after the last is the ring on the pond.
+export const SPRAY_TICKS = 64;
+export const SPRAY_ROWS = 72;
+// How tall each sheet is, and how white its tip: the crown's four, outermost first, then the jet's three.
+export const SPRAY_SHEETS: readonly (readonly [number, number])[] = [[40, 1], [38, 0.91], [28, 0.77], [24, 0.66], [52, 1], [40, 0.83], [20, 0.55]];
+const SPRAY_BODY: Rgb = [116, 184, 238];
+const SPRAY_TIP: Rgb = [242, 251, 255];
+const VIOLET_SPRAY_BODY: Rgb = [170, 146, 236];
+const VIOLET_SPRAY_TIP: Rgb = [246, 238, 255];
+
+/** Thrown water is white at its torn edge and pale in the body of the sheet; the ring has a bright leading edge. */
+function sprayColor({ kind, variant, age, flags, cells, width, height, x, y }: ShapeContext): Rgb {
+  const violet = kind === MATERIAL.Moonwater;
+  const body = violet ? VIOLET_SPRAY_BODY : SPRAY_BODY;
+  const tip = violet ? VIOLET_SPRAY_TIP : SPRAY_TIP;
+  const place = Math.floor(age / SPRAY_TICKS);
+  const sheet = SPRAY_SHEETS[Math.floor(place / SPRAY_ROWS)];
+  if (!sheet) {
+    if (kindAt(cells, width, height, x, y - 1) !== MATERIAL.Empty) return body;
+    const leads = kindAt(cells, width, height, x + (flags & CELL_FLAG.DriftEast ? 1 : -1), y) === MATERIAL.Empty;
+    return mixRgb(body, tip, leads ? 1 : 0.4);
+  }
+  const tall = flags & WATER_BIG_SPLASH ? sheet[0] * 1.35 : sheet[0];
+  const near = Math.max(0, 1 - (place % SPRAY_ROWS) / tall) * sheet[1];
+  return mixRgb(body, tip, Math.min(1, near ** 3 + ((variant & 3) === 0 ? 0.35 : 0)));
+}
+
+function liquidColor(context: ShapeContext): Rgb {
+  const { kind, color, variant, energy, flags, time, cells, width, height, x, y } = context;
+  if (kind !== MATERIAL.Oil && flags & WATER_AIRBORNE) return sprayColor(context);
   const top = !sameLiquid(cells, width, height, x, y - 1, kind);
   const left = sameLiquid(cells, width, height, x - 1, y, kind);
   const right = sameLiquid(cells, width, height, x + 1, y, kind);

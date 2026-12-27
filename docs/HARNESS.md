@@ -295,6 +295,8 @@ A dry seed head is held 75 redmean from the same petals alive (100 built), by th
 
 Its ice gate plays a small dab of meteors onto a sheet. A crack is 90 redmean or more from the same ice without it (208 built), has a side in shade, and is within 30 of plain ice as it closes (4). A piece that has not set off yet is drawn as the block it lies in, and a skating one leaves a streak of up to four cells, in open air and straight behind it.
 
+Its pond gate plays both sizes of splash in water and in moonwater. Thrown water is 300 redmean or more from the night at its nearest (500 built), the edge of a sheet is 120 brighter than its body, channels summed (200), the ring's front is 200 from the pond (295), and violet water stays 5 redder than green, where blue water is 9 or more short of it (17). The heights of the sheets are read out of both engines, because the white edge sits by them.
+
 Its dust gate draws every frame twice, by the renderer that has watched the board all along and by one shown it for the first time, which cannot know of a landing: what differs is dust. A shower on soil raises 60 cells at once (130 built) and none higher than 12 (10). The smallest dab of meteors rolls dust 6 cells further out in a second (5, then 15), lasting 26 to 43 ticks (40), 90 redmean from the night (331), and the dust of six grounds stays 30 apart (wall and moss are closest at 45). It climbs two steps of two, never passes a wall or hangs off a ledge, and is 20 from itself in the dark when lava is beside it (29). On the bottom of an empty board a small dab raises 40 cells (87). Painted stone and stardust, poured sand, a shower on loose sand (which the sim throws up itself; frozen sand raises 40 cells), a shower on ice, lava in a pond, a shower over a pond, meteors into oil and into lava, and a rocket going off raise none, and none is drawn over a cell. It holds through a pause, does not follow the drawing to another board, and is dropped when time is skipped or a scene is loaded; the gate reads `App.tsx` to see that both places that load one say so. A sky full of meteors draws under 9,000 cells of it (4,380, and 18,131 when no two rocks share a roll). Checked against 27 sabotages.
 
 Since the painted night (2026-10-29) open air is not one colour, so every floor "against the night" is held against the wash's darkest, brightest, most violet and most indigo cells, and `colorForCell` takes a `backdrop` to pin which. A head's outline is held against every distinct tone the wash takes, since four picked tones missed its true minimum by 2. It also holds the two wash code paths together: `washAt`, what every harness measures air against, must sit within 2 levels of the cell the bitmap paints. On its first run that check found 3.1 levels between them, where a tide line crossed part of a cell and `washAt` sampled only the centre.
@@ -771,6 +773,10 @@ over sand below still applies to it.
 
 **Nothing overwrites a splinter of ice** (`docs/decisions/0042-ice-cracks.md`), while it carries `FLAG_SPLINTER`, for
 the same reason and on the same terms. A sheet under a shower keeps every cell, counted as ice, water or moonwater.
+
+**Nothing overwrites water a landing threw up** (`docs/decisions/0043-pond-crown.md`), while it carries
+`FLAG_AIRBORNE`, on the same terms. It moves in a pass of its own after the movers (`throw_water`), only by trading
+places with air or a gas.
 
 **A mote never overwrites water** (20E, the last step). Pollen and stardust float rather
 than sink, so they move with `try_move`, and one landing on water that had just flowed into

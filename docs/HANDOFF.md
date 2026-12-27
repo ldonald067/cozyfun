@@ -3,10 +3,11 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-26.*
 
-**Nothing is half done.** The last batch was ice (0042), which the owner picked as a mix of two moving mocks: a meteor
-landing on ice sends cracks racing through it, and splinters break off along them and skate away. Before it came sand
-(0041), thrown up into a dent the same way; the seeds (0040), flung out of fuller dry seed heads by a landing; and the
-gust (0039), petals and pollen shaken loose. All four are sim rules in both engines. Before those came ink in the pond (0038), also a sim rule; landing dust
+**Nothing is half done.** The last batch was the pond (0043), which the owner picked as a mix of two moving mocks: a
+meteor landing in a pond throws the water up in a crown, and as it falls a tall jet rises out of the middle. Before it
+came ice (0042), cracked by a landing, with splinters that skate away; sand (0041), thrown up into a dent; the seeds
+(0040), flung out of fuller dry seed heads; and the gust (0039), petals and pollen shaken loose. All five are sim rules
+in both engines. Before those came ink in the pond (0038), also a sim rule; landing dust
 (0037), the one drawing that remembers the tick before, so a harness must draw every tick to see it; new
 rock that glows as it cools (0036); and light that lands on things (0035). A look that must be judged with
 its light on goes through `renderSandbox`; `colorForCell` alone does not show it.
@@ -128,7 +129,7 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 194 checks, bound to all 118 role ids, on the audit's seed. The last
+`npm run interaction:audit` passes 196 checks, bound to all 118 role ids, on the audit's seed. The last
 32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
 news:
 
@@ -143,6 +144,7 @@ news:
 
 The other meteor checks pass 32 of 32 since the shower, taken 2026-12-22.
 Of the two ice checks, the cracks pass 16 of 16 and the skating splinters 14 of 16 (all 16 reach it), taken 2026-12-26.
+Both pond checks, the crown and jet and the ring, pass 16 of 16, taken the same day.
 
 The mushroom checks pass 32 of 32 (a feeding mat pushes them up) and 31 of 32 (the blue cone; on its one
 miss a fly agaric rises at the far end of the mat, with no charge near it), taken 2026-12-21. Each batch re-measures only the checks it moves, so
@@ -235,6 +237,11 @@ shows anything committed but not pushed); `docs/RESUMING.md` section 4 says how 
 restore them and which are missing. Each script's header gives its purpose and arguments; read the
 header, not this list.
 
+- **A pond splashed by a landing:** `.tmp/pondcrown/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
+  game before, 5 the mix they picked, 9 the build), `seeds.mjs` (amounts over many seeds), `many.sh` (water lost over two
+  minutes, 32 seeds), `spring.mjs` (a wellspring under steady meteors), `gap.mjs` and `holes.mjs` (what opens a gap under
+  the surface), `var.sh` (build a variant of the rule beside the real one), `both.mjs` (wasm against JS on a scene),
+  `sab.py` (breaks, on copies). `patch.py` writes the mocks and needs the engine as of `0b1718d`.
 - **Ice cracked by a landing:** `.tmp/icechips/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the game
   before, 5 the mix they picked, 9 the build), `count.mjs` (splinters, dent, ice lost and how much they move, over
   many seeds), `holes.mjs` and `cell.mjs` (gaps under the surface, and what sits round one cell), `star2.mjs` (the
