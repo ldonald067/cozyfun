@@ -1,13 +1,17 @@
 # Handoff — where the work is, and what to do next
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-27.*
+carry each batch's measurements. Written 2026-12-28.*
 
-**Nothing is half done.** The last batch, on the owner's word, made lava melt stardust (0046): the dust of a shower got
+**Nothing is half done.** The last batch, on the owner's word, keeps a splash to the pool that was struck (0047): it dug
+from the pond next door, and a crown rose out of it, over any wall painted with the smallest brush. The cure these notes
+gave missed walls two thick and walls that lean: **try a note's cure on walls as a player paints them.**
+
+The batch before made lava melt stardust (0046): the dust of a shower got
 down the hole a splash opens, greened the bed of a pool dug in soil, and the moss burnt the garden. The count that
 missed it watched twenty seconds: **watch a garden for a minute, and look at the frames, before giving a rate.**
 
-The batch before finished the lava (0045): a small pool no longer loses lava at each
+Before that came the end of the lava (0045): a small pool no longer loses lava at each
 landing, and thin lava, which used to swallow a meteor, throws a splash of its own size. That was on the
 owner's word, after the lava itself (0044), picked as a mix of two moving mocks: a meteor landing in lava
 heaves up a thick crown that throws glowing blobs, and then one big blob climbs out of the middle. Before it
@@ -107,8 +111,6 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 - **Two review findings, measured and left (2026-12-21).** Falling water under six cells deep ignores
   the air below it: fixing that moves 2 to 8% of airborne cells by about 20 redmean, below what shows.
   Lava's plates do not dim as it cools: they are near black, and dimming them moves 24.
-- **A pond's crown takes a little water from a pond next door** when the wall between them is thin: 4 cells of 280. Lava did
-  the same until 0045. The cure is dropping `lava &&` from the `holds` check in `lift_splash`, in both engines.
 - **Water:** bands and glints always drift the same way, because the renderer cannot tell which way a
   cell moved. Streams keep a toothed edge, because cells hop columns in the sim.
 - **A scorched flower head** is not on the showcase, on purpose: only a wet head scorches, and it burns
@@ -138,7 +140,7 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 198 checks, bound to all 118 role ids, on the audit's seed. The last
+`npm run interaction:audit` passes 200 checks, bound to all 119 role ids, on the audit's seed. The last
 32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
 news:
 
@@ -254,6 +256,8 @@ header, not this list.
   `pondsame.mjs` (ponds against the game before), `buried.mjs` and `pillar.mjs` (what somebody built inside the pool),
   `sab.py` (82 breaks, on copies), `soils.mjs` and `tally.py` (what a landing does to a garden over a minute, by the kind of
   pool, here and on copies in `var/`), `play.mjs` (one audit check over many seeds). `patch.py` writes the mocks and needs the engine as of `f181fe9`.
+- **A landing beside a wall:** `.tmp/pondwall/` — `film.mjs` + `sheet.py` (before and after, the pond next door in plain
+  blue so what is taken from it shows), `same.mjs` (a landing with no wall near, cell for cell against an older copy).
 - **A pond splashed by a landing:** `.tmp/pondcrown/` — `film.mjs` + `finalreel.py` (the owner's film; mode 0 is the
   game before, 5 the mix they picked, 9 the build), `seeds.mjs` (amounts over many seeds), `many.sh` (water lost over two
   minutes, 32 seeds), `spring.mjs` (a wellspring under steady meteors), `gap.mjs` and `holes.mjs` (what opens a gap under

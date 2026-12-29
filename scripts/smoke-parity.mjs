@@ -2230,6 +2230,64 @@ const scenarios = [
     },
   },
   {
+    // A pond and a pool of lava, each between a wall two thick and one painted leaning, with a neighbour behind both.
+    // A splash that does not see such a wall digs the neighbour out as well. The smallest brush paints three wide, so
+    // the thin walls are painted that wide and the neighbour painted over their edge.
+    name: "a landing takes nothing from the pond or the lava next door",
+    w: 170, h: 90, seed: 41, ticks: 420,
+    paint(p) {
+      const block = (kind, x0, x1, y0, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p(x, y, 0, kind); };
+      block(M.Water, 2, 94, 61, 79);
+      block(M.Lava, 98, 167, 61, 79);
+      for (let y = 46; y < 80; y++) {
+        p(34, y, 1, M.Wall);
+        if (y >= 54) p(47 + Math.floor((y - 60) / 2), y, 1, M.Wall); // Any higher and it is over the rock.
+        p(121 + Math.floor((y - 60) / 2), y, 1, M.Wall);
+        p(140, y, 1, M.Wall);
+      }
+      block(M.Water, 20, 32, 61, 79);
+      block(M.Lava, 142, 160, 61, 79);
+      block(M.Wall, 1, 168, 81, 88);
+      block(M.Wall, 1, 1, 40, 80);
+      block(M.Wall, 95, 97, 30, 80);
+      block(M.Wall, 168, 168, 40, 80);
+    },
+    act(p, t) {
+      if (t === 40) { p(40, 8, 1, M.Meteor); p(132, 8, 1, M.Meteor); }
+      if (t === 230) { p(40, 8, 4, M.Meteor, 55); p(132, 8, 4, M.Meteor, 55); }
+    },
+    observe(seen, cells, w, h, tick) {
+      const has = { "the pond behind the thin wall": 0, "the pond behind the leaning wall": 0, "the lava behind the leaning wall": 0, "the lava behind the thin wall": 0 };
+      let water = 0, lava = 0;
+      for (let o = 0; o < cells.length; o += STRIDE) {
+        const kind = cells[o], i = o / STRIDE, x = i % w, lean = Math.floor((Math.floor(i / w) - 60) / 2);
+        if (kind !== M.Water && kind !== M.Moonwater && kind !== M.Lava) continue;
+        if (cells[o + 6] & AIRBORNE) { if (kind === M.Lava) lava++; else water++; }
+        if (kind === M.Lava) {
+          if (x < 121 + lean) has["the lava behind the leaning wall"]++;
+          if (x > 140) has["the lava behind the thin wall"]++;
+        } else {
+          if (x < 34) has["the pond behind the thin wall"]++;
+          if (x > 47 + lean) has["the pond behind the leaning wall"]++;
+        }
+      }
+      seen.water = Math.max(seen.water ?? 0, water);
+      seen.lava = Math.max(seen.lava ?? 0, lava);
+      if (tick === 39) {
+        seen.had = has;
+        const wall = (x) => cells[(65 * w + x) * STRIDE] === M.Wall;
+        seen.thin = [33, 34, 35, 36].filter(wall).length === 2 && [138, 139, 140, 141].filter(wall).length === 2;
+      }
+      // Up to the shower, whose own rocks can come down next door.
+      if (tick > 39 && tick < 200) for (const [where, n] of Object.entries(has)) if (n < seen.had[where]) seen.lost ??= `${where} went from ${seen.had[where]} to ${n} at tick ${tick}`;
+    },
+    expect(seen) {
+      if (!seen.thin) return "the thin walls are not two thick";
+      if (seen.lost) return seen.lost;
+      return seen.water >= 45 && seen.lava >= 80 ? null : `only ${seen.water} cells of water and ${seen.lava} of lava in the air (floors 45 and 80)`;
+    },
+  },
+  {
     // A scene saved in the middle of a splash. The splash itself is not saved, so the water it had in the air has to
     // come down in both engines.
     name: "water saved in the air comes down",

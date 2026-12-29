@@ -61,3 +61,4 @@ One rule stands over all of them:
 | [0044](0044-lava-crown.md) | 2026-12-27 | A meteor landing in lava throws glowing blobs off a thick crown, and then one big one |
 | [0045](0045-thin-lava.md) | 2026-12-27 | A landing splashes in lava however thin, and its pool keeps its lava |
 | [0046](0046-lava-melts-stardust.md) | 2026-12-27 | Stardust melts in lava |
+| [0047](0047-splash-keeps-to-its-pool.md) | 2026-12-28 | A splash keeps to the pool that was struck |

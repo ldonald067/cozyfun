@@ -432,8 +432,12 @@ const LAVA_LATER: i32 = 4;
 /// what grows there and lights it.
 const LAVA_HEAP: i32 = 4;
 const LAVA_EDGE: i32 = 9;
-/// Fewer columns than this without lava are something lying in the pool, and not its bank.
-const LAVA_GAP: i32 = 3;
+/// Fewer columns than this without water, or lava, are a hole or something lying in the pool, and not its bank.
+const POOL_GAP: i32 = 3;
+/// How far over the surface a pool is followed to its banks, which is as far as `pond_top` looks, and through how many
+/// rows: deeper than any splash digs.
+const POOL_OVER: i32 = 5;
+const POOL_ROWS: i32 = 18;
 /// How thickly it falls back (`SPLASH_FALL`): the blobs a little faster than the rest.
 const LAVA_FALL: i32 = 4;
 const LAVA_BLOB_FALL: i32 = 6;
@@ -1153,12 +1157,7 @@ impl Universe {
             }
         }
         let sprung = next.iter().any(|cell| cell.kind == Material::Wellspring as u8);
-        let reach = [-1, 1].map(|way| {
-            (1..SPLASH_CALMS).fold(0, |reach, off| {
-                let goes_on = off - reach <= LAVA_GAP && self.pond_top(x + way * off, y, lava, next).is_some();
-                if goes_on { off } else { reach }
-            })
-        });
+        let reach = [-1, 1].map(|way| self.pool_reach(x, y, way, lava, next));
         let big = rocks >= SPLASH_SHOWER;
         let mut splash = Splash { x, y, beat: 0, lava, size: 0, reach, big, dug: 0, sprung, waiting: Vec::new() };
         if lava {
@@ -1168,8 +1167,9 @@ impl Universe {
                 for row in 0..Spray::tall(sheet, big) {
                     for way in [1, -1] {
                         let spray = Spray::new(sheet, row, big, way);
-                        // It goes up where there is water, not through the bank.
-                        if (spray.foot != 0 || way == 1) && self.pond_top(x + spray.foot, y, lava, next).is_some() {
+                        // It goes up where there is water, not through the bank nor out of the next pond.
+                        let from = x + spray.foot;
+                        if (spray.foot != 0 || way == 1) && splash.holds(from, y) && self.pond_top(from, y, lava, next).is_some() {
                             splash.waiting.push(spray);
                         }
                     }
@@ -1178,6 +1178,48 @@ impl Universe {
             splash.waiting.sort_by_key(|spray| -spray.up);
         }
         self.splashes.push(splash);
+    }
+
+    /// How many columns the pool a rock struck goes on to one side, up to the wall between it and the next. It is
+    /// followed from column to column by the rows it is in, one bit each: under a wall that leans, or a crust, the
+    /// top of a column alone does not say whose it is.
+    fn pool_reach(&self, x: i32, y: i32, way: i32, lava: bool, next: &[Cell]) -> i32 {
+        let top = y - POOL_OVER;
+        let solid = |x: i32, y: i32| !gives_way(self.cell_or_wall(x, y, next), lava);
+        let wet = |x: i32| {
+            let holds = |&row: &i32| !solid(x, top + row) && !self.is_open(x, top + row, next);
+            (0..POOL_ROWS).filter(holds).fold(0u32, |rows, row| rows | 1 << row)
+        };
+        let fill = |mut pool: u32, wet: u32| loop {
+            let more = (pool | pool << 1 | pool >> 1) & wet;
+            if more == pool {
+                return pool;
+            }
+            pool = more;
+        };
+        // In lava one deep a stone on the bed is as high as the pool, so a wall there has to stand over it.
+        let row = if is_still(self.cell_or_wall(x, y + 1, next), lava) { y } else { y - 1 };
+        let mut pool = fill(1 << POOL_OVER, wet(x));
+        let (mut reach, mut gap, mut wall) = (0, 0, 0);
+        for off in 1..SPLASH_CALMS {
+            let cx = x + way * off;
+            let here = wet(cx);
+            let ours = fill(pool & here, here);
+            if ours == 0 {
+                // Water gets past one cell of bank (`update_liquid` hops two), so a wall is two thick.
+                gap += 1;
+                wall += (here != 0 || solid(cx, row) && solid(cx, row + 1)) as i32;
+                if wall > 1 || gap >= POOL_GAP {
+                    break;
+                }
+                continue;
+            }
+            (pool, gap, wall) = (ours, 0, 0);
+            if self.pond_top(cx, y, lava, next).is_some_and(|at| ours >> (at - top) & 1 == 1) {
+                reach = off;
+            }
+        }
+        reach
     }
 
     /// As big a splash as a pool of lava is deep, and has lava for. A blob goes whole or not at all: half of one is
@@ -1355,7 +1397,7 @@ impl Universe {
                     let cx = x + way * (off as i32 + if big { 8 } else { 5 });
                     let cy = self.lowest_open(cx, y, next);
                     dug += 1;
-                    if is_water_like(self.cell_or_wall(cx, cy + 1, next).kind) {
+                    if splash.holds(cx, y) && is_water_like(self.cell_or_wall(cx, cy + 1, next).kind) {
                         let mark = (SPRAY_RING * SPRAY_ROWS + row) * SPRAY_TICKS + row;
                         self.lift_splash(splash, dug, (cx, cy), mark, flags | if way > 0 { FLAG_DRIFT_EAST } else { 0 }, next);
                     }
@@ -1432,7 +1474,7 @@ impl Universe {
         for tries in 0..if lava { 24 } else { 12 } {
             let x = splash.x + bowl_column(splash.bowl(), dug + tries);
             // Not out of the next pool, over the wall between them.
-            if lava && !splash.holds(x, splash.y) {
+            if !splash.holds(x, splash.y) {
                 continue;
             }
             for y in splash.y - 2..splash.y + if lava { 11 } else { 8 } {

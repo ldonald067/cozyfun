@@ -250,11 +250,7 @@ class JsSandboxEngine implements SandboxEngine {
     }
     let sprung = false;
     for (let idx = 0; idx < next.length; idx += CELL_STRIDE) if (next[idx] === MATERIAL.Wellspring) sprung = true;
-    const reach = [-1, 1].map((way) => {
-      let far = 0;
-      for (let off = 1; off < SPLASH_CALMS; off += 1) if (off - far <= LAVA_GAP && this.pondTop(x + way * off, y, lava, next) >= 0) far = off;
-      return far;
-    });
+    const reach = [-1, 1].map((way) => this.poolReach(x, y, way, lava, next));
     const splash: Splash = { x, y, beat: 0, lava, size: 0, reach, big: rocks >= SPLASH_SHOWER, dug: 0, sprung, waiting: [] };
     if (lava) {
       this.fillLava(splash, next);
@@ -263,13 +259,55 @@ class JsSandboxEngine implements SandboxEngine {
         for (let row = 0; row < sheetTall(sheet, splash.big); row += 1) {
           for (const way of [1, -1]) {
             const spray = newSpray(sheet, row, splash.big, way);
-            if ((spray.foot !== 0 || way === 1) && this.pondTop(x + spray.foot, y, lava, next) >= 0) splash.waiting.push(spray);
+            const from = x + spray.foot;
+            if ((spray.foot !== 0 || way === 1) && holds(splash, from, y) && this.pondTop(from, y, lava, next) >= 0) splash.waiting.push(spray);
           }
         }
       }
       splash.waiting.sort((a, b) => b.up - a.up);
     }
     this.splashes.push(splash);
+  }
+
+  // Mirrors Universe::pool_reach: how many columns the pool a rock struck goes on to one side, up to a wall.
+  private poolReach(x: number, y: number, way: number, lava: boolean, next: Uint8Array) {
+    const top = y - POOL_OVER;
+    const solid = (cx: number, cy: number) => !this.inBounds(cx, cy) || !givesWay(next, this.index(cx, cy), lava);
+    const wet = (cx: number) => {
+      let rows = 0;
+      for (let row = 0; row < POOL_ROWS; row += 1) if (!solid(cx, top + row) && !this.isOpen(cx, top + row, next)) rows |= 1 << row;
+      return rows;
+    };
+    const fill = (from: number, rows: number) => {
+      let pool = from;
+      for (;;) {
+        const more = (pool | (pool << 1) | (pool >> 1)) & rows;
+        if (more === pool) return pool;
+        pool = more;
+      }
+    };
+    const row = this.stillAt(x, y + 1, lava, next) ? y : y - 1;
+    let pool = fill(1 << POOL_OVER, wet(x));
+    let reach = 0;
+    let gap = 0;
+    let wall = 0;
+    for (let off = 1; off < SPLASH_CALMS; off += 1) {
+      const cx = x + way * off;
+      const here = wet(cx);
+      const ours = fill(pool & here, here);
+      if (ours === 0) {
+        gap += 1;
+        if (here !== 0 || (solid(cx, row) && solid(cx, row + 1))) wall += 1;
+        if (wall > 1 || gap >= POOL_GAP) break;
+        continue;
+      }
+      pool = ours;
+      gap = 0;
+      wall = 0;
+      const at = this.pondTop(cx, y, lava, next);
+      if (at >= 0 && (ours >> (at - top)) & 1) reach = off;
+    }
+    return reach;
   }
 
   // Mirrors Universe::fill_lava: as big a splash as a pool of lava is deep, and has lava for.
@@ -431,7 +469,7 @@ class JsSandboxEngine implements SandboxEngine {
           const cx = x + way * (off + (big ? 8 : 5));
           const cy = this.lowestOpen(cx, y, next);
           dug += 1;
-          if (waterLike(this.kindOrWall(cx, cy + 1, next))) {
+          if (holds(splash, cx, y) && waterLike(this.kindOrWall(cx, cy + 1, next))) {
             const mark = (SPRAY_RING * SPRAY_ROWS + row) * SPRAY_TICKS + row;
             this.liftSplash(splash, dug, cx, cy, mark, base | (way > 0 ? CELL_FLAG.DriftEast : 0), next);
           }
@@ -491,7 +529,7 @@ class JsSandboxEngine implements SandboxEngine {
     const bowl = bowlOf(splash);
     for (let tries = 0; tries < (lava ? 24 : 12); tries += 1) {
       const cx = x + bowlColumn(bowl, dug + tries);
-      if (lava && !holds(splash, cx, y)) continue;
+      if (!holds(splash, cx, y)) continue;
       for (let cy = y - 2; cy < y + (lava ? 11 : 8); cy += 1) {
         if (this.stillAt(cx, cy, lava, next) && ((lava && size === 1) || this.stillAt(cx, cy + 1, lava, next))) {
           const to = this.index(toX, toY);
@@ -3275,7 +3313,9 @@ const LAVA_KEEPS = 2;
 const LAVA_LATER = 4;
 const LAVA_HEAP = 4;
 const LAVA_EDGE = 9;
-const LAVA_GAP = 3;
+const POOL_GAP = 3;
+const POOL_OVER = 5;
+const POOL_ROWS = 18;
 const LAVA_FALL = 4;
 const LAVA_BLOB_FALL = 6;
 const LAVA_BOWL: readonly number[] = [11, 10, 9, 8, 7, 6, 4, 2];

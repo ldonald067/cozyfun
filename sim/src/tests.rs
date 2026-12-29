@@ -6812,18 +6812,21 @@ fn a_splash_leaves_its_pool_the_lava_it_had() {
     }
 }
 
-/// A splash is dug out of the pool that was struck, and not out of the next one over the wall between them.
+/// A splash is dug out of the pool that was struck, and not out of the next one over the wall between them. Two thick
+/// is the thinnest wall that holds a pool in, and it was taken for something lying in the lava.
 #[test]
 fn a_splash_takes_no_lava_from_the_pool_beside_it() {
-    for shower in [false, true] {
+    for (thick, shower) in [(2, false), (2, true), (3, false), (3, true)] {
         for seed in 1..=4 {
             let mut u = lava_pool(seed, 10, 60);
-            for x in 66..69 {
+            for x in 66..66 + thick {
                 for y in 50..70 {
                     set_cell(&mut u, x, y, Material::Wall);
                 }
             }
-            let beside = |u: &Universe| (69..91).flat_map(|x| (40..70).map(move |y| (x, y))).filter(|&(x, y)| kind_at(u, x, y) == Material::Lava as u8).count();
+            let beside = |u: &Universe| {
+                (66 + thick..91).flat_map(|x| (40..70).map(move |y| (x, y))).filter(|&(x, y)| kind_at(u, x, y) == Material::Lava as u8).count()
+            };
             let had = beside(&u);
             if shower {
                 u.paint(60, 20, 4, Material::Meteor as u8, 55);
@@ -6834,10 +6837,85 @@ fn a_splash_takes_no_lava_from_the_pool_beside_it() {
             for tick in 0..120 {
                 u.tick();
                 most = most.max(in_the_air(&u).len());
-                assert_eq!(beside(&u), had, "seed {seed}, shower {shower}, tick {tick}: the pool beside it had {had}");
+                assert_eq!(beside(&u), had, "seed {seed}, wall {thick} thick, shower {shower}, tick {tick}: the pool beside it had {had}");
             }
-            assert!(most >= 60, "seed {seed}, shower {shower}: only {most} in the air");
+            assert!(most >= 60, "seed {seed}, wall {thick} thick, shower {shower}: only {most} in the air");
         }
+    }
+}
+
+/// Nor out of the next pond, over a wall painted upright or leaning either way (columns to ten rows). A leaning one
+/// has a pond over it or under it in every column, so the top of the water alone never shows where the pond ends.
+#[test]
+fn a_splash_takes_no_water_from_the_pond_beside_it() {
+    for (brush, lean) in [(0, 0), (1, 0), (1, 5), (1, -5), (1, 10), (1, -10)] {
+        for lava in [false, true] {
+            for seed in 1..=4 {
+                let mut u = pond(seed, if lava { Material::Lava } else { Material::Water });
+                let wall = |y: i32| 66 + (y - 60) * lean / 10;
+                for y in 46..80 {
+                    if brush == 0 {
+                        set_cell(&mut u, 66, y as u32, Material::Wall);
+                        set_cell(&mut u, 67, y as u32, Material::Wall);
+                    } else {
+                        u.paint(wall(y), y, brush, Material::Wall as u8, 100);
+                    }
+                }
+                let beside = |u: &Universe| {
+                    let its = |&(i, c): &(usize, &Cell)| (is_water_like(c.kind) || c.kind == Material::Lava as u8) && (i % 120) as i32 > wall((i / 120) as i32);
+                    u.cells.iter().enumerate().filter(its).count()
+                };
+                let had = beside(&u);
+                set_cell(&mut u, 60, 57, Material::Meteor);
+                let mut most = 0;
+                for tick in 0..100 {
+                    u.tick();
+                    most = most.max(in_the_air(&u).len());
+                    assert!(beside(&u) >= had, "seed {seed}, brush {brush}, lean {lean}, lava {lava}, tick {tick}: {} left of {had}", beside(&u));
+                }
+                assert!(most >= 40, "seed {seed}, brush {brush}, lean {lean}, lava {lava}: only {most} in the air");
+            }
+        }
+    }
+}
+
+/// What stands or floats in a pool is not its bank, or a splash in a flooded garden, or in lava with a crust on it,
+/// would be a small one.
+#[test]
+fn a_pool_goes_on_past_what_stands_in_it() {
+    for lava in [false, true] {
+        let block = |cells: &[(std::ops::Range<u32>, std::ops::Range<u32>, Material)]| {
+            let mut u = pond(3, if lava { Material::Lava } else { Material::Water });
+            for (xs, ys, kind) in cells {
+                for x in xs.clone() {
+                    for y in ys.clone() {
+                        set_cell(&mut u, x, y, *kind);
+                    }
+                }
+            }
+            u.pool_reach(60, 60, 1, lava, &u.cells)
+        };
+        for (what, reach, cells) in [
+            ("nothing", 57, vec![]),
+            ("a wall", 5, vec![(66..68, 50..80, Material::Wall)]),
+            ("a wall up to the top of the pool", 5, vec![(66..68, 60..80, Material::Wall)]),
+            ("a stem", 57, vec![(66..67, 50..80, Material::Stem)]),
+            ("a crust", 57, vec![(66..74, 60..63, Material::Wall)]),
+            ("a wall that ends under the top", 57, vec![(66..68, 62..80, Material::Wall)]),
+            ("a wall that hangs into it", 57, vec![(66..68, 50..65, Material::Wall)]),
+            ("a hole", 57, vec![(66..68, 60..80, Material::Empty)]),
+        ] {
+            assert_eq!(block(&cells), reach, "{what}, lava {lava}");
+        }
+    }
+    // One deep, a stone on the bed is as high as the lava. A wall stands over it.
+    for (top, reach) in [(60, 20), (59, 5)] {
+        let mut u = lava_pool(3, 1, 40);
+        for y in top..61 {
+            set_cell(&mut u, 66, y, Material::Wall);
+            set_cell(&mut u, 67, y, Material::Wall);
+        }
+        assert_eq!(u.pool_reach(60, 60, 1, true, &u.cells), reach, "one deep, from row {top}");
     }
 }
 
