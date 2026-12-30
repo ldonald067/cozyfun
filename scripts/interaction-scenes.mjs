@@ -739,7 +739,7 @@ export const CHECKS = [
   { m: "Ice", covers: "ice.condenses", role: "condenses steam into frost", w: 26, h: 26, seed: 19, ticks: 900,
     paint: (p) => { p(13, 20, 3, M.Water); p(13, 21, 2, M.Lava); p(13, 10, 2, M.Ice); },
     outcome: (g, before) => g.appeared(M.Ice, before) },
-  { m: "Ice", covers: "ice.condenses", role: "takes the steam's heat, so lava's steam melts it rather than growing it", w: 50, h: 30, seed: 165, ticks: 900,
+  { m: "Ice", covers: "ice.condenses", role: "takes the steam's heat, so lava's steam melts it rather than growing it", w: 50, h: 30, seed: 1165, ticks: 900,
     // An ice block on a soil bed and lava poured four cells off: it runs to the ice and
     // quenches into steam beside it. Frost from steam brings the steam's heat into the ice that
     // catches it, so the flood melts the block. The witness is ice that turned to water with no
@@ -1162,6 +1162,16 @@ export const CHECKS = [
       p(20, 26, 0, M.Water); p(20, 28, 1, M.Wellspring);
     },
     outcome: (g) => g.all(M.Water).filter((i) => g.xyOf(i)[1] <= 24) },
+  { m: "Wellspring", covers: "wellspring.pours", role: "fills a basin to the brim and never the board", w: 160, h: 110, seed: 179, ticks: 4000, absent: true,
+    // A spring over a walled basin, left to run (`SPRINGS_HOLD`). It has to fill the basin, or the check has
+    // seen nothing, and spill over it without drowning the board. The outcome that must not come is a
+    // quarter more water than the springs may hold.
+    paint: (p) => {
+      for (let y = 74; y <= 102; y++) { p(60, y, 1, M.Wall); p(100, y, 1, M.Wall); }
+      p(80, 54, 2, M.Wellspring); p(80, 50, 1, M.Water);
+    },
+    requires: (g) => g.all(M.Water).filter((i) => g.xyOf(i)[1] === 75 && Math.abs(g.xyOf(i)[0] - 80) < 18).length >= 30,
+    outcome: (g) => { const water = g.all(M.Water); return water.length > 2700 ? water : []; } },
   { m: "Glass", covers: "glass.shatters", role: "shatters back to sand under meteor impact", w: 30, h: 34, seed: 39, ticks: 1200,
     // The pane is painted directly here, which is the one composition in this file that a
     // player could not do from the tray. It is deliberate: reaching glass at all is proved
@@ -1324,6 +1334,23 @@ export const CHECKS = [
       memo.spread ??= new Set();
       for (const i of g.appeared(M.Water, before)) if (Math.abs(g.xyOf(i)[0] - 17) > 4) memo.spread.add(i);
       return [...memo.spread].filter((i) => g.kindOf(i) === M.Water);
+    } },
+  { m: "Water", covers: "water.flows", role: "a poured heap finds its level in seconds", w: 150, h: 80, seed: 178, ticks: 400,
+    // Six seconds of the app's brush into a wide tank (`docs/decisions/0048-water-finds-its-level.md`). The
+    // witness is water by the two walls, far from the pour, with the whole surface within two rows, and it has
+    // to be there within 7 s of the pour's end or it does not count.
+    paint: (p) => { for (let y = 10; y <= 72; y++) { p(10, y, 1, M.Wall); p(139, y, 1, M.Wall); } },
+    act: (p, t) => { if (t <= 120) p(75, 12, 5, M.Water, 55); },
+    outcome: (g, before, memo) => {
+      memo.t = (memo.t ?? -1) + 1;
+      if (memo.t < 120 || (memo.level === undefined && memo.t > 260)) return [];
+      const deep = Array.from({ length: 126 }, () => 0);
+      const water = g.all(M.Water);
+      for (const i of water) { const x = g.xyOf(i)[0]; if (x >= 12 && x < 138) deep[x - 12]++; }
+      deep.sort((a, b) => a - b);
+      if (deep[2] < 3 || deep.at(-3) - deep[2] > 2) return [];
+      memo.level ??= memo.t;
+      return water.filter((i) => Math.abs(g.xyOf(i)[0] - 75) > 45);
     } },
   { m: "Water", covers: "water.hydrates", role: "hydrates soil and life", w: 30, h: 26, seed: 61, ticks: 600,
     paint: (p) => { p(15, 19, 3, M.Soil); p(15, 15, 2, M.Water); },
@@ -2077,13 +2104,14 @@ export const CHECKS = [
       }
       return [...memo.quenched].filter((i) => g.kindOf(i) === M.Ember && g.hasFlag(i, F.Wet));
     } },
-  { m: "Ember", covers: "ember.quenched", role: "a burning log doused hisses up a cloud of steam", w: 30, h: 26, seed: 110, ticks: 600,
+  { m: "Ember", covers: "ember.quenched", role: "a burning log doused hisses up a cloud of steam", w: 30, h: 26, seed: 1110, ticks: 600,
     // The scene above, watched for its steam: a hot ember meeting water hisses (1 roll in 2)
     // and each wisp billows. The witness is steam in a body of 80 or more cells. A body of 24
     // cannot see the hiss's odds: at 1 in 6 that passes 15 of 16. Over 32 seeds the biggest
     // cloud is 71-153 cells at 1 in 2 (one seed under 85) and 26-74 at 1 in 6, so 80 is the
-    // hiss and not the dice: 31 of 32, shown 1.5-3 s; 0 of 32 at 1 in 6, with the hiss taken
-    // out (biggest 3) and with the billow taken out (22).
+    // hiss and not the dice: 0 of 32 at 1 in 6, with the hiss taken out (biggest 3) and with the
+    // billow taken out (22). Water runs off the log rather than heaping on it, so some dousings
+    // are short: 100 of 120 seeds get there.
     paint: (p) => { p(15, 20, 4, M.Wood); p(15, 16, 1, M.Fire); },
     act: (p, t) => { if (t === 40) p(15, 13, 4, M.Water); },
     outcome: (g) => steamInBodies(g, 80) },

@@ -17,6 +17,8 @@
 //
 // Since ROADMAP Phase 20B the water sink is deliberate — moving water throws mist, and water
 // never deletes water — and the same three read: spring 7.1%, pour 82% kept, pond 94% kept.
+// Since water finds its level (docs/decisions/0048-water-finds-its-level.md) a pour keeps 91%,
+// the pond 98%, and what bounds the spring is SPRINGS_HOLD.
 // An oil spring stayed at 1.2%: oil had no sink of its own, so it was not conserved.
 // Since 2026-10-21 lava is conserved with a sink of its own and a lava spring is measured too:
 // it floods about 14% at first, then seals itself under the stone it makes. Oil is conserved

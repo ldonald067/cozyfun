@@ -1381,7 +1381,8 @@ function assertFloor(label, floor, worst, detail) {
     }
     if (t < 300 || t % 10) continue;
     const rows = { upper: [], lower: [] };
-    for (let y = 10; y < 33; y++) for (let x = 26; x < 40; x++) {
+    // Down to three rows off the pond: the mound where it lands is pond, and as dark.
+    for (let y = 10; y < 30; y++) for (let x = 26; x < 40; x++) {
       if (stream[(y * W + x) * 8] !== MATERIAL.Water) continue;
       rows[y < 21 ? "upper" : "lower"].push(clockOf(stream, x, y).map(lum));
       break;

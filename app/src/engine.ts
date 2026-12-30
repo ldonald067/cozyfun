@@ -141,6 +141,7 @@ class JsSandboxEngine implements SandboxEngine {
   private rng: number;
   // Splashes under way. A saved board does not keep them: what is in the air then just comes down.
   private splashes: Splash[] = [];
+  private springsFull = false;
 
   constructor(
     private readonly w: number,
@@ -192,6 +193,9 @@ class JsSandboxEngine implements SandboxEngine {
     // Match the Rust sim's per-tick RNG perturbation so identical seeds stay in lockstep.
     this.rng = (this.rng + 0x9e3779b9) | 0;
     const old = this.cells.slice();
+    let poured = 0;
+    for (let i = 0; i < old.length; i += CELL_STRIDE) if (waterLike(old[i]) && readU16(old, i + 6) & FLAG_SPRING_WATER) poured++;
+    this.springsFull = poured > SPRINGS_HOLD;
     const next = this.cells.slice();
     this.ageAndDecay(next);
     this.react(old, next);
@@ -745,7 +749,7 @@ class JsSandboxEngine implements SandboxEngine {
       if (to >= 0 && isAirborne(next, to)) continue; // Water in the air takes no ink until it is down.
       if (next[to] === MATERIAL.Water) {
         const passed = sinking ? ink - 1 - INK_TRAIL : Math.floor((ink - 1) / 2);
-        writeCellBytes(next, to, MATERIAL.Moonwater, next[to + 1], MOONWATER_CHARGED + passed, 0, CELL_FLAG.Cosmic | MOONWATER_INK);
+        writeCellBytes(next, to, MATERIAL.Moonwater, next[to + 1], MOONWATER_CHARGED + passed, 0, CELL_FLAG.Cosmic | MOONWATER_INK | (readU16(next, to + 6) & FLAG_SPRING_WATER));
         writeU16(next, idx + 4, readU16(next, idx + 4) - passed - 1);
       } else if (next[to] === MATERIAL.Moonwater) {
         const held = inkIn(next, to);
@@ -1173,7 +1177,7 @@ class JsSandboxEngine implements SandboxEngine {
         if (kind === MATERIAL.Stardust && other === MATERIAL.Water && !isAirborne(old, nidx)) {
           const grain = next[idx] === kind ? readU16(next, idx + 4) : 0;
           const ink = this.inkFor((nidx / CELL_STRIDE) % this.w, old[nidx + 1], grain);
-          writeCellBytes(next, nidx, MATERIAL.Moonwater, old[nidx + 1], MOONWATER_CHARGED + ink, 0, CELL_FLAG.Cosmic | MOONWATER_INK);
+          writeCellBytes(next, nidx, MATERIAL.Moonwater, old[nidx + 1], MOONWATER_CHARGED + ink, 0, CELL_FLAG.Cosmic | MOONWATER_INK | (readU16(old, nidx + 6) & FLAG_SPRING_WATER));
           if (ink) writeU16(next, idx + 4, grain - ink);
         }
         if (kind === MATERIAL.Stardust && (other === MATERIAL.Soil || other === MATERIAL.Fungus) && this.chance(STARDUST_CHARGES_SOIL)) {
@@ -1440,16 +1444,48 @@ class JsSandboxEngine implements SandboxEngine {
     if (isAirborne(cell, 0) || isAirborne(next, idx)) return;
     const calm = this.isCalmed(x);
     const side = this.ticks % 2 === 0 ? 1 : -1;
-    for (const [dx, dy] of [[0, 1], [side, 1], [-side, 1], [side, 0], [-side, 0], [side * 2, 0], [-side * 2, 0]]) {
-      if (this.move(idx, x + dx, y + dy, cell, old, next)) {
-        // Moving water throws spray — mirrors update_liquid, roll after the move.
-        if (waterLike(cell[0]) && !calm && this.chance(MIST_ODDS)) {
-          // Odd variant: mist disperses and never condenses back — see the sim.
-          writeCellBytes(next, this.index(x + dx, y + dy), MATERIAL.Steam, cell[1] | 1, MIST_ENERGY);
-        }
-        return;
+    let landed = this.firstMove(idx, x, y, [[0, 1], [side, 1], [-side, 1]], cell, old, next);
+    if (landed < 0) {
+      const fall = this.nearestFall(x, y, side, old, next);
+      // Only that way, and water that cannot get there yet waits — see the sim.
+      landed = this.firstMove(idx, x, y, fall === 0
+        ? [[side, 0], [-side, 0], [side * 2, 0], [-side * 2, 0]]
+        : [[Math.max(-2, Math.min(2, fall)), 0], [Math.sign(fall), 0]], cell, old, next);
+    }
+    // Moving water throws spray, and at rest what a full spring poured — mirrors update_liquid, roll after the move.
+    const resting = landed < 0;
+    if (resting && !(this.springsFull && next[idx] === cell[0] && readU16(next, idx + 6) & FLAG_SPRING_WATER)) return;
+    if (!calm && this.chance(MIST_ODDS)) {
+      const at = resting ? idx : landed;
+      if (resting && y > 0 && next[this.index(x, y - 1)] !== MATERIAL.Empty) next.fill(0, at, at + CELL_STRIDE);
+      // Odd variant: mist disperses and never condenses back — see the sim.
+      else writeCellBytes(next, at, MATERIAL.Steam, cell[1] | 1, MIST_ENERGY);
+    }
+  }
+
+  // Mirrors Universe::first_move: where the cell landed, or -1.
+  private firstMove(idx: number, x: number, y: number, moves: number[][], cell: Uint8Array, old: Uint8Array, next: Uint8Array) {
+    for (const [dx, dy] of moves) if (this.move(idx, x + dx, y + dy, cell, old, next)) return this.index(x + dx, y + dy);
+    return -1;
+  }
+
+  // Mirrors Universe::nearest_fall: columns to the nearest place water in this row could drop off it, looking
+  // through the water beside it, so a heap slumps through its full depth.
+  private nearestFall(x: number, y: number, side: number, old: Uint8Array, next: Uint8Array) {
+    const free = (cx: number, cy: number, cells: Uint8Array) => this.inBounds(cx, cy) && cells[this.index(cx, cy)] === MATERIAL.Empty;
+    const wet = (cx: number, cy: number) => this.inBounds(cx, cy) && waterLike(old[this.index(cx, cy)]);
+    if (!wet(x, y + 1) || !(free(x - 2, y, next) || free(x - 1, y, next) || free(x + 1, y, next) || free(x + 2, y, next))) return 0;
+    const shut = [false, false];
+    for (let off = 1; off <= WATER_SEEKS; off++) {
+      for (let s = 0; s < 2; s++) {
+        if (shut[s]) continue;
+        const cx = x + (s ? -side : side) * off;
+        if (free(cx, y, old)) {
+          if (free(cx, y + 1, old)) return cx - x;
+        } else if (!wet(cx, y)) shut[s] = true;
       }
     }
+    return 0;
   }
 
   // Thick: lava under lava is pushed aside, surface lava creeps one roll in LAVA_CREEPS, and it
@@ -1987,7 +2023,7 @@ class JsSandboxEngine implements SandboxEngine {
       return;
     }
     if (age >= SPLINTER_SLOWS && waterLike(below)) {
-      writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP);
+      writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP, 0, readU16(cell, 6) & FLAG_SPRING_WATER);
       return;
     }
     let pace = age & 1;
@@ -1995,7 +2031,7 @@ class JsSandboxEngine implements SandboxEngine {
     else if (age < SPLINTER_DRAGS) pace = 1;
     else if (age >= SPLINTER_STOPS) {
       if (below === MATERIAL.Ice && settled) comesToRest();
-      else if (settled && this.chance(SPLINTER_MELTS)) writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP);
+      else if (settled && this.chance(SPLINTER_MELTS)) writeCellBytes(next, idx, MATERIAL.Water, cell[1], ICE_TEMP, 0, readU16(cell, 6) & FLAG_SPRING_WATER);
       return;
     }
     let cx = x;
@@ -2076,7 +2112,7 @@ class JsSandboxEngine implements SandboxEngine {
         // The roll happens only once a target exists, matching the sim, or the two RNG
         // streams part company.
         if (target >= 0 && this.chance(WELLSPRING_POUR)) {
-          writeCellBytes(next, target, source, this.rand() & 3, startEnergy(source), 0, source === MATERIAL.Oil ? FLAG_SPRING_OIL : 0);
+          writeCellBytes(next, target, source, this.rand() & 3, startEnergy(source), 0, source === MATERIAL.Oil ? FLAG_SPRING_OIL : waterLike(source) ? FLAG_SPRING_WATER : 0);
         }
       }
     }
@@ -2247,13 +2283,13 @@ class JsSandboxEngine implements SandboxEngine {
     const neighbors = this.neighbors(x, y);
     // Whole-arm melt: any hot neighbor thaws the ice before it can freeze anything, except a rock falling past.
     if (neighbors.some((nidx) => old[nidx] !== MATERIAL.Meteor && isHot(old, nidx))) {
-      writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 70);
+      writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 70, 0, readU16(old, idx + 6) & FLAG_SPRING_WATER);
       return;
     }
     // Ice's energy is its warmth: enough and it melts; a little, and it re-chills. See ICE_MELT.
     const warmth = readU16(old, idx + 4);
     if (warmth >= ICE_MELT) {
-      writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 60);
+      writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], 60, 0, readU16(old, idx + 6) & FLAG_SPRING_WATER);
       return;
     }
     if (warmth > ICE_COLD) writeU16(next, idx + 4, Math.max(0, readU16(next, idx + 4) - 1));
@@ -2263,9 +2299,9 @@ class JsSandboxEngine implements SandboxEngine {
     for (const nidx of neighbors) {
       const other = old[nidx];
       if (other === MATERIAL.Water && readU16(old, nidx + 4) <= ICE_TEMP && this.chance(ICE_FREEZES_WATER)) {
-        writeCellBytes(next, nidx, MATERIAL.Ice, old[nidx + 1], 90);
+        writeCellBytes(next, nidx, MATERIAL.Ice, old[nidx + 1], 90, 0, readU16(old, nidx + 6) & FLAG_SPRING_WATER);
       } else if (other === MATERIAL.Moonwater && this.chance(ICE_FREEZES_MOONWATER)) {
-        writeCellBytes(next, nidx, MATERIAL.Ice, old[nidx + 1], 110, 0, CELL_FLAG.Cosmic);
+        writeCellBytes(next, nidx, MATERIAL.Ice, old[nidx + 1], 110, 0, CELL_FLAG.Cosmic | (readU16(old, nidx + 6) & FLAG_SPRING_WATER));
       } else if (other === MATERIAL.Steam) {
         // A puff never frosts, and does not roll. See the ice arm in lib.rs.
         if (readU16(old, nidx + 6) & FLAG_PUFF || !this.chance(ICE_FROSTS_STEAM)) continue;
@@ -3169,6 +3205,12 @@ const SLOW_SAND_COMPACTS = 8;
 // Settling through a liquid runs on one tick in this many; a parity gate, never a roll.
 const SINK_EVERY = 3;
 const MIST_ODDS = 450;
+// How far along its row water looks for somewhere to drop. See WATER_SEEKS in lib.rs.
+const WATER_SEEKS = 32;
+// Once the springs hold more water than this, what they poured mists at rest too: the scorched bit marks it. See
+// SPRINGS_HOLD and FLAG_SPRING_WATER in lib.rs.
+const SPRINGS_HOLD = 2150;
+const FLAG_SPRING_WATER = CELL_FLAG.Scorched;
 // Deep lava cools too. See LAVA_DEEP_COOLS in lib.rs.
 const LAVA_DEEP_COOLS = 24;
 // Surface lava creeps sideways one roll in this many. See LAVA_CREEPS in lib.rs.
@@ -3853,7 +3895,7 @@ function givesWay(cells: Uint8Array, idx: number, lava: boolean) {
 
 // Mirrors splinter_flags in lib.rs.
 function splinterFlags(flags: number, east: boolean) {
-  return (flags & CELL_FLAG.Cosmic) | ICE_SPLINTER | (east ? CELL_FLAG.DriftEast : 0);
+  return (flags & (CELL_FLAG.Cosmic | FLAG_SPRING_WATER)) | ICE_SPLINTER | (east ? CELL_FLAG.DriftEast : 0);
 }
 
 // Mirrors is_mote: pollen and stardust, which float on a pond instead of sinking.
@@ -3947,7 +3989,7 @@ function burnChance(kind: number) {
 function heatSoftens(next: Uint8Array, idx: number, old: Uint8Array, heat: number) {
   const kind = old[idx];
   if (kind === MATERIAL.Ice) {
-    writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], Math.max(40, heat));
+    writeCellBytes(next, idx, MATERIAL.Water, old[idx + 1], Math.max(40, heat), 0, readU16(old, idx + 6) & FLAG_SPRING_WATER);
     return true;
   }
   const flags = readU16(old, idx + 6);

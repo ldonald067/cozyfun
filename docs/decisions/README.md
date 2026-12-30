@@ -62,3 +62,4 @@ One rule stands over all of them:
 | [0045](0045-thin-lava.md) | 2026-12-27 | A landing splashes in lava however thin, and its pool keeps its lava |
 | [0046](0046-lava-melts-stardust.md) | 2026-12-27 | Stardust melts in lava |
 | [0047](0047-splash-keeps-to-its-pool.md) | 2026-12-28 | A splash keeps to the pool that was struck |
+| [0048](0048-water-finds-its-level.md) | 2026-12-30 | Water finds its level, and a spring's lake keeps its size |

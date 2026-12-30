@@ -36,7 +36,9 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
     (`FLAG_SPLINTER`), nor water a meteor threw up (`FLAG_AIRBORNE`).
 - **Never conserve a liquid that has no sink**, or its spring floods the tray (an oil spring
   without one filled a third of the board). Each conserved liquid has its own: moving water
-  throws mist (`MIST_ODDS`), deep lava cools (`LAVA_DEEP_COOLS`), so a lava spring seals itself
+  throws mist (`MIST_ODDS`), and so does a spring's at rest once the springs hold enough (`SPRINGS_HOLD`, marked by
+  `FLAG_SPRING_WATER`, which every rule that turns water violet, or to ice and back, has to carry over); deep lava cools
+  (`LAVA_DEEP_COOLS`), so a lava spring seals itself
   under its own stone, and only oil a spring poured fades (`OIL_SPRING_FADES`, marked by
   `FLAG_SPRING_OIL`), so a slick is spared. A per-move sink cannot bound a spring once its
   liquid comes to rest: a finished layer lies still. `npm run water:budget` measures all three.
@@ -55,8 +57,8 @@ mirrored in `app/src/engine.ts` and behave byte-for-byte identically — see the
   and skips its roll, or a stone pot would make water out of nothing; a new one must too. A
   puff wets nothing either: heat vents a wet wall as ordinary steam, which condenses.
   A puff that meets ice simply vanishes, so puffs never crowd wisps off an ice face.
-- **A gap or a bump in a pond's surface empties it.** Loose surface water only shuffles to and fro, and each move
-  can throw mist, so one gap under the surface takes the whole row above it. A rule that tears a surface open has to
+- **A gap or a bump in a pond's surface empties it.** Loose surface water with nowhere to drop (`nearest_fall`) only shuffles to and fro, and
+  each move can throw mist, so one gap under the surface takes the whole row above it. A rule that tears a surface open has to
   leave it level (`find_level`); measure over two minutes, because after two seconds nothing shows.
 - **Lava in the air is not lava yet.** What a meteor throws up carries `FLAG_AIRBORNE` and must touch nothing, or a
   splash lights the garden round the pool. A rule that looks for lava beside it asks `is_hot(cell)` or checks

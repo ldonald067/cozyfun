@@ -243,17 +243,16 @@ Current substrate rules:
   overwrite water that had flowed into the same cell a moment earlier. Mist is that sink
   made deliberate and visible. The consequences, all measured and all chosen by the owner:
   - **A settled pond keeps every cell** (392 of 392 for 12,000 ticks), because water with
-    nowhere to go never moves. A pour loses 18% on the way in — it lost 16% to the old accidental sink.
+    nowhere to go never moves. A pour loses about 9% on the way in, and lies level in seconds
+    ([0048](decisions/0048-water-finds-its-level.md)).
   - **A puddle on open ground dries** as a faint mist: a small one in 350-1,650 ticks, one
     poured at the default brush in 1,400-2,550 — roughly twenty seconds to two minutes of
     play. This was first written "15-30 seconds", which is those ticks read at 60 a second;
     the app runs about 20 (see `TICKS_PER_SECOND` in `scripts/interaction-scenes.mjs`). Its cells never
     settle — they hop sideways forever — so it evaporates, where a pond that fills its
-    basin does not. That same surface motion is what bounds a spring, so the two are one
-    knob: at 1-in-1000 puddles would last twice as long and a spring's lake reach ~11%.
-  - **Lakes are a feature.** A water spring settles at ~7% of the board (2,126 cells at
-    4,000 ticks), a real pond that stops growing. It used to hold ~260 cells, and only
-    because the clobber was quietly deleting its water.
+    basin does not.
+  - **Lakes are a feature.** A default spring settles at ~7% of the board (`SPRINGS_HOLD`), a real
+    pond that stops growing.
   - **The world is wetter, and five rules had to be told what "running water" means.**
     Soot rinsing and the char wash both now need water that could actually MOVE — below, the
     lower diagonals, or sideways — so a stone or a quenched hearth under a still pond keeps
@@ -338,9 +337,9 @@ Current cosmic rules:
   credited "every substrate drinking standing water", and nothing in the game does: water
   resting on soil, sand, wall or stone keeps every cell for 3,000 ticks, measured. The real
   bound was the move clobber — flowing water deleting water — which held a spring at about
-  260 cells. Since ROADMAP Phase 20 the bound is deliberate: the spring's pool surface keeps
-  shifting, moving water throws mist, and the lake settles at **~7% of the 220x140 board**
-  (2,126 cells at 4,000 ticks, 2,190 at 16,000). `npm run water:budget` measures it.
+  260 cells. Now it is deliberate: once the springs hold 2,150 cells (`SPRINGS_HOLD`), about
+  **7% of the 220x140 board**, all they poured mists at rest as well as on the move
+  ([0048](decisions/0048-water-finds-its-level.md)). `npm run water:budget` measures it.
 
   **A powder spring is bounded another way**, since nothing deletes sand either. It ENTOMBS
   itself: the grain piles up until no empty cell lies within `WELLSPRING_REACH` of any face,

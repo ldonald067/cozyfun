@@ -399,6 +399,118 @@ const scenarios = [
         ? null : `oil lost ${seen.lost} (must be 0), sheet x ${seen.minX}..${seen.maxX} (beyond 26..38), rows ${seen.deep} (must be 1), at rest ${seen.still}`),
     };
   })(),
+  {
+    // Water finds its level (`docs/decisions/0048-water-finds-its-level.md`): a heap of water and moonwater slumps
+    // off a pillar, half of each row either way, round a wall that stops it on one side. The witnesses are the
+    // slope between the open side's columns, soon after and at the end, and how much is left.
+    name: "a heap of water runs both ways and lies level",
+    w: 90, h: 44, seed: 481, ticks: 400,
+    paint(p) {
+      for (let x = 0; x < 90; x++) p(x, 41, 1, M.Wall);
+      for (let y = 8; y <= 41; y++) { p(1, y, 1, M.Wall); p(88, y, 1, M.Wall); p(24, y, 1, M.Wall); }
+      for (let y = 34; y <= 39; y++) p(50, y, 1, M.Stone);
+      for (let y = 12; y <= 38; y += 2) for (let x = 40; x <= 60; x += 2) p(x, y, 1, y < 20 ? M.Moonwater : M.Water);
+    },
+    observe(seen, cells, w, h, tick) {
+      const deep = [];
+      let water = 0;
+      for (let x = 27; x <= 85; x++) {
+        let n = 0;
+        for (let y = 0; y < h; y++) { const k = cells[(y * w + x) * STRIDE]; if (k === M.Water || k === M.Moonwater) n++; }
+        water += n;
+        if (Math.abs(x - 50) > 3) deep.push(n);
+      }
+      deep.sort((a, b) => a - b);
+      const slope = deep.at(-3) - deep[2];
+      if (tick === 5) { seen.early = slope; seen.water = water; }
+      if (tick === 140) seen.soon = slope;
+      seen.left = water;
+      seen.end = slope;
+    },
+    expect: (seen) => (seen.early >= 15 && seen.soon <= 2 && seen.end <= 2 && seen.left * 10 >= seen.water * 8
+      ? null : `slope ${seen.early} rows (floor 15), ${seen.soon} after 7 s and ${seen.end} at the end (at most 2), ${seen.left} of ${seen.water} left (floor 80%)`),
+  },
+  (() => {
+    // The springs hold so much and no more (`SPRINGS_HOLD`). A lake they poured, over that size and lying
+    // level, has to mist back down to it at rest, on its surface and under it, while a pond nobody's spring
+    // poured keeps every cell. Stardust on the lake and a rock into it try to wash the mark off.
+    const HOLDS = 2150, SPRING = CELL_FLAG.Scorched;
+    return {
+      name: "a spring's lake over its size mists down and a poured pond keeps",
+      w: 120, h: 60, seed: 482, ticks: 700,
+      paint() {},
+      cells(w, h) {
+        const bytes = new Uint8Array(w * h * STRIDE);
+        for (let y = 24; y < h; y++) for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * STRIDE, wall = y >= h - 2 || x < 2 || x >= w - 2 || (x >= 88 && x < 90);
+          if (!wall && y < 27) continue;
+          bytes[o] = wall ? M.Wall : M.Water;
+          bytes[o + 1] = x % 4;
+          if (!wall && x < 88) bytes[o + 6] = SPRING;
+        }
+        return bytes;
+      },
+      act(p, t) { if (t === 40) p(30, 6, 1, M.Stardust); if (t === 200) p(60, 4, 0, M.Meteor); },
+      observe(seen, cells, w, h, tick) {
+        let marked = 0, pond = 0, bare = 0;
+        for (let i = 0; i < w * h; i++) {
+          const o = i * STRIDE;
+          if (cells[o] !== M.Water && cells[o] !== M.Moonwater) continue;
+          if (i % w >= 90) pond++;
+          else if (cells[o + 6] & SPRING) marked++;
+          else bare++;
+        }
+        if (tick === 1) { seen.lake = marked; seen.pond = pond; }
+        seen.pondLost = seen.pond - pond;
+        seen.bare = Math.max(seen.bare ?? 0, bare);
+        seen.end = marked;
+      },
+      expect: (seen) => (seen.lake >= 2600 && Math.abs(seen.end - HOLDS) < 60 && seen.pondLost === 0 && seen.bare <= 60
+        ? null : `lake ${seen.lake} cells (floor 2600) down to ${seen.end} (2150, give or take 60), pond lost ${seen.pondLost} (must be 0), ${seen.bare} cells lost their mark (at most 60)`),
+    };
+  })(),
+  (() => {
+    // Ice keeps a spring's mark (`FLAG_SPRING_WATER`), or a lake that froze and thawed would count as nobody's. A lake
+    // of water and moonwater freezes from a slab of its own ice, a rock breaks it, then lava thaws it in places. The
+    // witnesses are the cells that froze and thawed one tick to the next, the splinters, and any that lost the mark.
+    const SPRING = CELL_FLAG.Scorched, SPLINTER = 1 << 6;
+    return {
+      name: "a spring's lake keeps its mark through ice and thaw",
+      w: 80, h: 50, seed: 483, ticks: 600,
+      paint() {},
+      cells(w, h) {
+        const bytes = new Uint8Array(w * h * STRIDE);
+        for (let y = 24; y < h; y++) for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * STRIDE, wall = y >= h - 2 || x < 2 || x >= w - 2;
+          if (!wall && y < 34) continue;
+          bytes[o] = wall ? M.Wall : x >= 30 && x < 50 && y < 37 ? M.Ice : x < 20 ? M.Moonwater : M.Water;
+          bytes[o + 1] = x % 4;
+          if (bytes[o] === M.Ice) bytes[o + 4] = 90;
+          if (!wall) bytes[o + 6] = SPRING;
+        }
+        return bytes;
+      },
+      act(p, t) { if (t === 60) p(40, 6, 0, M.Meteor); if (t >= 200 && t < 400 && t % 5 === 0) p(6 + (t * 7) % 68, 20, 1, M.Lava); },
+      observe(seen, cells, w, h, tick) {
+        const wet = (k) => k === M.Water || k === M.Moonwater, was = seen.was;
+        let splinters = 0;
+        for (let o = 0; o < w * h * STRIDE; o += STRIDE) {
+          if (cells[o] === M.Ice && cells[o + 6] & SPLINTER) splinters++;
+          if (!was || !(was[o + 6] & SPRING)) continue;
+          const froze = wet(was[o]) && cells[o] === M.Ice, thawed = was[o] === M.Ice && wet(cells[o]);
+          if (froze) seen.froze++;
+          if (thawed) seen.thawed++;
+          if ((froze || thawed) && !(cells[o + 6] & SPRING)) seen.lost++;
+        }
+        if (!was) Object.assign(seen, { froze: 0, thawed: 0, lost: 0, splinters: 0 });
+        seen.splinters = Math.max(seen.splinters, splinters);
+        // Not listed: a failing scene prints what it saw, and this is the whole board.
+        Object.defineProperty(seen, "was", { value: cells.slice(), enumerable: false, configurable: true });
+      },
+      expect: (seen) => (seen.froze >= 800 && seen.thawed >= 60 && seen.splinters >= 5 && seen.lost === 0
+        ? null : `${seen.froze} cells froze (floor 800), ${seen.thawed} thawed (floor 60), ${seen.splinters} splinters (floor 5), ${seen.lost} lost the mark (must be 0)`),
+    };
+  })(),
   (() => {
     // Only oil a spring poured fades. A spring taught oil pours for 15 s and is erased; a slick
     // poured into a walled tray beside it is left alone. The witnesses: the spring's marked oil
@@ -510,7 +622,7 @@ const scenarios = [
     };
     return {
       name: "two-cell leaves stand on their stalks and fall when the stalks are cut",
-      w: 48, h: 40, seed: 33, ticks: CUT + 3,
+      w: 48, h: 40, seed: 740, ticks: CUT + 3,
       paint(p) {
         for (let x = 0; x < 48; x += 2) p(x, 38, 1, M.Wall);
         for (let x = 6; x <= 42; x++) p(x, 34, 3, M.Soil, 55);
@@ -691,7 +803,7 @@ const scenarios = [
     // right one stays dry, and so does the dividing wall the right-hand ice also touches. The
     // witness asks for both halves, because a rule that frosted nothing would pass the dry one.
     name: "ice frosts a wet rock and leaves a dry one bare",
-    w: 40, h: 24, seed: 6262, ticks: 200,
+    w: 40, h: 24, seed: 6565, ticks: 200,
     paint(p) {
       for (let x = 0; x < 40; x++) { p(x, 20, 1, M.Wall); p(x, 21, 1, M.Wall); }
       for (let y = 4; y <= 19; y++) { p(19, y, 1, M.Wall); p(20, y, 1, M.Wall); }
@@ -1509,7 +1621,7 @@ const scenarios = [
     let prev = null;
     return {
       name: "a kettle's steam billows into puffs that never become water or ice",
-      w: 60, h: 44, seed: 4231, ticks: 400,
+      w: 60, h: 44, seed: 4938, ticks: 400,
       paint(p) {
         for (let x = 18; x <= 42; x++) p(x, 41, 0, M.Wall);
         for (let y = 31; y <= 39; y++) for (const x of [19, 41]) p(x, y, 0, M.Stone);
@@ -1537,8 +1649,8 @@ const scenarios = [
         }
         prev = cells.slice();
       },
-      // Floors about half of what the scene witnessed (puffs 4,869 cell-ticks, 44 at the stone,
-      // 111 at the ice, each there for the one tick before it vanishes; dew 36, frost 55).
+      // Floors about half of what the scene witnessed when they were set (puffs 4,869 cell-ticks, 44 at the
+      // stone, 111 at the ice, each there for the one tick before it vanishes; dew 36, frost 55).
       expect: (seen) => (seen.puffTurned === 0 && seen.puffs >= 2400 && seen.puffsAtStone >= 22 && seen.puffsAtIce >= 55 && seen.dew >= 18 && seen.frost >= 27
         ? null : `${seen.puffTurned} puffs turned into water or ice (must be 0); puffs ${seen.puffs} (floor 2400), at stone ${seen.puffsAtStone} (22), at ice ${seen.puffsAtIce} (55), dew ${seen.dew} (18), frost ${seen.frost} (27)`),
     };
@@ -2629,7 +2741,8 @@ const scenarios = [
     },
   },
   {
-    // A rock pond full of ink, with stones dropped in and topped up, so the water goes on wearing into rock. The
+    // A rock pond full of ink, with stones dropped in and topped up, and its rim broken open by turns to keep the
+    // water running, because level water lies still and wears nothing. So it goes on wearing into rock. The
     // water beside it dampens the cell it wore into as though it were still stone, and that must not
     // come out as ink on either side.
     name: "ink sinks into no more ink where it wears a rock",
@@ -2645,7 +2758,7 @@ const scenarios = [
       }
       return bytes;
     },
-    act(p, t) { if (t % 15 === 0) p(30, 4, 2, M.Moonwater, 60); if (t < 300 && t % 20 === 0) p(16 + (t * 7) % 28, 3, 2, M.Stone, 60); },
+    act(p, t) { if (t % 15 === 0) p(30, 4, 2, M.Moonwater, 60); if (t < 300 && t % 20 === 0) p(16 + (t * 7) % 28, 3, 2, M.Stone, 60); if (t % 25 === 0) p(t % 50 ? 14 : 45, 9, 2, M.Empty); },
     observe(seen, cells) {
       let ink = 0, grains = 0;
       for (let o = 0; o < cells.length; o += STRIDE) {

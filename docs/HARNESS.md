@@ -264,6 +264,8 @@ water spring on the real board, a pour into a basin, and sand poured into a pond
 the old accidental sink (Phase 20A) a spring held ~280 cells (0.9%), a pour kept 600 of
 716, and a pond kept 207 of 392 once sand sank through it. With mist (Phase 20B): a spring
 settles at 7.1%, a pour keeps 593 of 721 (82%, against 84% before), and the pond keeps 367 of 392.
+Since water finds its level (`docs/decisions/0048-water-finds-its-level.md`) a pour keeps 91% and the pond 98%. What holds
+the spring at 7.2% now is `SPRINGS_HOLD`: water that lies level does not move, so it throws no mist.
 
 ### `scripts/compile-app.mjs`
 

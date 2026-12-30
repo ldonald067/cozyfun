@@ -4373,7 +4373,7 @@ fn a_meteor_trail_fans_down_and_out() {
 /// so the count of rocks never drops by more than that.
 fn play_shower(u: &mut Universe, ground: u32, mut traffic: impl FnMut(&mut Universe, u32)) -> (usize, usize) {
     let painted = count_kind(u, Material::Meteor);
-    let mut landed = 0;
+    let (mut landed, mut quenched) = (0, 0);
     for tick in 0..260 {
         traffic(u, tick);
         let before = u.cells.clone();
@@ -4383,8 +4383,13 @@ fn play_shower(u: &mut Universe, ground: u32, mut traffic: impl FnMut(&mut Unive
             let now = u.cells[i];
             if now.age == 0 && (now.kind == Material::Stone as u8 || now.kind == Material::Stardust as u8) {
                 assert_eq!(now.variant, was.variant, "what a rock leaves is made of the rock");
-                let under = u.cells.get(i + u.width as usize).map_or(0, |c| c.kind);
-                assert_ne!(under, Material::Meteor as u8, "tick {tick}: a rock burst on a rock still falling");
+                if u.cells.get(i + u.width as usize).is_some_and(|c| c.kind == Material::Meteor as u8) {
+                    // Only a drop condensed out of the shower's own steam may end a rock here, by quenching it.
+                    let (x, y) = u.xy(i);
+                    let drop = u.neighbor_indices(x, y).into_iter().any(|n| before[n].kind == Material::Water as u8);
+                    assert!(drop && now.flags == FLAG_SCORCHED, "tick {tick}: a rock burst on a rock still falling");
+                    quenched += 1;
+                }
                 ended += 1;
                 landed += usize::from(i as u32 / u.width >= ground);
             }
@@ -4393,6 +4398,7 @@ fn play_shower(u: &mut Universe, ground: u32, mut traffic: impl FnMut(&mut Unive
         assert_eq!(count_kind(u, Material::Meteor), rocks - ended, "tick {tick}: a falling rock was erased");
     }
     assert_eq!(count_kind(u, Material::Meteor), 0, "every rock comes down in the end, none hangs");
+    assert!(quenched <= 1, "{quenched} rocks of one shower ended over a rock still falling");
     (painted, landed)
 }
 
@@ -5091,6 +5097,7 @@ fn a_mushroom_crumbles_to_soil_once_its_base_is_gone_and_stands_while_it_is_ther
         tick_count: kept.tick_count,
         rng: kept.rng,
         splashes: Vec::new(),
+        springs_full: false,
     };
     for c in cut.cells.iter_mut() {
         if c.kind == Material::Fungus as u8 && c.flags & FLAG_FRUIT == 0 {
@@ -7202,8 +7209,8 @@ fn water_finds_its_level_on_its_own_side_of_a_floor() {
     }
 }
 
-/// Mist is the only sink a spring has. With none thrown while a splash lasts, a rock every five seconds had one fill a
-/// third of the board.
+/// Mist is the only sink a spring has, and none is thrown over a splash. A rock every five seconds must neither
+/// starve it nor wash the mark off what the spring poured (`FLAG_SPRING_WATER`), or the lake grows with every rock.
 #[test]
 fn a_spring_under_steady_meteors_does_not_flood_the_board() {
     let mut u = pond(3, Material::Empty);
@@ -7212,10 +7219,13 @@ fn a_spring_under_steady_meteors_does_not_flood_the_board() {
             u.cells[i] = Cell::new(Material::Water as u8, 0, 0);
         }
     }
-    set_cell(&mut u, 30, 62, Material::Wellspring);
-    set_cell(&mut u, 30, 61, Material::Water);
+    let pond = water_in(&u.cells);
+    for (x, y) in (28..33).flat_map(|x| (45..48).map(move |y| (x, y))) {
+        set_cell(&mut u, x, y, Material::Wellspring);
+    }
+    set_cell(&mut u, 30, 44, Material::Water);
     let mut splashed = 0;
-    for tick in 0..3000 {
+    for tick in 0..8000 {
         if tick % 100 == 0 {
             set_cell(&mut u, 60 + (tick / 100 * 7) % 40, 4, Material::Meteor);
         }
@@ -7223,5 +7233,196 @@ fn a_spring_under_steady_meteors_does_not_flood_the_board() {
         splashed += usize::from(u.splashes.iter().any(|splash| splash.beat == 1));
     }
     assert!(splashed >= 8, "only {splashed} splashes");
-    assert!(water_in(&u.cells) <= 1000, "the spring has filled the tray with {} cells", water_in(&u.cells));
+    let water = water_in(&u.cells);
+    assert!((SPRINGS_HOLD..=pond + SPRINGS_HOLD * 11 / 10).contains(&water), "the spring's lake is {water} cells");
+}
+
+/// How far the water in a tank with walls at `left` and `right` stands higher in one column than in another,
+/// leaving out the two highest and two lowest columns, which can hold a loose drop.
+fn water_slope(u: &Universe, left: u32, right: u32, floor: u32) -> usize {
+    let deep = |x: u32| (0..floor).rev().take_while(|&y| u.cells[u.idx(x, y)].kind == Material::Water as u8).count();
+    let mut depths: Vec<usize> = (left + 1..right).map(deep).collect();
+    depths.sort_unstable();
+    depths[depths.len() - 3] - depths[2]
+}
+
+/// Water finds its level, and is not lost finding it (`docs/decisions/0048-water-finds-its-level.md`). Shuffling each
+/// row to and fro, a heap this size stood 21 rows proud after 5 s, and in a minute was gone: 1,600 cells to 120.
+#[test]
+fn a_heap_of_water_levels_in_seconds_and_keeps() {
+    for seed in 1..=6 {
+        let mut u = Universe::new(140, 70, seed);
+        for y in 5..70 {
+            set_cell(&mut u, 0, y, Material::Wall);
+            set_cell(&mut u, 139, y, Material::Wall);
+        }
+        for x in 0..140 {
+            set_cell(&mut u, x, 69, Material::Wall);
+        }
+        // Forty wide and as tall, as the brush leaves it.
+        for (x, y) in (50..90).flat_map(|x| (29..69).map(move |y| (x, y))) {
+            set_cell(&mut u, x, y, Material::Water);
+        }
+        for _ in 0..140 {
+            u.tick();
+        }
+        assert!(water_slope(&u, 0, 139, 69) <= 1, "seed {seed}: {} rows proud after 7 s", water_slope(&u, 0, 139, 69));
+        for _ in 0..1060 {
+            u.tick();
+        }
+        assert!(water_in(&u.cells) >= 1280, "seed {seed}: {} of 1600 left after a minute", water_in(&u.cells));
+    }
+}
+
+/// Level water lies still and rolls for nothing, and a film one deep stays on its shelf, to dry there.
+#[test]
+fn a_level_pond_lies_still_and_a_film_stays_on_its_shelf() {
+    let mut u = pond(5, Material::Water);
+    let before = u.cells.iter().map(|c| (c.kind, c.variant)).collect::<Vec<_>>();
+    for _ in 0..600 {
+        u.tick();
+    }
+    assert!(before == u.cells.iter().map(|c| (c.kind, c.variant)).collect::<Vec<_>>(), "a level pond moved");
+
+    let mut u = Universe::new(80, 40, 5);
+    for x in 20..60 {
+        set_cell(&mut u, x, 20, Material::Wall);
+        set_cell(&mut u, x, 21, Material::Wall);
+    }
+    for x in 30..50 {
+        set_cell(&mut u, x, 19, Material::Water);
+    }
+    for _ in 0..60 {
+        u.tick();
+    }
+    let on_shelf = (20..60).filter(|&x| u.cells[u.idx(x, 19)].kind == Material::Water as u8).count();
+    assert!(on_shelf >= 14, "{on_shelf} of 20 cells of a film are left on the shelf");
+}
+
+/// The springs hold what they may and no more, whatever their size, and a basin smaller than that is filled to
+/// the brim. A pond somebody poured beside them loses nothing to it.
+#[test]
+fn springs_fill_a_basin_and_never_the_board() {
+    let marked = |u: &Universe| u.cells.iter().filter(|c| c.kind == Material::Water as u8 && c.flags & FLAG_SPRING_WATER != 0).count();
+    for size in [1, 4] {
+        let mut u = Universe::new(180, 90, 3);
+        for x in 0..180 {
+            set_cell(&mut u, x, 89, Material::Wall);
+            set_cell(&mut u, x, 88, Material::Wall);
+        }
+        // A sealed pond off to the side, and the spring over the open floor.
+        for y in 60..88 {
+            for x in [0, 1, 30, 31] {
+                set_cell(&mut u, x, y, Material::Wall);
+            }
+        }
+        for (x, y) in (2..30).flat_map(|x| (70..88).map(move |y| (x, y))) {
+            set_cell(&mut u, x, y, Material::Water);
+        }
+        u.paint(110, 40, size, Material::Wellspring as u8, 100);
+        u.tick();
+        set_cell(&mut u, 110, 39 - size, Material::Water);
+        for _ in 0..7000 {
+            u.tick();
+        }
+        assert!((SPRINGS_HOLD * 9 / 10..=SPRINGS_HOLD * 11 / 10).contains(&marked(&u)), "size {size}: the springs hold {}", marked(&u));
+        let pond = (2..30).flat_map(|x| (70..88).map(move |y| (x, y))).filter(|&(x, y)| u.cells[u.idx(x, y)].kind == Material::Water as u8).count();
+        assert_eq!(pond, 28 * 18, "size {size}: the pond beside it");
+    }
+    let mut u = Universe::new(120, 90, 3);
+    for y in 50..90 {
+        for x in [40, 41, 80, 81] {
+            set_cell(&mut u, x, y, Material::Wall);
+        }
+    }
+    for x in 0..120 {
+        set_cell(&mut u, x, 89, Material::Wall);
+        set_cell(&mut u, x, 88, Material::Wall);
+    }
+    u.paint(60, 30, 2, Material::Wellspring as u8, 100);
+    u.tick();
+    set_cell(&mut u, 60, 27, Material::Water);
+    for _ in 0..5000 {
+        u.tick();
+    }
+    let brim = (42..80).filter(|&x| u.cells[u.idx(x, 51)].kind == Material::Water as u8).count();
+    assert!(brim >= 36, "{brim} of 38 columns are full to the brim");
+}
+
+/// Stardust and ink turn a spring's water violet without washing off the mark that lets its lake fade.
+#[test]
+fn a_springs_water_keeps_its_mark_when_it_turns_violet() {
+    let mut u = pond(3, Material::Water);
+    for c in u.cells.iter_mut().filter(|c| c.kind == Material::Water as u8) {
+        c.flags |= FLAG_SPRING_WATER;
+    }
+    u.paint(60, 40, 4, Material::Stardust as u8, 55);
+    for _ in 0..400 {
+        u.tick();
+    }
+    let violet: Vec<_> = u.cells.iter().filter(|c| c.kind == Material::Moonwater as u8).collect();
+    assert!(violet.len() >= 50, "only {} cells turned violet", violet.len());
+    assert!(violet.iter().all(|c| c.flags & FLAG_SPRING_WATER != 0), "violet water lost the spring's mark");
+}
+
+/// Nor does freezing: a lake that froze and thawed unmarked would count as nobody's, and the spring would pour another.
+#[test]
+fn a_springs_water_keeps_its_mark_through_ice() {
+    let mut u = pond(3, Material::Water);
+    let mark = |u: &mut Universe| u.cells.iter_mut().filter(|c| is_water_like(c.kind) || c.kind == Material::Ice as u8).for_each(|c| c.flags |= FLAG_SPRING_WATER);
+    let wet = |u: &Universe| u.cells.iter().filter(|c| is_water_like(c.kind)).count();
+    let ice = |u: &Universe| count_kind(u, Material::Ice);
+    let bare = |u: &Universe| u.cells.iter().filter(|c| (is_water_like(c.kind) || c.kind == Material::Ice as u8) && c.flags & FLAG_SPRING_WATER == 0).count();
+    let top = u.cells.iter().position(|c| c.kind == Material::Water as u8).unwrap() as u32 / u.width;
+    for x in 58..=70 {
+        set_cell(&mut u, x, top, Material::Ice);
+        set_cell(&mut u, x + 20, top, Material::Moonwater);
+    }
+    mark(&mut u);
+    let lake = wet(&u);
+    while ice(&u) < lake / 2 {
+        u.tick();
+        assert!(u.tick_count < 4000, "only {} cells froze", ice(&u));
+    }
+    assert_eq!(bare(&u), 0, "ice lost the spring's mark");
+    // A rock breaks it into splinters, which skate off and melt; a flame thaws it, and then its own warmth.
+    set_cell(&mut u, 64, 4, Material::Meteor);
+    let mut splinters = 0;
+    for _ in 0..200 {
+        u.tick();
+        splinters = splinters.max(u.cells.iter().filter(|c| c.kind == Material::Ice as u8 && c.flags & FLAG_SPLINTER != 0).count());
+    }
+    assert!(splinters >= 10, "only {splinters} splinters");
+    set_cell(&mut u, 60, top - 1, Material::Fire);
+    u.tick();
+    u.cells.iter_mut().filter(|c| c.kind == Material::Ice as u8).for_each(|c| c.energy = ICE_MELT);
+    u.tick();
+    assert!(ice(&u) < 20 && wet(&u) > lake * 3 / 4, "{} cells of ice left, {} of {lake} thawed", ice(&u), wet(&u));
+    assert_eq!(bare(&u), 0, "water thawed from a spring's ice lost its mark");
+}
+
+/// The same through the ways ice melts that write the water from somewhere else: a hot neighbour that comes after it in
+/// the pass, a splinter skating out over water, and one that grates to a stop on stone.
+#[test]
+fn a_springs_ice_melts_to_a_springs_water_however_it_melts() {
+    let marked = |u: &Universe, kind: Material| u.cells.iter().filter(|c| c.kind == kind as u8 && c.flags & FLAG_SPRING_WATER != 0).count();
+    let (w, h) = (64, 40);
+    let mut u = Universe::new(w, h, 5);
+    set_cell_state(&mut u, 5, h - 1, Material::Ice, 0, 90, FLAG_SPRING_WATER);
+    set_cell(&mut u, 6, h - 1, Material::Lava);
+    u.tick();
+    assert_eq!((marked(&u, Material::Water), count_kind(&u, Material::Ice)), (1, 0), "lava beside ice");
+
+    for (floor, age) in [(Material::Water, SPLINTER_SLOWS), (Material::Stone, SPLINTER_STOPS)] {
+        let mut u = Universe::new(w, h, 5);
+        for x in 0..w {
+            set_cell(&mut u, x, h - 1, floor);
+        }
+        set_cell_state(&mut u, 30, h - 2, Material::Ice, age, 90, FLAG_SPLINTER | FLAG_SPRING_WATER);
+        while count_kind(&u, Material::Ice) > 0 {
+            u.tick();
+            assert!(u.tick_count < 2000, "the splinter never melted on {floor:?}");
+        }
+        assert_eq!(marked(&u, Material::Water), 1, "a splinter melting on {floor:?} lost the spring's mark");
+    }
 }

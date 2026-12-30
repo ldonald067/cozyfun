@@ -3,43 +3,19 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-30.*
 
-**Nothing is half done.** The live game is `940a79e` (a splash keeps to the pool that was struck, 0047),
-checked on 2026-12-30: `deploy:verify`, `interaction:audit` and `slow-world:audit` all pass.
+**Water finds its level (0048) is finished:** picked by the owner from a moving before and after, reviewed, gated and
+committed on `water-finds-its-level`. It goes live when they say "push it". `git log origin/main` says whether they
+have. Before it the live game was `940a79e` (0047).
 
-**The next chat is about fixing the game, on the owner's word (2026-12-30).** The list below is in the
-order suggested to them; they have not picked yet. Say in a line or two what each one looks like to a
+**These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
+order suggested to them; water was the first and is gone from it. Say in a line or two what each one looks like to a
 player, recommend the first, and ask. New looks and new effects wait until they bring them up.
 
 ## What to fix
 
-Every item was tried on the current game on 2026-12-30, except where it says otherwise. The numbers for 1
-come from `.tmp/fixlist-tools/probe.mjs` (about 20 seconds).
+Every item was tried on the live game on 2026-12-30, except where it says otherwise.
 
-### 1. Water heaps like sand instead of finding its level
-
-The one a player meets in every session. Ten seconds of the app's brush into a tank 136 columns wide, three
-seeds, about 1,350 cells. Rows between the top of the heap and its edge:
-
-| After the pour stops | 5 s | 10 s | 15 s | 20 s | 30 s | 40 s | 55 s |
-|---|---|---|---|---|---|---|---|
-| Rows | 21 | 14 to 16 | 12 | 9 to 10 | 6 | 4 | 2 to 3 |
-
-It was not level within a row in any run after a minute. Earlier notes said "about 15 s", which was wrong.
-
-- **Where:** `update_liquid` in `sim/src/lib.rs` and its mirror in `app/src/engine.ts`.
-- **Why, seen in play:** a cell tries `side` before `-side`, and `side` flips every tick, so loose water on a
-  flat surface steps out one cell and straight back, for ever. Five cells on a bare floor held the same two
-  positions for two seconds on three seeds (`.tmp/fixlist-tools/lone.mjs`). Whether curing that alone levels
-  a pour is not tested. The streams' toothed edge may move with it.
-- **What it can break:** every move of water rolls for mist (`MIST_ODDS`), and a move can delete water that
-  arrived in the same cell a moment earlier (`docs/HARNESS.md`, "The move clobber"). More movement can mean
-  drier ponds and longer dice. Run `water:budget` and `clobber:census` before and after, and `audit:drift` on
-  the water, lava, ice and moonwater checks. The owner's rulings on water are in 0007 and 0026. Oil and lava
-  move by their own rules (0013, 0018): leave those alone.
-- **Done when:** the same pour is level in a few seconds, still ponds stay still, no more water is lost than
-  now, and the owner has picked it from a moving before and after.
-
-### 2. On a phone, the note for a discovery is cut off
+### 1. On a phone, the note for a discovery is cut off
 
 At 390 px wide, "fire and water argue in whispers of steam" shows as "fire and wat...". It is the only thing
 that tells a player they found something, and each note shows once ever.
@@ -52,14 +28,14 @@ that tells a player they found something, and each note shows once ever.
 - **Done when:** `test:browser` shows the longest note at 390 px and nothing is clipped. App layer only, so
   no engine change and no parity work.
 
-### 3. On a phone, the tools are off the screen
+### 2. On a phone, the tools are off the screen
 
 On a 390 by 820 screen the board ends at 257 px, the materials run to 1,088, and the brush size starts below
 1,100. Nothing stays put while the page scrolls, so changing the brush, or reaching the last materials, means
 losing sight of the board. This is layout, not the phone timing below. It needs two or three rendered
 options for the owner to pick from, and it touches the interface, which they want kept minimal.
 
-### 4. The game runs at a different speed on different screens
+### 3. The game runs at a different speed on different screens
 
 Worked out from the loop in `app/src/App.tsx`, not timed on real screens:
 
@@ -75,10 +51,17 @@ A tick waits for 38 ms and then for the next frame, and what is left over is thr
 - `scripts/interaction-scenes.mjs` reads `SIM_TICK_MS` out of `App.tsx` to turn ticks into seconds. Its
   `TICKS_PER_SECOND` must still say 20.
 
-### 5. Smoke and steam rise as dotted columns
+### 4. Smoke and steam rise as dotted columns
 
 Plain to see over any fire. The sim lets them out one cell at a time, so this is a sim change, as steam's
 puffs were (0017). It needs a moving mock first, by the recipe below.
+
+### Left over from the water fix, and small
+
+- **Many springs still make a lot of water.** Each adds its own lake: two default springs hold 14% of the board, four
+  29% (72% before 0048). A shared limit is a change to `SPRINGS_HOLD`'s rule, and the owner's call.
+- **Water that boils off and rains back is ordinary water,** so a spring beside a lava spring peaks at 20% of the board
+  (40% before) and falls from there.
 
 ### Looked at, and not worth a batch
 
@@ -102,8 +85,8 @@ ever run the renderer. The timer page is https://claude.ai/artifact/QVEjvASjjeMf
 ## How to land a fix
 
 1. **See it first.** Reproduce the fault from painted materials with the app's brush (density 55,
-   `PAINT_DENSITY`) and write the number down. Two of these notes' own claims were wrong once measured:
-   the 15 seconds above, and the cure for the pond next door.
+   `PAINT_DENSITY`) and write the number down. These notes' own claims have been wrong once measured: how long water
+   took to level, why it did not, and the cure for the pond next door.
 2. **Add the check that fails**, then fix it. A sim rule goes in both engines with a cargo test, a parity
    scenario and an `interaction:audit` check (`CLAUDE.md`, "The invariant").
 3. **Watch a garden for a minute, and look at the frames,** before giving a rate. A count that watched
@@ -197,16 +180,15 @@ Each material's known edges are in its record: water 0026, heat 0027, solids 002
 
 ## Where the checks stand
 
-`npm run interaction:audit` passes 200 checks, bound to all 119 role ids, on the audit's seed. The last
+`npm run interaction:audit` passes 202 checks, bound to all 119 role ids, on the audit's seed. The last
 32-seed retake was 2026-10-29, on big heads. These passed on fewer than 32, so a low number here is not
 news:
 
 - **31:** `seed.germinates` grows taller fed cosmic (its bar is 11 cells now, the height only a
-  moonlit plant reaches), `fire.thaws`, `lava.quenched` "water never deletes the lava it meets", `ember.quenched`'s
-  doused-log cloud, both `oil.ignites` checks, and `stem.footing`'s stalk check (was 27).
+  moonlit plant reaches), `fire.thaws`, `lava.quenched` "water never deletes the lava it meets", both `oil.ignites` checks, and `stem.footing`'s stalk check (was 27).
 - **30:** `ice.condenses` "takes the steam's heat", `flower.opens` "opens a tulip into a cup"
   and "opens a sunflower whole" (on each one's two misses no plant of that species grew).
-- **27:** `fire.dries`'s ember check.
+- **27:** `fire.dries`'s ember check, and `ember.quenched`'s doused-log cloud (100 of 120 since 0048: water runs off the log).
 - **26:** `meteor.trail`'s fanned trail. A shower is wider now, so on the other six a rock lands on the ledge
   before a spark reaches the fuse.
 
@@ -311,6 +293,8 @@ Most are backed up on the `scratch-tools` branch (scripts only); `docs/RESUMING.
 them. Each script's header gives its purpose and arguments. The long list, script by script, is in
 `git show 940a79e:docs/HANDOFF.md`. The ones a fix is likely to need:
 
+- **Water levelling and springs, moving:** `.tmp/waterlevel/` — `film.mjs` + `sheet.py`, `ledge.mjs`, and `review.py` + `review.sh`
+  (four Codex reviewers in parallel, under a minute).
 - **This list:** `.tmp/fixlist-tools/` — `probe.mjs` (water levelling, and a rock beside a wall), `lone.mjs` (a few
   cells of water on a bare floor), `garden.mjs` (what a dab does to a grown garden). Not backed up yet.
 - **Water:** `.tmp/water/` — `level.mjs` (surface height column by column after a pour), `tune.mjs` + `sheet.py` (looks, moving),

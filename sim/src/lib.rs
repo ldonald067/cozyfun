@@ -555,6 +555,11 @@ const FLAG_CRACKED: u16 = FLAG_BEDDED;
 /// (`throw_splash`), the drift bit which way, and the bedded bit that a whole shower threw it.
 const FLAG_AIRBORNE: u16 = FLAG_WINDBORNE;
 const FLAG_BIG_SPLASH: u16 = FLAG_BEDDED;
+/// On water, moonwater and ice, the scorched bit marks a cell a spring poured (`SPRINGS_HOLD`). Nothing else reads
+/// it on them. Ice carries it because a lake that froze and thawed would otherwise count as nobody's, and the
+/// spring would pour another on top. Water that boils off loses it. Oil's mark is the rooted bit, but on moonwater that is `FLAG_INK`; and the bits a splash uses are
+/// wiped as it lands, so every meteor would turn some of the lake to water that never fades.
+const FLAG_SPRING_WATER: u16 = FLAG_SCORCHED;
 /// On lava that is not in the air, the bedded bit marks a blob that has come down and not melted in yet.
 const FLAG_LUMP: u16 = FLAG_BEDDED;
 /// On steam, the drift bit marks a wisp that has already billowed, so it puffs once. The bit is
@@ -595,7 +600,17 @@ const SINK_EVERY: u32 = 3;
 /// mist at 1 in this many. Water with nowhere to go never moves, so a settled pond or a lake
 /// bed keeps every cell — while a pour, a fountain and a thin film that keeps shifting lose
 /// some. This is the deliberate water sink; see `try_move` for the accidental one it replaced.
+/// Water a spring poured can roll at rest too (`SPRINGS_HOLD`).
 const MIST_ODDS: u32 = 450;
+/// Once the springs on the board hold more water than this, all they poured mists at rest as well as on the
+/// move. A spring's lake lies level and still, so without it a spring fills the board to its own height (30%).
+/// At this a spring of the default brush or smaller holds about 7% of the 220x140 board, and fills any smaller
+/// basin to the brim. One that pours more holds more (17% at the largest brush), and each spring adds its own. Misting at rest from the first drop instead kept a small spring to a puddle: a third
+/// of the lake, and a boulder under it wore away because the lake never rose over it.
+const SPRINGS_HOLD: usize = 2150;
+/// How far along its row water looks for somewhere to drop (`nearest_fall`). A 10 s pour into a tank
+/// 136 columns wide is level about 6 s after it stops at 32 and at 64, and 32 costs less.
+const WATER_SEEKS: i32 = 32;
 /// Lava with three or more hot neighbours, deep in a pool, cools too: one roll in this many,
 /// against one in 8 at an exposed edge. Lava never deletes lava (`try_move`), so a pour stays a
 /// pool, and a pool must set or a lava spring floods the board (28% at 8,000 ticks, still
@@ -758,6 +773,8 @@ pub struct Universe {
     rng: u32,
     /// Splashes under way. A saved board does not keep them: what is in the air then just comes down.
     splashes: Vec<Splash>,
+    /// Whether the springs hold all they may, read at the start of every tick (`SPRINGS_HOLD`).
+    springs_full: bool,
 }
 
 /// A splash: the column and row of the pond's surface that was struck, how many ticks ago, whether it is a pool
@@ -986,6 +1003,7 @@ impl Universe {
             tick_count: 0,
             rng: seed.max(1),
             splashes: Vec::new(),
+            springs_full: false,
         }
     }
 
@@ -1085,6 +1103,8 @@ impl Universe {
         self.rng = self.rng.wrapping_add(0x9e37_79b9);
 
         let old = self.cells.clone();
+        let poured = |c: &&Cell| is_water_like(c.kind) && c.flags & FLAG_SPRING_WATER != 0;
+        self.springs_full = old.iter().filter(poured).count() > SPRINGS_HOLD;
         let mut next = old.clone();
         self.age_and_decay(&mut next);
         self.apply_reactions(&old, &mut next);
@@ -1740,7 +1760,7 @@ impl Universe {
             } else if there.kind == Material::Water as u8 {
                 let passed = if sinking { ink - 1 - INK_TRAIL } else { (ink - 1) / 2 };
                 cells[to] = Cell::new(Material::Moonwater as u8, there.variant, MOONWATER_CHARGED + passed);
-                cells[to].flags = FLAG_COSMIC | FLAG_INK;
+                cells[to].flags = FLAG_COSMIC | FLAG_INK | there.flags & FLAG_SPRING_WATER;
                 cells[idx].energy -= passed + 1;
             } else if there.kind == Material::Moonwater as u8 {
                 let held = ink_in(there);
@@ -2279,7 +2299,7 @@ impl Universe {
                         //
                         // No output cap here: one that rested once a 5x5 held enough of its
                         // own material changed no scene's outcome. A spring is bounded by its
-                        // liquid's own sink instead: moving water throws mist (`MIST_ODDS`),
+                        // liquid's own sink instead: a full lake of its water mists (`SPRINGS_HOLD`),
                         // deep lava cools (`LAVA_DEEP_COOLS`) and spring-poured oil fades
                         // (`OIL_SPRING_FADES`). `npm run water:budget` measures all three.
                         let (cx, cy) = self.xy(idx);
@@ -2308,6 +2328,8 @@ impl Universe {
                                     next[nidx] = Cell::new(source, variant, starting_energy(source));
                                     if source == Material::Oil as u8 {
                                         next[nidx].flags = FLAG_SPRING_OIL;
+                                    } else if is_water_like(source) {
+                                        next[nidx].flags = FLAG_SPRING_WATER;
                                     }
                                 }
                             }
@@ -2494,7 +2516,7 @@ impl Universe {
                             let grain = if next[idx].kind == cell.kind { next[idx].energy } else { 0 };
                             let ink = self.ink_for(nidx as u32 % self.width, other.variant, grain);
                             next[nidx] = Cell::new(Material::Moonwater as u8, other.variant, MOONWATER_CHARGED + ink);
-                            next[nidx].flags = FLAG_COSMIC | FLAG_INK;
+                            next[nidx].flags = FLAG_COSMIC | FLAG_INK | other.flags & FLAG_SPRING_WATER;
                             next[idx].energy -= ink;
                         }
                         if (other.kind == Material::Soil as u8 || other.kind == Material::Fungus as u8)
@@ -2732,12 +2754,14 @@ impl Universe {
                     // of its shower, and only the first or two of five ever strike.
                     if neighbors.iter().any(|&nidx| is_hot(old[nidx]) && old[nidx].kind != Material::Meteor as u8) {
                         next[idx] = Cell::new(Material::Water as u8, cell.variant, 70);
+                        next[idx].flags = cell.flags & FLAG_SPRING_WATER;
                         continue;
                     }
                     // Ice's energy is its warmth, given it by warmer water. Enough, and it
                     // melts (`ICE_MELT`); a little, and it re-chills a point a tick.
                     if cell.energy >= ICE_MELT {
                         next[idx] = Cell::new(Material::Water as u8, cell.variant, 60);
+                        next[idx].flags = cell.flags & FLAG_SPRING_WATER;
                         continue;
                     }
                     if cell.energy > ICE_COLD {
@@ -2754,9 +2778,10 @@ impl Universe {
                         let other = old[nidx];
                         if other.kind == Material::Water as u8 && other.energy <= ICE_TEMP && self.chance(ICE_FREEZES_WATER) {
                             next[nidx] = Cell::new(Material::Ice as u8, other.variant, 90);
+                            next[nidx].flags = other.flags & FLAG_SPRING_WATER;
                         } else if other.kind == Material::Moonwater as u8 && self.chance(ICE_FREEZES_MOONWATER) {
                             next[nidx] = Cell::new(Material::Ice as u8, other.variant, 110);
-                            next[nidx].flags = FLAG_COSMIC;
+                            next[nidx].flags = FLAG_COSMIC | other.flags & FLAG_SPRING_WATER;
                         } else if other.kind == Material::Steam as u8 {
                             // A puff never frosts: it would make ice, and bring heat, out of
                             // vapour that was never water.
@@ -3158,30 +3183,76 @@ impl Universe {
         let (x, y) = self.xy(idx);
         let calm = self.is_calmed(x);
         let side = if self.tick_count % 2 == 0 { 1 } else { -1 };
-        let dirs = [
-            (0, 1),
-            (side, 1),
-            (-side, 1),
-            (side, 0),
-            (-side, 0),
-            (side * 2, 0),
-            (-side * 2, 0),
-        ];
-        for (dx, dy) in dirs {
-            if self.try_move(idx, x + dx, y + dy, cell, old, next, true) {
-                // Moving water throws spray (MIST_ODDS). The roll comes after the move, so
-                // water that cannot move — a settled pond — never draws on the RNG at all.
-                if is_water_like(cell.kind) && !calm && self.chance(MIST_ODDS) {
-                    let landed = self.idx((x + dx) as u32, (y + dy) as u32);
-                    // An odd variant: expiring steam condenses back into a droplet when `variant &
-                    // 3 == 0`, and mist that kept the water's variant would rain back forever, so a
-                    // puddle would never quite dry. Mist disperses; steam from heat still
-                    // condenses.
-                    next[landed] = Cell::new(Material::Steam as u8, cell.variant | 1, MIST_ENERGY);
+        let mut landed = self.first_move(idx, [(0, 1), (side, 1), (-side, 1)], cell, old, next);
+        if landed.is_none() {
+            let fall = self.nearest_fall(x, y, side, old, next);
+            landed = if fall == 0 {
+                self.first_move(idx, [(side, 0), (-side, 0), (side * 2, 0), (-side * 2, 0)], cell, old, next)
+            } else {
+                // Only that way. Water that cannot get there yet waits: shuffling back instead carries
+                // the row away from the edge again, and mists as it goes.
+                self.first_move(idx, [(fall.clamp(-2, 2), 0), (fall.signum(), 0)], cell, old, next)
+            };
+        }
+        // Moving water throws spray (MIST_ODDS). The roll comes after the move, so water that cannot
+        // move — a settled pond — never draws on the RNG at all, unless a spring poured it and the springs
+        // hold too much (`SPRINGS_HOLD`).
+        let resting = landed.is_none();
+        if resting && !(self.springs_full && next[idx].kind == cell.kind && next[idx].flags & FLAG_SPRING_WATER != 0) {
+            return;
+        }
+        if !calm && self.chance(MIST_ODDS) {
+            let at = landed.unwrap_or(idx);
+            next[at] = if resting && y > 0 && !next[self.idx(x as u32, y as u32 - 1)].is_empty() {
+                // Under the surface it only goes, and the water above closes over it. Mist there is a pale
+                // speck deep in a still lake.
+                Cell::empty()
+            } else {
+                // An odd variant: expiring steam condenses back into a droplet when `variant & 3 == 0`, and
+                // mist that kept the water's variant would rain back forever, so a puddle would never quite
+                // dry. Mist disperses; steam from heat still condenses.
+                Cell::new(Material::Steam as u8, cell.variant | 1, MIST_ENERGY)
+            };
+        }
+    }
+
+    /// Makes the first of these moves that is free, and says where the cell landed.
+    fn first_move<const N: usize>(&self, idx: usize, moves: [(i32, i32); N], cell: Cell, old: &[Cell], next: &mut [Cell]) -> Option<usize> {
+        let (x, y) = self.xy(idx);
+        let (dx, dy) = moves.into_iter().find(|&(dx, dy)| self.try_move(idx, x + dx, y + dy, cell, old, next, true))?;
+        Some(self.idx((x + dx) as u32, (y + dy) as u32))
+    }
+
+    /// How many columns away water in this row could drop off it, less than 0 to the left, and 0 if nowhere
+    /// near. It looks THROUGH the water beside it, so a whole row runs for the edge, half of it each way, and
+    /// a heap slumps through its full depth. When only the end of each row runs, the heap drains one cell at
+    /// a time down its face like sand, and is still 16 rows proud 5 s on however fast that cell goes.
+    ///
+    /// Water one deep on the ground looks for nothing. It lies as a puddle and dries, or every shelf and bed
+    /// would shed its last film over the edge.
+    fn nearest_fall(&self, x: i32, y: i32, side: i32, old: &[Cell], next: &[Cell]) -> i32 {
+        let free = |cx: i32, cy: i32, cells: &[Cell]| self.in_bounds(cx, cy) && cells[self.idx(cx as u32, cy as u32)].is_empty();
+        let wet = |cx: i32, cy: i32| self.in_bounds(cx, cy) && is_water_like(old[self.idx(cx as u32, cy as u32)].kind);
+        // Most of a pond is hemmed in, and looks no further than this.
+        if !wet(x, y + 1) || ![-2, -1, 1, 2].iter().any(|dx| free(x + dx, y, next)) {
+            return 0;
+        }
+        let mut shut = [false; 2];
+        for off in 1..=WATER_SEEKS {
+            for (way, shut) in [side, -side].into_iter().zip(&mut shut) {
+                let cx = x + way * off;
+                if *shut {
+                    continue;
+                } else if free(cx, y, old) {
+                    if free(cx, y + 1, old) {
+                        return way * off;
+                    }
+                } else if !wet(cx, y) {
+                    *shut = true;
                 }
-                return;
             }
         }
+        0
     }
 
     /// Lava is thick. It falls like any liquid, but on the level only lava with more lava on top of
@@ -4896,6 +4967,7 @@ impl Universe {
         }
         if cell.age >= SPLINTER_SLOWS && is_water_like(below.kind) {
             next[idx] = Cell::new(Material::Water as u8, cell.variant, ICE_TEMP);
+            next[idx].flags = cell.flags & FLAG_SPRING_WATER;
             return;
         }
         let pace = if below.is_empty() || cell.age < SPLINTER_SLOWS {
@@ -4909,6 +4981,7 @@ impl Universe {
                 next[idx].flags &= !(FLAG_SPLINTER | FLAG_DRIFT_EAST);
             } else if settled && self.chance(SPLINTER_MELTS) {
                 next[idx] = Cell::new(Material::Water as u8, cell.variant, ICE_TEMP);
+                next[idx].flags = cell.flags & FLAG_SPRING_WATER;
             }
             return;
         };
@@ -5497,7 +5570,7 @@ fn is_pebble(cell: Cell) -> bool {
 
 /// The flags of ice broken off as a splinter: it is still cosmic if it was, and its cracks are gone.
 fn splinter_flags(flags: u16, east: bool) -> u16 {
-    (flags & FLAG_COSMIC) | FLAG_SPLINTER | if east { FLAG_DRIFT_EAST } else { 0 }
+    (flags & (FLAG_COSMIC | FLAG_SPRING_WATER)) | FLAG_SPLINTER | if east { FLAG_DRIFT_EAST } else { 0 }
 }
 
 /// What does not shelter the sand it lies on, or hangs over, from a landing. A rock still falling does: it is
@@ -5609,6 +5682,7 @@ fn thawed_flags(kind: u8, flags: u16) -> u16 {
 fn heat_softens_cell(next: &mut [Cell], idx: usize, other: Cell, heat: u16) -> bool {
     if other.kind == Material::Ice as u8 {
         next[idx] = Cell::new(Material::Water as u8, other.variant, heat.max(40));
+        next[idx].flags = other.flags & FLAG_SPRING_WATER;
         return true;
     }
     if !is_freezable(other.kind) && !is_scorchable(other.kind) {

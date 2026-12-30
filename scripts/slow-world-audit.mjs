@@ -56,7 +56,8 @@ const MIN_CHANGED_CELLS_AFTER_A_DAY = 20;
 const W = 96, H = 48, SEED = 20260810;
 // Whether a longer absence shows more is asked of these gardens together, never of one. On one garden the
 // dice of the catch-up outweigh the night: with the game working, a day showed no more than an hour in 4 of 21.
-const CURVE_SEEDS = [SEED, 1, 2, 3, 4, 5];
+// Nor of six: over 24, a day shows 64 cells more than an hour, and one six of them showed 13.
+const CURVE_SEEDS = [SEED, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 /** A scene somebody built: a garden bed, a hearth, and things that must not move. */
 function paintScene(p) {
