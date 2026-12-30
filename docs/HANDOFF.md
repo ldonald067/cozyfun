@@ -3,9 +3,8 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-30.*
 
-**Water finds its level (0048) is finished:** picked by the owner from a moving before and after, reviewed, gated and
-committed on `water-finds-its-level`. It goes live when they say "push it". `git log origin/main` says whether they
-have. Before it the live game was `940a79e` (0047).
+**Nothing is half done.** The live game is `4d629a3` (water finds its level, 0048), pushed on the owner's word and checked
+on 2026-12-30: `deploy:verify`, `qa:live`, and water poured in the live game by hand.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
 order suggested to them; water was the first and is gone from it. Say in a line or two what each one looks like to a
