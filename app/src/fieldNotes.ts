@@ -78,7 +78,7 @@ function aSpringIsListening(cells: Uint8Array, width: number, height: number): b
 
 // Ordered by wonder: when one sample window produces several first-times, the
 // earliest entry in this list wins and the rest wait for their own moment.
-const NOTE_RULES: readonly NoteRule[] = [
+export const NOTE_RULES: readonly NoteRule[] = [
   { id: "flower.opens", kind: MATERIAL.Flower, atLeast: 4,
     text: "a bloom has opened — the garden kept its promise" },
   { id: "stem.climbs", kind: MATERIAL.Stem,

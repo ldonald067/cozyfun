@@ -14,18 +14,17 @@ player, recommend the first, and ask. New looks and new effects wait until they 
 
 Every item was tried on the live game on 2026-12-30, except where it says otherwise.
 
-### 1. On a phone, the note for a discovery is cut off
+### 1. On a computer, the note for a discovery is still cut off
 
-At 390 px wide, "fire and water argue in whispers of steam" shows as "fire and wat...". It is the only thing
-that tells a player they found something, and each note shows once ever.
+Up to 860 px wide a note has a row of its own. Above that it shares one row with the status, which keeps
+the picked material's description until something replaces it, so in play the note gets what is left. With Fire
+picked, all 12 notes are cut at 960 and 1280 px and 2 at 1440, and at 861 px the note has no width at all.
+Each note shows once ever.
 
-- **Where:** `.field-note` in `app/src/styles.css`. It shares one row with the status and the fps, on one
-  line that may not wrap. The comment in that file says it "gets its own centered line", and it does not. The rule is
-  also written twice, at the top level and in the 860 px block.
-- **Shape of the fix:** a row of its own on a narrow screen, allowed to wrap. There are 12 notes and the
-  longest is 73 characters. The space should be there before a note arrives, so the page does not jump.
-- **Done when:** `test:browser` shows the longest note at 390 px and nothing is clipped. App layer only, so
-  no engine change and no parity work.
+- **Where:** `.field-note` and `.status-bar` at the top level of `app/src/styles.css`.
+- **Shape of the fix:** the description gives way while a note is up. The row as it looks without a note
+  need not change.
+- **Done when:** the phone check in `test:browser` also passes at 861, 960 and 1280 px. App layer only.
 
 ### 2. On a phone, the tools are off the screen
 

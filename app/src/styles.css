@@ -514,9 +514,6 @@ input:focus-visible {
   pointer-events: none;
 }
 
-/* A field note is the terrarium noticing something, not the app reporting something:
-   it gets its own centered line so functional statuses never overwrite a discovery
-   mid-linger, and it fades rather than blinks. */
 .window-toggle {
   margin-top: 5px;
   width: 100%;
@@ -531,6 +528,9 @@ input:focus-visible {
   border-color: rgba(255, 228, 173, 0.3);
 }
 
+/* A field note is the terrarium noticing something, not the app reporting something:
+   it has its own element so functional statuses never overwrite a discovery
+   mid-linger, and it fades rather than blinks. */
 .field-note {
   flex: 1;
   text-align: center;
@@ -1182,9 +1182,6 @@ input:focus-visible {
     border-width: 8px;
   }
 
-  /* A field note is the terrarium noticing something, not the app reporting something:
-   it gets its own centered line so functional statuses never overwrite a discovery
-   mid-linger, and it fades rather than blinks. */
 .window-toggle {
   margin-top: 5px;
   width: 100%;
@@ -1199,25 +1196,22 @@ input:focus-visible {
   border-color: rgba(255, 228, 173, 0.3);
 }
 
-.field-note {
-  flex: 1;
-  text-align: center;
-  font-style: italic;
-  color: #ffe4ad;
-  opacity: 0.92;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: opacity 1.2s ease;
-}
+  /* A note shows once ever, and one row cannot hold it beside the status: the picked material's
+     description takes all of it. So it has a row below, with two lines (the longest note, down
+     to 320px) kept free, or the page would jump under a player's finger when one arrives. */
+  .status-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding-top: 8px;
+  }
 
-.field-note:empty {
-  opacity: 0;
-}
-
-.status-bar {
-    min-height: 38px;
+  .field-note {
+    grid-area: 2 / 1 / auto / -1;
+    min-height: 2.6em;
+    line-height: 1.3;
+    white-space: normal;
+    text-wrap: balance;
   }
 
   .audio-panel {

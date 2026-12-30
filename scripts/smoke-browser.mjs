@@ -14,6 +14,7 @@ import {
   waitForStatus,
   waitUntil
 } from "./browser-qa-helpers.mjs";
+import { compileApp } from "./compile-app.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(root, "app", "dist");
@@ -695,6 +696,47 @@ async function main() {
       afterOwnerClose && afterOwnerClose !== beforeLoserClose,
       "the window that owns the terrarium must still record it on close"
     );
+  });
+
+  await check("on a phone every field note shows whole, and the page holds still for it", async () => {
+    const { NOTE_RULES } = compileApp("browser-notes-cjs", ["fieldNotes.ts"]).load("fieldNotes");
+    const pick = (label) => evaluate(cdp, `[...document.querySelectorAll(".material-button")].find((b) => b.title.startsWith("${label}:")).click()`);
+    // The status line keeps the picked material's description until something replaces it, so
+    // that is what a note shares the bar with in play. Wellspring's is the longest.
+    await pick("Wellspring");
+    await waitUntil(async () => (await statusText(cdp)).startsWith("Wellspring:"), "the longest status line");
+    for (const width of [320, 360, 390, 430, 860]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+      await sleep(160);
+      const faults = await evaluate(cdp, `(() => {
+        const note = document.querySelector('[data-testid="field-note"]');
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const page = () => JSON.stringify([
+          ...[".tray", ".status-bar", ".tool-panel", ".control-panel"].map(box),
+          document.documentElement.scrollHeight
+        ]);
+        const kept = note.textContent;
+        note.textContent = "";
+        const still = page();
+        const faults = [];
+        for (const text of ${JSON.stringify(NOTE_RULES.map((rule) => rule.text))}) {
+          note.textContent = text;
+          const words = document.createRange();
+          words.selectNodeContents(note);
+          const ink = words.getBoundingClientRect();
+          const frame = note.getBoundingClientRect();
+          const spill = Math.max(frame.left - ink.left, ink.right - frame.right, frame.top - ink.top, ink.bottom - frame.bottom);
+          if (spill > 1) faults.push("cut off by " + Math.round(spill) + "px: " + text);
+          const status = box('[data-testid="status-message"]');
+          if (ink.top < status.bottom && ink.bottom > status.top && ink.left < status.right) faults.push("lies over the status: " + text);
+          if (page() !== still) faults.push("moves the page: " + text);
+        }
+        note.textContent = kept;
+        return faults;
+      })()`);
+      assert(faults.length === 0, `at ${width}px, ${faults.length} faults:\n      ${faults.join("\n      ")}`);
+    }
+    await pick("Sand");
   });
 
   await check("narrow desktop layout keeps controls from overlapping the tray", async () => {
