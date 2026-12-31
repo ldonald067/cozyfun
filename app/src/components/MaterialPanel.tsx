@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { MaterialDef, MaterialId } from "../materials";
 import { MaterialChip, readableMaterialColor } from "./MaterialChip";
 
@@ -6,9 +6,10 @@ type MaterialPanelProps = {
   groupedMaterials: Record<string, MaterialDef[]>;
   selected: MaterialId;
   onSelect(material: MaterialDef): void;
+  children?: ReactNode;
 };
 
-export function MaterialPanel({ groupedMaterials, selected, onSelect }: MaterialPanelProps) {
+export function MaterialPanel({ groupedMaterials, selected, onSelect, children }: MaterialPanelProps) {
   return (
     <aside className="tool-panel" aria-label="Materials">
       <div className="brand-mark">
@@ -40,6 +41,7 @@ export function MaterialPanel({ groupedMaterials, selected, onSelect }: Material
           </div>
         </div>
       ))}
+      {children}
     </aside>
   );
 }

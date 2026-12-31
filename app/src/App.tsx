@@ -20,6 +20,7 @@ import { AudioPanel } from "./components/AudioPanel";
 import type { DeskRadioPlaybackState } from "./components/DeskRadioPanel";
 import { MaterialPanel } from "./components/MaterialPanel";
 import { SharePanel } from "./components/SharePanel";
+import { useStackedLayout } from "./useStackedLayout";
 import {
   loadDeskRadioSource,
   parseDeskRadioUrl,
@@ -95,6 +96,7 @@ export function App() {
   const [sceneEnvironment, setSceneEnvironment] = useState<SceneEnvironmentId>(() => loadSceneEnvironmentId());
   const activeSceneEnvironment = getSceneEnvironment(sceneEnvironment);
   const [brushSize, setBrushSize] = useState(4);
+  const stacked = useStackedLayout();
   const [paused, setPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   // One window tends the terrarium at a time. The newest surface (embed, tab, whatever)
@@ -819,6 +821,22 @@ export function App() {
     setStatus(scene.status);
   }
 
+  const brushControl = (
+    <label className="brush-control">
+      <span>
+        <Brush size={16} /> Brush
+      </span>
+      <input
+        type="range"
+        min={1}
+        max={12}
+        value={brushSize}
+        onChange={(event) => setBrushSize(Number(event.target.value))}
+      />
+      <output>{brushSize}</output>
+    </label>
+  );
+
   return (
     <main className={`app-shell ${activeSceneEnvironment.className}`} style={sceneShellStyle} data-cozy-commit={BUILD_COMMIT}>
       <canvas ref={motesCanvasRef} className="motes-canvas" aria-hidden="true" />
@@ -828,7 +846,9 @@ export function App() {
         </div>
       )}
       <section className="workspace" aria-label="Cozy pixel sandbox">
-        <MaterialPanel groupedMaterials={groupedMaterials} selected={selected} onSelect={handleSelectMaterial} />
+        <MaterialPanel groupedMaterials={groupedMaterials} selected={selected} onSelect={handleSelectMaterial}>
+          {stacked && brushControl}
+        </MaterialPanel>
 
         <section className="sandbox-stage">
           <div
@@ -914,19 +934,7 @@ export function App() {
             </button>
           </div>
 
-          <label className="brush-control">
-            <span>
-              <Brush size={16} /> Brush
-            </span>
-            <input
-              type="range"
-              min={1}
-              max={12}
-              value={brushSize}
-              onChange={(event) => setBrushSize(Number(event.target.value))}
-            />
-            <output>{brushSize}</output>
-          </label>
+          {!stacked && brushControl}
 
           <div className="control-stack">
             <div className="environment-control">

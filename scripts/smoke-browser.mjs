@@ -741,6 +741,61 @@ async function main() {
     await pick("Sand");
   });
 
+  await check("on a phone, every material and the brush are in reach with the whole board in view", async () => {
+    // 350x520 is about what the site's frame gives a phone; the last two are a phone held sideways
+    // and a wide, short frame, where the board cannot stay put but must not cover the controls.
+    for (const [width, height, boardStays] of [
+      [320, 568, true], [350, 520, true], [375, 667, true], [390, 664, true], [430, 932, true], [768, 1024, true],
+      [844, 390, false], [700, 620, false]
+    ]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+      await sleep(160);
+      const faults = await evaluate(cdp, `(() => {
+        const faults = [];
+        const board = document.querySelector(".tray");
+        const brush = document.querySelector(".brush-control input");
+        const tiles = [...document.querySelectorAll(".material-button")];
+        const rest = [...document.querySelectorAll(".control-panel button, .control-panel input:not([hidden])")];
+        const forward = [...tiles, brush, ...rest.filter((element) => element !== brush)];
+        window.scrollTo(0, 0);
+        // Down the page and back up: a pinned board hides what is above it on the way back.
+        for (const target of [...forward, ...forward.toReversed()]) {
+          target.scrollIntoView({ block: "nearest" });
+          const name = target.textContent.trim() || target.getAttribute("aria-label") || target.type;
+          const at = target.getBoundingClientRect();
+          const seen = board.getBoundingClientRect();
+          const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+          if (!target.contains(hit)) faults.push(name + " is covered or off the screen");
+          if (${boardStays} && (seen.top < 0 || seen.bottom > innerHeight)) faults.push("the board is not whole at " + name);
+        }
+        for (const tile of tiles) {
+          const words = document.createRange();
+          words.selectNodeContents(tile.lastElementChild);
+          const ink = words.getBoundingClientRect();
+          const edge = tile.getBoundingClientRect();
+          if (ink.left < edge.left + 1 || ink.right > edge.right - 1) faults.push(tile.textContent.trim() + " does not fit its tile");
+        }
+        window.scrollTo(0, 0);
+        const lowest = Math.max(brush.getBoundingClientRect().bottom, ...tiles.map((tile) => tile.getBoundingClientRect().bottom));
+        if (${width === 390} && lowest > innerHeight) faults.push("the tiles and brush need a scroll, by " + Math.round(lowest - innerHeight) + "px");
+        if (document.documentElement.scrollWidth > innerWidth) faults.push("the page scrolls sideways");
+        return [...new Set(faults)];
+      })()`);
+      assert(faults.length === 0, `at ${width}x${height}, ${faults.length} faults:\n      ${faults.join("\n      ")}`);
+    }
+    // The width is written twice, in styles.css and useStackedLayout.ts: the brush must change
+    // panels exactly where the page changes from one column to two.
+    for (const width of [860, 861]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await sleep(160);
+      const { oneColumn, underTiles } = await evaluate(cdp, `({
+        oneColumn: document.querySelector(".tool-panel").getBoundingClientRect().top >= document.querySelector(".tray").getBoundingClientRect().bottom,
+        underTiles: Boolean(document.querySelector(".tool-panel .brush-control"))
+      })`);
+      assert(oneColumn === (width === 860) && underTiles === oneColumn, `at ${width}px, one column: ${oneColumn}, brush under the tiles: ${underTiles}`);
+    }
+  });
+
   await check("narrow desktop layout keeps controls from overlapping the tray", async () => {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 960,

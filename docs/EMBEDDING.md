@@ -162,14 +162,14 @@ desktop layout. Measured against the live build at a 620px height:
 
 | Frame width | App content height | Fits 620? |
 | --- | --- | --- |
-| 700px | 2178px | no — every control is below the fold |
+| 700px | 1767px | no — the brush and every control are below the fold |
 | 900px | 1455px | no |
 | 1024px | 1534px | no |
 | 1200px | 620px | yes |
 
 Under about 900px the layout stacks vertically, so most of the frame is canvas and the tray
 runs on well past the fold. Captured at 700x620 against the live build, the first screen still
-shows the status line, the tray heading and the top edge of the first row of materials, and
+shows the status line and the first row of materials, and
 scrolling inside the frame works normally — so this costs the visitor some scrolling, not
 access. Earlier drafts of this section called it "no visible tray"; that was written from the
 measurement without looking at the screen, and it is wrong. **Give the frame at least 1200px of width**, or expect to hand it far more height
@@ -180,6 +180,9 @@ choosing.
 
 Even at 1200x620 the last three materials (Wellspring, Rocket, Moonwater) and the sound
 controls sit just past the fold — worth knowing when picking a height.
+
+On a phone the board stays put and the rest scrolls under it (0049). A frame 350 wide and 520 tall opens on 15 of
+the 19 materials, with the brush a 52px scroll below; about 580px tall shows them all.
 
 The `loading="lazy"` attribute defers even the poster until it scrolls into view.
 

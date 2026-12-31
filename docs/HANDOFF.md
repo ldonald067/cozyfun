@@ -7,21 +7,14 @@ carry each batch's measurements. Written 2026-12-30.*
 owner's word and checked on 2026-12-30: `deploy:verify`, `qa:live`, and a note earned in the live game at 390 and 1280 px.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
-order suggested to them; water and the cut-off discovery notes are done and gone from it. Say in a line
+order suggested to them; water, the cut-off discovery notes and the phone's tools (0049) are done and gone from it. Say in a line
 or two what each one looks like to a player, recommend the first, and ask. New looks and new effects wait until they bring them up.
 
 ## What to fix
 
 Every item was tried on the live game on 2026-12-30, except where it says otherwise.
 
-### 1. On a phone, the tools are off the screen
-
-On a 390 by 820 screen the board ends at 257 px, the materials run to 1,112, and the brush size starts below
-1,124 (24 px of that is the row a discovery note gets). Nothing stays put while the page scrolls, so changing the brush, or reaching the last materials, means
-losing sight of the board. This is layout, not the phone timing below. It needs two or three rendered
-options for the owner to pick from, and it touches the interface, which they want kept minimal.
-
-### 2. The game runs at a different speed on different screens
+### 1. The game runs at a different speed on different screens
 
 Worked out from the loop in `app/src/App.tsx`, not timed on real screens:
 
@@ -37,7 +30,7 @@ A tick waits for 38 ms and then for the next frame, and what is left over is thr
 - `scripts/interaction-scenes.mjs` reads `SIM_TICK_MS` out of `App.tsx` to turn ticks into seconds. Its
   `TICKS_PER_SECOND` must still say 20.
 
-### 3. Smoke and steam rise as dotted columns
+### 2. Smoke and steam rise as dotted columns
 
 Plain to see over any fire. The sim lets them out one cell at a time, so this is a sim change, as steam's
 puffs were (0017). It needs a moving mock first, by the recipe below.
@@ -55,8 +48,6 @@ puffs were (0017). It needs a moving mock first, by the recipe below.
   from an upright and a leaning wall: at most 2 cells of the other pond went up. A shower was not tried.
 - **Hot things on a grown garden.** One dab each of meteor, stardust, rocket, fire and lava, six gardens, a
   minute: the worst lost 9% of its living cells, to lava (`.tmp/fixlist-tools/garden.mjs`).
-- **Two columns of materials on a phone** looks like a mistake beside the three-column rule. It is deliberate, and
-  the reason is in `styles.css`.
 - **`test:browser`'s "a garden planted in the app actually blooms"** timed out once, on 2026-10-28. No CI run on
   `main` has failed since August. A second sighting should make it a harness fix, not a rerun.
 

@@ -480,6 +480,10 @@ Drives the built app through core UI, local ambience asset decoding, sharing, im
 
 One check puts all twelve field notes on the page at nine widths from 320 to 1280 px with the longest status line up, and fails if any is cut off or moves the page. It sets the text itself. The check that earns a real note with the brush reads only its words, so it passes when nobody could see them.
 
+Another walks every control at six phone and tablet sizes, down the page and back up, and fails if any is covered or
+the board is not whole while it is in reach (0049). A phone held sideways and a wide, short frame are walked too, where
+the board must scroll away: pinned there, it would cover the controls for good.
+
 One of its checks plants a garden **through the tray, with the brush**, and asserts a real bloom opens. That is deliberately not a duplicate of the interaction audit's `flower.opens`: the audit drives the engine compiled straight out of the repo, and this drives the shipped bundle in a real browser — with `COZY_QA_URL`, the deployed one. "No player has ever seen a flower" is a mistake this repo has already made, and it was invisible to every check that did not start from the brush. It reaches bloom in seconds rather than the ~2.5 real minutes it would take from bare seed, by ageing the scene and reloading, which makes it also the check that proves an absence *grows* something rather than only changing a status line. The absence it stages is 2,000 seconds and that number is load-bearing — see the argument at the `stageAgedAutosave` call, and the sprinkle/nondeterminism section below. It used to stage two days, which is precisely why it failed against the deployment.
 
 It announces WHICH build it is testing, keyed on the commit the app stamps rather than on

@@ -1157,17 +1157,56 @@ input:focus-visible {
     max-height: none;
   }
 
-  .material-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* `hidden` would make the shell a scroll container, and the board could not stay put in it. */
+  .app-shell {
+    overflow: clip;
   }
 
-  /* Three columns at 390px leave ~106px a button: "Wellspring" at 14px with the desktop
-     padding ran ~9px past its pill. A smaller chip and tighter padding give it back. */
+  /* Every material and the brush under the board, with no scrolling: names under the chips, and no
+     title or group headings, which cost three rows of tiles (docs/decisions/0049-phone-tiles.md). */
+  .tool-panel {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .tool-group,
+  .material-grid {
+    display: contents;
+  }
+
+  .tool-panel .brand-mark,
+  .group-label {
+    display: none;
+  }
+
   .material-button {
-    min-height: 44px;
-    gap: 5px;
-    padding: 6px 7px 6px 5px;
-    font-size: 14px;
+    min-height: 50px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 0;
+    border-radius: 10px;
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+
+  .tool-panel .brush-control {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr) 1.4em;
+    align-items: center;
+    margin: 6px 4px 0;
+  }
+
+  .tool-panel .brush-control input {
+    grid-area: 1 / 2;
+    min-height: 32px;
+  }
+
+  .tool-panel .brush-control output {
+    grid-area: 1 / 3;
+    text-align: right;
   }
 
   .material-icon {
@@ -1184,7 +1223,7 @@ input:focus-visible {
   }
 
   .tray {
-    margin-top: 12px;
+    margin: 12px auto 8px;
     border-width: 8px;
   }
 
@@ -1241,10 +1280,35 @@ input:focus-visible {
   }
 }
 
-/* Below this, three columns cannot hold a ten-letter name at a 14px tap-size label
-   (measured: Moonwater +3px at 390, +13px at 360), so the tray goes to two. */
-@media (max-width: 420px) {
-  .material-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* "Moonwater" is the widest name, 61px at 12px and 56px at 11px. A fifth of the row is 60px at 360
+   and 52px at 320, so the text goes down a size, then the tiles go to four across. */
+@media (max-width: 374px) {
+  .material-button {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 349px) {
+  .tool-panel {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* The board stays put while the rest slides under it. Only on a screen tall for its width: on a
+   phone held sideways the board alone is taller than the screen, and would cover the tiles for good. */
+@media (max-width: 860px) and (max-aspect-ratio: 4/5) {
+  /* The board's height and the status row's, so stepping back up the page by keyboard does not
+     leave the focused control hidden behind them. */
+  html {
+    scroll-padding-top: calc((100vw - 24px) * 7 / 11 + 92px);
+  }
+
+  .sandbox-stage {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: -12px -12px 0;
+    padding: 0 12px 4px;
+    background: #0d131c;
   }
 }
