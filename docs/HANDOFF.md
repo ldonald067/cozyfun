@@ -3,34 +3,20 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-31.*
 
-**Nothing is half done.** The live game is `e218f52` (on a phone, small tiles under a board that stays put), pushed on the
-owner's word and checked on 2026-12-31: `deploy:verify`, `qa:live`, and the live page at 350x520 and 390x820.
+**One fix is waiting for the owner's "push it":** the game's speed (0050), built and through the gate. The live game is
+`e218f52` (on a phone, small tiles under a board that stays put), checked on 2026-12-31: `deploy:verify`, `qa:live`, and
+the live page at 350x520 and 390x820.
 
-**These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
-order suggested to them; water, the cut-off discovery notes and the phone's tools (0049) are done and gone from it. Say in a line
-or two what each one looks like to a player, recommend the first, and ask. New looks and new effects wait until they bring them up.
+**These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the order suggested to
+them; water, the cut-off discovery notes, the phone's tools (0049) and the game's speed (0050) are done and gone from
+it. Say in a line or two what each one looks like to a player, recommend the first, and ask. New looks and new effects
+wait until they bring them up.
 
 ## What to fix
 
 Every item was tried on the live game on 2026-12-30, except where it says otherwise.
 
-### 1. The game runs at a different speed on different screens
-
-Worked out from the loop in `app/src/App.tsx`, not timed on real screens:
-
-| Screen | 30 Hz | 60 Hz | 75 Hz | 90 Hz | 120 and 144 Hz |
-|---|---|---|---|---|---|
-| Ticks a second | 15 | 20 | 25 | 22.5 | 24 |
-
-A tick waits for 38 ms and then for the next frame, and what is left over is thrown away
-(`lastSimTick = time`). The cure is a 50 ms step that carries the remainder, so 60 Hz keeps today's 20.
-
-- **Without the carry, 50 ms is worse:** three 60 Hz frames are 50.0 ms, and any jitter makes it wait a fourth.
-- Cap what is carried, or a tab coming back from the background runs a burst.
-- `scripts/interaction-scenes.mjs` reads `SIM_TICK_MS` out of `App.tsx` to turn ticks into seconds. Its
-  `TICKS_PER_SECOND` must still say 20.
-
-### 2. Smoke and steam rise as dotted columns
+### 1. Smoke and steam rise as dotted columns
 
 Plain to see over any fire. The sim lets them out one cell at a time, so this is a sim change, as steam's
 puffs were (0017). It needs a moving mock first, by the recipe below.

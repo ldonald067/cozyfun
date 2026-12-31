@@ -50,7 +50,7 @@ const CROWN_NEIGHBOURS = 3;
 /**
  * Catch-up left to run once a head has opened. Not zero: stopping dead would hand over a
  * garden that bloomed entirely off-screen, which is the same complaint as arriving after it.
- * This tail is spent on screen (App paces it at ~4x) so the arrival is WATCHED. It is short
+ * This tail is spent on screen (App paces it at ~6x) so the arrival is WATCHED. It is short
  * enough to be safe — measured live, a head takes roughly 2,000 ticks to shed back down to
  * a bare crown, so 600 lands well inside the flower's life.
  */
@@ -65,6 +65,8 @@ export const WAKE_BLOOM_TAIL_TICKS = 600;
  */
 const WAKE_FAST_CHUNK = 250;
 const WAKE_TAIL_CHUNK = 2;
+/** The tail is watched, so each of its chunks lasts a 60 Hz frame on every screen. */
+export const WAKE_TAIL_FRAME_MS = 1000 / 60;
 
 /** Anything that can take a slow step — the engine, without importing its module. */
 type SlowSteppable = { slowStep(): void };

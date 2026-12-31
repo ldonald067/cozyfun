@@ -56,6 +56,22 @@ async function main() {
 
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
+      // Frames on demand, for the check that the game runs at one speed on every screen.
+      if (location.search.includes("smokeFrames")) {
+        let queue = [], id = 0, now = 0;
+        window.requestAnimationFrame = (callback) => (queue.push([++id, callback]), id);
+        window.cancelAnimationFrame = (gone) => { queue = queue.filter(([each]) => each !== gone); };
+        window.__smokeFrame = (ms) => {
+          now = (now || performance.now()) + ms;
+          const due = queue;
+          queue = [];
+          for (const [, callback] of due) callback(now + (Math.random() - 0.5) * 0.8);
+        };
+        window.__smokeTick = () => {
+          document.querySelector('[data-testid="save-scene"]').click();
+          return JSON.parse(localStorage.getItem("cozy-pixel-sandbox:scene:v1")).tick;
+        };
+      }
       window.__smokeErrors = [];
       window.addEventListener("error", (event) => {
         window.__smokeErrors.push(event.message || "window error");
@@ -576,7 +592,7 @@ async function main() {
     // calmest intensity tier (0.55) times the per-drop jitter (1.4) — about 866 ticks.
     //
     // A budget whose unit is ticks cannot be written as a constant number of seconds:
-    // 866 ticks is ~43s on a machine sustaining the 20 ticks/second a 60 Hz display gets,
+    // 866 ticks is ~43s on a machine sustaining the game's 20 ticks/second,
     // and a loaded CI runner does not. So measure the rate and derive the deadline from it.
     // Saving is the only way to read the engine's tick count from outside, but it
     // overwrites the manual save — and the away-growth check downstream stages exactly
@@ -855,7 +871,7 @@ async function main() {
     // made once, and it was invisible to every test that did not start from the brush.
     //
     // Waiting for a bloom from bare seed in real time would take over three minutes at
-    // the 20 ticks/second a 60 Hz display gets. So the scene is planted, aged, and reloaded, and the
+    // the game's 20 ticks/second. So the scene is planted, aged, and reloaded, and the
     // wake-up catch-up covers most of that growth in seconds — which also makes this the
     // check that proves the absence path GROWS something, where the status-text assertion
     // above deliberately does not. How LONG an absence is staged is load-bearing and is
@@ -977,6 +993,75 @@ async function main() {
     // would clear the stub and the element would vanish.
     const stillThere = await evaluate(cdp, `Boolean(document.querySelector('[data-testid="newer-build"]'))`);
     assert(stillThere, "the notice reloaded the page by itself instead of offering");
+  });
+
+  await check("the game runs at one speed on every screen", async () => {
+    // The page asks for frames and this hands them over at made-up refresh rates, so the shipped loop is what is
+    // timed. Its times wobble by 0.4ms, as real ones do: three 60 Hz frames are exactly one tick, and without the
+    // clock's slack that wobble alone makes the gaps two, three and four frames.
+    const open = async () => {
+      await cdp.send("Page.navigate", { url: `${appUrl}?cozyNoAutosave=1&smokeFrames=1` });
+      await waitUntil(
+        () => evaluate(cdp, `document.readyState === "complete" && /online|resumed|away/.test(document.querySelector(".status-bar")?.textContent ?? "")`),
+        "app shell for the speed check",
+        20_000
+      );
+    };
+    await evaluate(cdp, `localStorage.removeItem("cozy-pixel-sandbox:scene:auto:v1"), localStorage.removeItem("cozy-pixel-sandbox:scene:v1")`);
+    await open();
+    for (const hz of [30, 60, 75, 120, 144]) {
+      const { ticks, gaps } = await evaluate(cdp, `(() => {
+        const gaps = [];
+        window.__smokeFrame(600000); // a long gap starts the clock afresh, so no run begins between two frames
+        const first = window.__smokeTick();
+        let last = first, since = 0;
+        for (let frame = 0; frame < ${hz * 3}; frame++) {
+          window.__smokeFrame(${1000 / hz});
+          since++;
+          const tick = window.__smokeTick();
+          if (tick === last) continue;
+          gaps.push(since);
+          since = 0;
+          last = tick;
+        }
+        return { ticks: last - first, gaps };
+      })()`);
+      assert(Math.abs(ticks - 60) <= 2, `at ${hz} Hz, three seconds of play were ${ticks} ticks, not 60`);
+      const spread = Math.max(...gaps) - Math.min(...gaps);
+      assert(spread <= (hz === 60 ? 0 : 1), `at ${hz} Hz the gaps between ticks run ${Math.min(...gaps)} to ${Math.max(...gaps)} frames`);
+    }
+    const burst = await evaluate(cdp, `(() => {
+      const from = window.__smokeTick();
+      window.__smokeFrame(600000);
+      for (let frame = 0; frame < 6; frame++) window.__smokeFrame(1000 / 60);
+      return window.__smokeTick() - from;
+    })()`);
+    assert(burst <= 3, `ten minutes in the background came back as a burst of ${burst} ticks`);
+
+    // The end of a catch-up is watched, so it is five seconds on every screen too.
+    await evaluate(cdp, `(() => {
+      const scene = JSON.parse(localStorage.getItem("cozy-pixel-sandbox:scene:v1"));
+      scene.savedAt = new Date(Date.now() - 7_200_000).toISOString();
+      localStorage.setItem("cozy-pixel-sandbox:scene:auto:v1", JSON.stringify(scene));
+    })()`);
+    for (const hz of [30, 120]) {
+      await open();
+      const { seconds, rush } = await evaluate(cdp, `(() => {
+        let last = window.__smokeTick(), left = 600, frames = 0;
+        for (let frame = 0; frame < 1500 && left > 0; frame++) {
+          window.__smokeFrame(${1000 / hz});
+          const tick = window.__smokeTick(), step = tick - last;
+          last = tick;
+          if (step >= 100) continue;
+          left -= step;
+          frames++;
+        }
+        for (let frame = 0; frame < 2; frame++) window.__smokeFrame(${1000 / hz});
+        return { seconds: frames / ${hz}, rush: window.__smokeTick() - last };
+      })()`);
+      assert(Math.abs(seconds - 5) < 0.5, `at ${hz} Hz the end of a catch-up plays for ${seconds.toFixed(1)}s, not 5`);
+      assert(rush <= 1, `at ${hz} Hz the two frames after a catch-up took ${rush} ticks`);
+    }
   });
 
   await check("page stayed free of browser errors", async () => {

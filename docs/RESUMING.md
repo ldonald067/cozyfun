@@ -98,7 +98,7 @@ These come from months of working together. Each was learned the hard way.
 - **Usage was always tight.** Keep sessions lean: search long docs with `grep -n` and read only
   the range needed, run the full gate once per batch, do not run long checks side by side, and
   say up front how long a run will take.
-- **The sim runs at about 20 ticks a second** at 60 Hz (`TICKS_PER_SECOND`), not 60. Divide
+- **The sim runs at 20 ticks a second** on every screen (`TICKS_PER_SECOND`), not 60. Divide
   ticks by 20 when talking in seconds.
 - **The Claude in Chrome extension never connected on the owner's Mac.** Do not spend time on
   it; `COZY_QA_URL=<url> npm run test:browser` drives a real headless Chrome instead.

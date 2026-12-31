@@ -48,7 +48,8 @@ import { forgetLandings } from "./rendering/landingDust";
 import { washMarginFor } from "./rendering/nightWash";
 import { fitBoard } from "./rendering/pixelFit";
 import { BUILD_COMMIT } from "./buildStamp";
-import { catchUpRemaining, nextCatchUpChunk, wakeTerrarium } from "./slowWorld";
+import { FrameClock, SIM_TICK_MS } from "./frameClock";
+import { WAKE_BLOOM_TAIL_TICKS, WAKE_TAIL_FRAME_MS, catchUpRemaining, nextCatchUpChunk, wakeTerrarium } from "./slowWorld";
 import { claimWins, openOwnerChannel, type OwnerChannel } from "./windowOwnership";
 import {
   getSceneEnvironment,
@@ -67,7 +68,6 @@ const AUTOSAVE_INTERVAL_MS = 30_000;
 const WINDOW_OPEN_KEY = "cozy-pixel-sandbox:window:v1";
 const WORLD_HEIGHT = 140;
 const DEFAULT_SEED = 1107;
-const SIM_TICK_MS = 38;
 
 // Powders and liquids sprinkle like a real pour; solids and the eraser paint dense.
 const PAINT_DENSITY: Partial<Record<MaterialId, number>> = {
@@ -250,8 +250,10 @@ export function App() {
   useEffect(() => {
     if (!engine) return;
     let frame = 0;
-    let lastSimTick = performance.now();
-    let lastFpsAt = lastSimTick;
+    let lastFpsAt = performance.now();
+    // One tick a frame at most, so a device too slow for 20 a second slows down instead of falling further behind.
+    const simClock = new FrameClock(SIM_TICK_MS, 1, lastFpsAt);
+    const replayClock = new FrameClock(WAKE_TAIL_FRAME_MS, 2, lastFpsAt);
     let frames = 0;
     // Reused every tick: two fresh grid copies a tick was ~480 KB of garbage, 20 times a second.
     let reactionBefore: Uint8Array | undefined;
@@ -261,8 +263,12 @@ export function App() {
       if (fastForwardRef.current > 0 && ownsTerrariumRef.current) {
         // Catching up on time away. Chunked so even the JS fallback stays responsive,
         // and reaction cues are skipped — 4000 ticks of retroactive pops would be noise.
-        // The final stretch plays at ~4x so the wake-up is watched, not skipped.
-        const chunk = nextCatchUpChunk(fastForwardRef.current);
+        // The final stretch keeps to a clock, at ~6x, so the wake-up is watched, not skipped.
+        const watched = fastForwardRef.current <= WAKE_BLOOM_TAIL_TICKS;
+        let chunk = 0;
+        for (let turns = watched ? replayClock.due(time) : 1; turns > 0; turns--) {
+          chunk += nextCatchUpChunk(fastForwardRef.current - chunk);
+        }
         for (let i = 0; i < chunk; i++) engine.tick();
         // Stop the invisible fast-forward once the garden is actually in flower, leaving
         // only the on-screen tail. `slowWorld.ts` argues why; the short version is that an
@@ -274,8 +280,7 @@ export function App() {
           engine.width(),
           crownsAtWakeRef.current
         );
-        lastSimTick = time;
-      } else if (!paused && time - lastSimTick >= SIM_TICK_MS) {
+      } else if (!paused && simClock.due(time)) {
         const listening = audio.canPlayReactionCues();
         if (listening) reactionBefore = engine.readCellBytes(reactionBefore);
         engine.tick();
@@ -310,7 +315,6 @@ export function App() {
             fieldNoteJournalRef.current?.notePaint(drop.material, performance.now());
           }
         }
-        lastSimTick = time;
       }
       const base = baseCanvasRef.current;
       const glow = glowCanvasRef.current;

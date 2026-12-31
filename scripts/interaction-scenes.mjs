@@ -98,14 +98,12 @@ function wholeMushrooms(g) {
   return out;
 }
 
-// How many sim ticks a player sees per second. A tick is NOT a frame: `App.tsx` ticks at most
-// once per animation frame, and only once SIM_TICK_MS has passed since the last tick, so on a
-// 60 Hz display a tick lands every ceil(SIM_TICK_MS / 16.7ms) frames. Every seconds figure a
-// harness prints goes through this. Hard-coding 60 makes every duration read three times too
-// short: the shipped bundle runs about 20 ticks/s at 60 frames/s.
-const simTickMs = readFileSync(resolve(repoRoot, "app/src/App.tsx"), "utf8").match(/^const SIM_TICK_MS = (\d+);$/m);
-if (!simTickMs) throw new Error("interaction-scenes: SIM_TICK_MS not found in app/src/App.tsx; the audit cannot turn ticks into seconds without it");
-export const TICKS_PER_SECOND = 60 / Math.ceil(Number(simTickMs[1]) / (1000 / 60));
+// How many sim ticks a player sees per second, on every screen. A tick is NOT a frame: the app ticks
+// once per SIM_TICK_MS (`FrameClock`). Every seconds figure a harness prints goes through this.
+// Hard-coding 60 makes every duration read three times too short.
+const simTickMs = readFileSync(resolve(repoRoot, "app/src/frameClock.ts"), "utf8").match(/^export const SIM_TICK_MS = (\d+);$/m);
+if (!simTickMs) throw new Error("interaction-scenes: SIM_TICK_MS not found in app/src/frameClock.ts; the audit cannot turn ticks into seconds without it");
+export const TICKS_PER_SECOND = 1000 / Number(simTickMs[1]);
 
 // What "visible" means, in units the player experiences. A cell is 4 screen pixels at the
 // shipped 220x140 grid, so a one-cell outcome is a 4x4 speck and a 10-tick one is half a second.
