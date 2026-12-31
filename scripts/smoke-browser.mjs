@@ -698,21 +698,23 @@ async function main() {
     );
   });
 
-  await check("on a phone every field note shows whole, and the page holds still for it", async () => {
+  await check("every field note shows whole at phone and computer widths, and the page holds still for it", async () => {
     const { NOTE_RULES } = compileApp("browser-notes-cjs", ["fieldNotes.ts"]).load("fieldNotes");
     const pick = (label) => evaluate(cdp, `[...document.querySelectorAll(".material-button")].find((b) => b.title.startsWith("${label}:")).click()`);
     // The status line keeps the picked material's description until something replaces it, so
     // that is what a note shares the bar with in play. Wellspring's is the longest.
     await pick("Wellspring");
     await waitUntil(async () => (await statusText(cdp)).startsWith("Wellspring:"), "the longest status line");
-    for (const width of [320, 360, 390, 430, 860]) {
-      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
+    // 861 and 1181 are where the layout changes and leaves the status bar at its narrowest.
+    for (const width of [320, 360, 390, 430, 860, 861, 960, 1181, 1280]) {
+      const mobile = width <= 860;
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: mobile ? 2 : 1, mobile });
       await sleep(160);
       const faults = await evaluate(cdp, `(() => {
         const note = document.querySelector('[data-testid="field-note"]');
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
         const page = () => JSON.stringify([
-          ...[".tray", ".status-bar", ".tool-panel", ".control-panel"].map(box),
+          ...[".tray", ".status-bar", ".status-meta", ".tool-panel", ".control-panel"].map(box),
           document.documentElement.scrollHeight
         ]);
         const kept = note.textContent;

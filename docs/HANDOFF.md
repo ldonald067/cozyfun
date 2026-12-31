@@ -7,33 +7,21 @@ carry each batch's measurements. Written 2026-12-30.*
 on 2026-12-30: `deploy:verify`, `qa:live`, and water poured in the live game by hand.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
-order suggested to them; water was the first and is gone from it. Say in a line or two what each one looks like to a
-player, recommend the first, and ask. New looks and new effects wait until they bring them up.
+order suggested to them; water and the cut-off discovery notes are done and gone from it. Say in a line
+or two what each one looks like to a player, recommend the first, and ask. New looks and new effects wait until they bring them up.
 
 ## What to fix
 
 Every item was tried on the live game on 2026-12-30, except where it says otherwise.
 
-### 1. On a computer, the note for a discovery is still cut off
+### 1. On a phone, the tools are off the screen
 
-Up to 860 px wide a note has a row of its own. Above that it shares one row with the status, which keeps
-the picked material's description until something replaces it, so in play the note gets what is left. With Fire
-picked, all 12 notes are cut at 960 and 1280 px and 2 at 1440, and at 861 px the note has no width at all.
-Each note shows once ever.
-
-- **Where:** `.field-note` and `.status-bar` at the top level of `app/src/styles.css`.
-- **Shape of the fix:** the description gives way while a note is up. The row as it looks without a note
-  need not change.
-- **Done when:** the phone check in `test:browser` also passes at 861, 960 and 1280 px. App layer only.
-
-### 2. On a phone, the tools are off the screen
-
-On a 390 by 820 screen the board ends at 257 px, the materials run to 1,088, and the brush size starts below
-1,100. Nothing stays put while the page scrolls, so changing the brush, or reaching the last materials, means
+On a 390 by 820 screen the board ends at 257 px, the materials run to 1,112, and the brush size starts below
+1,124 (24 px of that is the row a discovery note gets). Nothing stays put while the page scrolls, so changing the brush, or reaching the last materials, means
 losing sight of the board. This is layout, not the phone timing below. It needs two or three rendered
 options for the owner to pick from, and it touches the interface, which they want kept minimal.
 
-### 3. The game runs at a different speed on different screens
+### 2. The game runs at a different speed on different screens
 
 Worked out from the loop in `app/src/App.tsx`, not timed on real screens:
 
@@ -49,7 +37,7 @@ A tick waits for 38 ms and then for the next frame, and what is left over is thr
 - `scripts/interaction-scenes.mjs` reads `SIM_TICK_MS` out of `App.tsx` to turn ticks into seconds. Its
   `TICKS_PER_SECOND` must still say 20.
 
-### 4. Smoke and steam rise as dotted columns
+### 3. Smoke and steam rise as dotted columns
 
 Plain to see over any fire. The sim lets them out one cell at a time, so this is a sim change, as steam's
 puffs were (0017). It needs a moving mock first, by the recipe below.

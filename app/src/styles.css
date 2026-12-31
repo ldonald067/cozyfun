@@ -538,14 +538,20 @@ input:focus-visible {
   color: #ffe4ad;
   opacity: 0.92;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-wrap: balance;
   transition: opacity 1.2s ease;
 }
 
 .field-note:empty {
   opacity: 0;
+}
+
+/* A note shows once ever and a description can be read again, so the description gives way
+   while a note is up. 240px holds the longest note in two lines, and two lines are what the
+   bar's own height holds without moving the page. */
+.field-note:not(:empty) {
+  flex: 1 0 240px;
 }
 
 .status-bar {
@@ -1209,9 +1215,6 @@ input:focus-visible {
   .field-note {
     grid-area: 2 / 1 / auto / -1;
     min-height: 2.6em;
-    line-height: 1.3;
-    white-space: normal;
-    text-wrap: balance;
   }
 
   .audio-panel {
