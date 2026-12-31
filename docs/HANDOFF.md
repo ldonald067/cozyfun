@@ -3,8 +3,8 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-30.*
 
-**Nothing is half done.** The live game is `4d629a3` (water finds its level, 0048), pushed on the owner's word and checked
-on 2026-12-30: `deploy:verify`, `qa:live`, and water poured in the live game by hand.
+**Nothing is half done.** The live game is `e7385e5` (discovery notes show whole on phones and computers), pushed on the
+owner's word and checked on 2026-12-30: `deploy:verify`, `qa:live`, and a note earned in the live game at 390 and 1280 px.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
 order suggested to them; water and the cut-off discovery notes are done and gone from it. Say in a line
