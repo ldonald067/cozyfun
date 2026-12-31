@@ -1188,8 +1188,10 @@ input:focus-visible {
     gap: 3px;
     padding: 4px 0;
     border-radius: 10px;
-    font-size: 12px;
-    letter-spacing: -0.02em;
+    /* A fifth of the row, over the em "Moonwater" takes in a wide font. A size that fits the fonts
+       Apple uses is not enough: other systems' run up to 5% wider, and it spills into the next tile. */
+    font-size: min(12px, (100vw - 68px) / 27);
+    letter-spacing: -0.03em;
   }
 
   .tool-panel .brush-control {
@@ -1280,17 +1282,14 @@ input:focus-visible {
   }
 }
 
-/* "Moonwater" is the widest name, 61px at 12px and 56px at 11px. A fifth of the row is 60px at 360
-   and 52px at 320, so the text goes down a size, then the tiles go to four across. */
-@media (max-width: 374px) {
-  .material-button {
-    font-size: 11px;
-  }
-}
-
+/* Five across would take the text down to 9px at 320, so four, the text sized to a quarter of the row. */
 @media (max-width: 349px) {
   .tool-panel {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .material-button {
+    font-size: min(12px, (100vw - 62px) / 21.5);
   }
 }
 

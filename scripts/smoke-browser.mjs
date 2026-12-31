@@ -768,13 +768,18 @@ async function main() {
           if (!target.contains(hit)) faults.push(name + " is covered or off the screen");
           if (${boardStays} && (seen.top < 0 || seen.bottom > innerHeight)) faults.push("the board is not whole at " + name);
         }
-        for (const tile of tiles) {
-          const words = document.createRange();
-          words.selectNodeContents(tile.lastElementChild);
-          const ink = words.getBoundingClientRect();
-          const edge = tile.getBoundingClientRect();
-          if (ink.left < edge.left + 1 || ink.right > edge.right - 1) faults.push(tile.textContent.trim() + " does not fit its tile");
+        // Twice: in this machine's font, then in a wide one that a Mac or a Linux box will have.
+        for (const font of ["", 'Verdana, "DejaVu Sans"']) {
+          document.documentElement.style.fontFamily = font;
+          for (const tile of tiles) {
+            const words = document.createRange();
+            words.selectNodeContents(tile.lastElementChild);
+            const ink = words.getBoundingClientRect();
+            const edge = tile.getBoundingClientRect();
+            if (ink.left < edge.left + 1 || ink.right > edge.right - 1) faults.push(tile.textContent.trim() + " does not fit its tile" + (font && " in a wide font"));
+          }
         }
+        document.documentElement.style.fontFamily = "";
         window.scrollTo(0, 0);
         const lowest = Math.max(brush.getBoundingClientRect().bottom, ...tiles.map((tile) => tile.getBoundingClientRect().bottom));
         if (${width === 390} && lowest > innerHeight) faults.push("the tiles and brush need a scroll, by " + Math.round(lowest - innerHeight) + "px");

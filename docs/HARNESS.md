@@ -483,6 +483,7 @@ One check puts all twelve field notes on the page at nine widths from 320 to 128
 Another walks every control at six phone and tablet sizes, down the page and back up, and fails if any is covered or
 the board is not whole while it is in reach (0049). A phone held sideways and a wide, short frame are walked too, where
 the board must scroll away: pinned there, it would cover the controls for good.
+Names must fit their tiles in the machine's own font and in a wide one, because CI's font is wider than a Mac's.
 
 One of its checks plants a garden **through the tray, with the brush**, and asserts a real bloom opens. That is deliberately not a duplicate of the interaction audit's `flower.opens`: the audit drives the engine compiled straight out of the repo, and this drives the shipped bundle in a real browser — with `COZY_QA_URL`, the deployed one. "No player has ever seen a flower" is a mistake this repo has already made, and it was invisible to every check that did not start from the brush. It reaches bloom in seconds rather than the ~2.5 real minutes it would take from bare seed, by ageing the scene and reloading, which makes it also the check that proves an absence *grows* something rather than only changing a status line. The absence it stages is 2,000 seconds and that number is load-bearing — see the argument at the `stageAgedAutosave` call, and the sprinkle/nondeterminism section below. It used to stage two days, which is precisely why it failed against the deployment.
 

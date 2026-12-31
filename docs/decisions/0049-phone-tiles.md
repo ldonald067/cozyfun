@@ -37,4 +37,5 @@ An iPhone's Safari leaves about 660 px, so everything a player paints with fits 
 
 ## The cost
 
-Names are 12 px, 11 px below 375, where they were 14 px.
+Names are 12 px, down to 10.4 px in a 350 px frame, where they were 14 px. The size follows the tile's width with
+room for a font 5% wider than Apple's: fixed sizes that fitted on a Mac spilled over on Linux.
