@@ -3,9 +3,8 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-31.*
 
-**One fix is waiting for the owner's "push it":** the game's speed (0050), built and through the gate. The live game is
-`e218f52` (on a phone, small tiles under a board that stays put), checked on 2026-12-31: `deploy:verify`, `qa:live`, and
-the live page at 350x520 and 390x820.
+**Nothing is half done.** The live game is `86d6b93` (one speed on every screen, 0050), pushed on the owner's word and
+checked on 2026-12-31: `deploy:verify`, and `test:browser` and `visual:qa` against the live game.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the order suggested to
 them; water, the cut-off discovery notes, the phone's tools (0049) and the game's speed (0050) are done and gone from
