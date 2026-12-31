@@ -1,10 +1,10 @@
 # Handoff — what to fix in the game, and how
 
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
-carry each batch's measurements. Written 2026-12-30.*
+carry each batch's measurements. Written 2026-12-31.*
 
-**Nothing is half done.** The live game is `e7385e5` (discovery notes show whole on phones and computers), pushed on the
-owner's word and checked on 2026-12-30: `deploy:verify`, `qa:live`, and a note earned in the live game at 390 and 1280 px.
+**Nothing is half done.** The live game is `e218f52` (on a phone, small tiles under a board that stays put), pushed on the
+owner's word and checked on 2026-12-31: `deploy:verify`, `qa:live`, and the live page at 350x520 and 390x820.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the
 order suggested to them; water, the cut-off discovery notes and the phone's tools (0049) are done and gone from it. Say in a line
