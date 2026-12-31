@@ -12,7 +12,7 @@ for the domain root with `COZY_COMMIT` set to the commit, so `deploy:verify` can
 and publishes `app/dist`. The domain is a CNAME, `pixelfun` to `ldonald067.github.io`, at
 Network Solutions, and the repository's Pages settings hold the custom domain and HTTPS.
 GitHub serves `.wasm` as `application/wasm`. A push to `main` redeploys the game and the site
-repo is never touched — `littlealbumclub.net` simply iframes it.
+repo is never touched — `ldonald067.github.io/album-club/cozy/` simply iframes it.
 
 ### The Railway setup, until 2026-12 (inactive)
 
@@ -181,8 +181,8 @@ choosing.
 Even at 1200x620 the last three materials (Wellspring, Rocket, Moonwater) and the sound
 controls sit just past the fold — worth knowing when picking a height.
 
-On a phone the board stays put and the rest scrolls under it (0049). A frame 350 wide and 520 tall opens on 15 of
-the 19 materials, with the brush a 52px scroll below; about 580px tall shows them all.
+On a phone the board stays put and the rest scrolls under it (0049). The site's frame is 316x520 on a
+390px phone: it opens on 16 of the 19 materials, with the brush an 85px scroll below. About 620px tall shows them all.
 
 The `loading="lazy"` attribute defers even the poster until it scrolls into view.
 

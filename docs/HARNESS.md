@@ -480,7 +480,7 @@ Drives the built app through core UI, local ambience asset decoding, sharing, im
 
 One check puts all twelve field notes on the page at nine widths from 320 to 1280 px with the longest status line up, and fails if any is cut off or moves the page. It sets the text itself. The check that earns a real note with the brush reads only its words, so it passes when nobody could see them.
 
-Another walks every control at six phone and tablet sizes, down the page and back up, and fails if any is covered or
+Another walks every control at seven phone and tablet sizes, down the page and back up, and fails if any is covered or
 the board is not whole while it is in reach (0049). A phone held sideways and a wide, short frame are walked too, where
 the board must scroll away: pinned there, it would cover the controls for good.
 Names must fit their tiles in the machine's own font and in a wide one, because CI's font is wider than a Mac's.

@@ -2,7 +2,7 @@
 
 A falling-sand sandbox. Rust compiled to wasm is the simulation; a JavaScript engine mirrors
 it exactly as a fallback. Deployed at `pixelfun.littlealbumclub.net`, embedded in the Cozy
-Vibes tab on `littlealbumclub.net`.
+Vibes tab on `ldonald067.github.io/album-club`.
 
 ## Commands
 

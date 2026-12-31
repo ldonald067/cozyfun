@@ -742,10 +742,10 @@ async function main() {
   });
 
   await check("on a phone, every material and the brush are in reach with the whole board in view", async () => {
-    // 350x520 is about what the site's frame gives a phone; the last two are a phone held sideways
+    // 316x520 is the site's frame on a 390px phone, 350 the narrowest five across; the last two are a phone held sideways
     // and a wide, short frame, where the board cannot stay put but must not cover the controls.
     for (const [width, height, boardStays] of [
-      [320, 568, true], [350, 520, true], [375, 667, true], [390, 664, true], [430, 932, true], [768, 1024, true],
+      [316, 520, true], [320, 568, true], [350, 520, true], [375, 667, true], [390, 664, true], [430, 932, true], [768, 1024, true],
       [844, 390, false], [700, 620, false]
     ]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });

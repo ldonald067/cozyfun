@@ -202,9 +202,9 @@ a number that differs from this list may be old rather than new.
 
 - **How it deploys:** the `deploy` job in `.github/workflows/ci.yml` runs only after the full gate
   passes on a push to `main`. CI takes about 5 minutes.
-- **The main site is a separate problem.** `littlealbumclub.net` answered 404 on 2026-12-21, so the Cozy
-  Vibes iframe that embeds this game shows nothing. It lives in a separate repo and is not this
-  project's job unless the owner asks.
+- **The site that embeds the game is at `ldonald067.github.io/album-club`**, and `littlealbumclub.net` answering 404 is
+  known to the owner. The game ran in its Cozy Vibes tab on 2026-12-31, at 390 and 1280 px. It lives in a separate
+  repo and is not this project's job unless the owner asks.
 - **Not done, recommended:** verify the domain in the owner's GitHub account (Settings → Pages → Add a
   domain, plus one TXT record) so nobody else can claim `pixelfun` if Pages is ever off.
 - **If `deploy:verify` fails only on the wasm check with a JSON 404**, suspect the machine's
