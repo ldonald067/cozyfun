@@ -1,6 +1,7 @@
 import { CELL_FLAG, CELL_STRIDE, MATERIAL } from "../materials";
 import { kindAt, readU16 } from "./cells";
 import { mixRgb, type Rgb } from "./color";
+import { isVapor } from "./plume";
 import { FIREWORK_HUES, heatColor, skating, SPARK_SPENT, SPLINTER_DRAGS, SPLINTER_SLOWS, STAR_HUES, STAR_SPENT, trailHeat } from "./shapeLanguage";
 
 // The streak a fast light leaves behind it: a meteor's burning tail, a lit rocket's exhaust, a spark's
@@ -24,8 +25,8 @@ const RAY = 4;
 const SKATE_TRAIL = 4;
 const SKATE_LIGHT: Rgb = [170, 222, 242];
 
-// What a streak shows through without being cut off by it: the light's own litter.
-const SEE_PAST = new Set<number>([MATERIAL.Smoke, MATERIAL.Steam, MATERIAL.Spark, MATERIAL.Stardust]);
+// What a streak shows past without being cut off by it: the light's own litter.
+const SEE_PAST = new Set<number>([MATERIAL.Spark, MATERIAL.Stardust]);
 
 export type PaintWake = (x: number, y: number, color: Rgb, opacity: number) => void;
 
@@ -71,7 +72,8 @@ export function drawWake(cells: Uint8Array, width: number, height: number, x: nu
     const ny = y + backY * step;
     const there = kindAt(cells, width, height, nx, ny);
     if (SEE_PAST.has(there)) continue;
-    if (there !== MATERIAL.Empty) return;
+    // Vapour is see-through, so a streak left out of its cells would show as a gap in it.
+    if (there !== MATERIAL.Empty && !isVapor(there)) return;
     const from = step / (length + 1);
     if (kind === MATERIAL.Meteor) paint(nx, ny, heatColor(0.92 - from * 0.62), 0.9 * (1 - from));
     else if (kind === MATERIAL.Ice) paint(nx, ny, SKATE_LIGHT, 0.75 * (1 - from));

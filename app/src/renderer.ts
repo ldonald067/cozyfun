@@ -7,6 +7,7 @@ import { colorForCell, glowColorFor, glowIntensity, hasGlow } from "./rendering/
 import { paintNightWash } from "./rendering/nightWash";
 import { crustHeat } from "./rendering/freshCrust";
 import { drawDust, noteLandings } from "./rendering/landingDust";
+import { drawPlumes, isVapor } from "./rendering/plume";
 import { airColor } from "./rendering/shapeLanguage";
 import { drawWake, leavesWake } from "./rendering/wakes";
 
@@ -40,6 +41,7 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
   const base = baseCtx.createImageData(width, height);
   const glow = glowCtx.createImageData(width, height);
   const lights: number[] = [];
+  const vapors: number[] = [];
 
   for (let i = 0; i < width * height; i++) {
     const x = i % width;
@@ -57,6 +59,10 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
       base.data[pixelOffset + 1] = air[1];
       base.data[pixelOffset + 2] = air[2];
       base.data[pixelOffset + 3] = air[3];
+      continue;
+    }
+    if (isVapor(kind)) {
+      vapors.push(i);
       continue;
     }
     if (leavesWake(kind, energy, age, flags)) lights.push(i);
@@ -87,6 +93,7 @@ export function renderSandbox(engine: SandboxEngine, targets: RenderTargets, tim
   const field = castLight(cells, width, height);
   layLight(field, cells, width, time, base.data);
   drawInAir(engine, cells, width, height, lights, field, time, base.data);
+  drawPlumes(cells, width, height, vapors, engine.tickCount(), field, base.data);
 
   baseCtx.putImageData(base, 0, 0);
   glowCtx.clearRect(0, 0, width, height);

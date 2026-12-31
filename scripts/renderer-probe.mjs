@@ -33,6 +33,7 @@ const { colorForCell } = app.load("rendering/materialColor");
 const shape = app.load("rendering/shapeLanguage");
 const nightWash = app.load("rendering/nightWash");
 const wakes = app.load("rendering/wakes");
+const plume = app.load("rendering/plume");
 const { MATERIAL, CELL_FLAG, FLOWER_HUSK, ICE_CRACKED, ICE_SPLINTER, POLLEN_HUSK, SEED_FLYING, AIRBORNE, BIG_SPLASH, LAVA_LUMP, WELLSPRING_TAUGHT } = app.load("materials");
 
 // ------------------------------------------------------------------ the mirrored constants
@@ -59,6 +60,7 @@ const MIRRORED = [
   { name: "SPRAY_TICKS", renderer: shape.SPRAY_TICKS },
   { name: "SPRAY_ROWS", renderer: shape.SPRAY_ROWS },
   { name: "LAVA_CROWN", renderer: shape.LAVA_CROWN },
+  { name: "PUFF_ENERGY", renderer: plume.PUFF_ENERGY },
 ];
 note("Simulation constants mirrored into the renderer:");
 for (const { name, renderer } of MIRRORED) {
@@ -1521,9 +1523,11 @@ function assertFloor(label, floor, worst, detail) {
   for (let y = 0; y < 60; y += 3) for (let x = 0; x < 90; x += 3) sky.push([x, y, lum(nightWash.washAt(x, y))]);
   sky.sort((a, b) => a[2] - b[2]);
   const [dimX, dimY] = sky[0], [litX, litY] = sky[sky.length - 1];
-  const puff = (age, kind, x, y) => { const c = new Uint8Array(W * H * 8); const o = (y * W + x) * 8; c[o] = kind; c[o + 2] = age; return colorForCell({ kind, variant: 0, age, energy: 0, flags: 0, time: 0, cells: c, width: W, height: H, x, y }); };
-  const smokeRise = lum(puff(170, MATERIAL.Smoke, dimX, dimY)) - lum(puff(10, MATERIAL.Smoke, dimX, dimY));
-  const seeThrough = (lum(puff(170, MATERIAL.Smoke, litX, litY)) - lum(puff(170, MATERIAL.Smoke, dimX, dimY))) / Math.max(1, sky[sky.length - 1][2] - sky[0][2]);
+  const puff = (age, kind, x, y, backdrop) => { const c = new Uint8Array(W * H * 8); const o = (y * W + x) * 8; c[o] = kind; c[o + 2] = age; return colorForCell({ kind, variant: 0, age, energy: 0, flags: 0, time: 0, cells: c, width: W, height: H, x, y, backdrop }); };
+  // Over black and over white, to tell what colour it is from how much of the sky it hides.
+  const puffBody = (age) => { const [dark, light] = [0, 255].map((v) => lum(puff(age, MATERIAL.Smoke, 0, 0, [v, v, v]))); return dark / Math.max(0.05, 1 - (light - dark) / 255); };
+  const smokeRise = puffBody(90) - puffBody(10);
+  const seeThrough = (lum(puff(90, MATERIAL.Smoke, litX, litY)) - lum(puff(90, MATERIAL.Smoke, dimX, dimY))) / Math.max(1, sky[sky.length - 1][2] - sky[0][2]);
   // A log keeps its grain at full heat, and a hot coal outshines a warm one.
   const coals = (energy, time) => { const out = []; for (let x = 2; x < 40; x++) { const c = new Uint8Array(W * H * 8); for (let y = 8; y < 13; y++) for (let i = 0; i < W; i++) { const o = (y * W + i) * 8; c[o] = MATERIAL.Ember; c[o + 4] = energy; } out.push(lum(colorForCell({ kind: MATERIAL.Ember, variant: 0, age: 0, energy, flags: 0, time, cells: c, width: W, height: H, x, y: 10 }))); } return out; };
   const hot = coals(220, 1000), warm = coals(90, 1000);
@@ -1561,7 +1565,7 @@ function assertFloor(label, floor, worst, detail) {
     ["licksUp", 4, "Licks have stopped running up the flame (13 built, 1.3 sideways)."],
     ["crustUnderBody", 46, "Lava has lost its crust (59 built, 34 without)."],
     ["lavaChurn", 80, "Lava has stopped churning (166 built, 0 frozen)."],
-    ["smokeRise", 0, "Smoke has stopped paling as it rises (6 built, -15)."],
+    ["smokeRise", 20, "Smoke has stopped paling as it rises (37 built, 0 in one grey)."],
     ["seeThrough", 0.5, "Thin vapour has stopped showing the sky (0.70 built, 0.29 fading to flat dark)."],
     ["grain", 19, "A bed has gone flat: nothing in it stays put once the heat wave averages out (26 built, 13 flat orange, 3 without flecks)."],
     ["crackOverChar", 8, "A log's held cracks no longer show against the char (15 built)."],
@@ -2328,7 +2332,7 @@ function assertFloor(label, floor, worst, detail) {
           const me = cellAt(c, x, y);
           if (!wakes.leavesWake(me.kind, me.energy, me.age, me.flags)) continue;
           const wake = wakeOf(c, x, y, time);
-          for (const p of wake) if (kindOf(c, p.x, p.y) !== MATERIAL.Empty) blocked++;
+          for (const p of wake) if (kindOf(c, p.x, p.y) !== MATERIAL.Empty && !plume.isVapor(kindOf(c, p.x, p.y))) blocked++;
           if (me.kind === MATERIAL.Meteor && me.age >= 6 && kindOf(c, x, y - 1) === MATERIAL.Empty) {
             const first = wake.find((p) => p.x === x && p.y === y - 1);
             tails++;
@@ -2387,7 +2391,11 @@ function assertFloor(label, floor, worst, detail) {
   const { createFallbackEngine } = lit.load("engine");
   const { renderSandbox } = lit.load("renderer");
   const { airColor } = lit.load("rendering/shapeLanguage");
+  const vapour = lit.load("rendering/plume"), { drawPlumes, isVapor } = vapour;
   const W = 150, H = 80, BRUSH = 55, FLOOR = 76;
+  // The board as it was before the vapour went over it, which is drawn last.
+  let clearAir = null;
+  vapour.drawPlumes = (...args) => { clearAir = args[6].slice(); drawPlumes(...args); };
   globalThis.window ??= { devicePixelRatio: 1 };
   const canvas = () => {
     const held = { width: 0, height: 0, clientWidth: 1, clientHeight: 1, frame: null };
@@ -2404,7 +2412,7 @@ function assertFloor(label, floor, worst, detail) {
     const px = targets.base.frame, kind = (i) => c[i * 8];
     const plain = (i) => { const o = i * 8; return colorForCell({ kind: c[o], variant: c[o + 1], age: c[o + 2] | (c[o + 3] << 8), energy: c[o + 4] | (c[o + 5] << 8), flags: c[o + 6] | (c[o + 7] << 8), time, cells: c, width: W, height: H, x: i % W, y: Math.floor(i / W) }); };
     const shown = (i) => [px[i * 4], px[i * 4 + 1], px[i * 4 + 2]];
-    const air = (i) => airColor(c, W, H, i % W, Math.floor(i / W), time).every((v, a) => Math.abs(v - px[i * 4 + a]) <= 1);
+    const air = (i) => airColor(c, W, H, i % W, Math.floor(i / W), time).every((v, a) => Math.abs(v - clearAir[i * 4 + a]) <= 1);
     return { kind, plain, shown, air, by: (i) => redmean(shown(i), plain(i)) };
   };
   const median = (list) => (list.length ? [...list].sort((a, b) => a - b)[list.length >> 1] : 0);
@@ -2731,12 +2739,12 @@ function assertFloor(label, floor, worst, detail) {
     const dust = (e, time) => {
       const c = e.getCellBytes().slice(), found = new Map();
       renderSandbox(e, targets, time);
-      fresh(stand(c), unseen, time);
+      fresh(stand(c, e.tickCount()), unseen, time);
       const a = targets.base.frame, b = unseen.base.frame;
       for (let i = 0; i < W * H; i++) {
         const o = i * 4;
         if (a[o] === b[o] && a[o + 1] === b[o + 1] && a[o + 2] === b[o + 2] && a[o + 3] === b[o + 3]) continue;
-        if (c[i * 8] !== M.Empty) painted++;
+        if (c[i * 8] !== M.Empty && !isVapor(c[i * 8])) painted++;
         const k = a[o + 3] / 255;
         found.set(i, [0, 1, 2].map((v) => a[o + v] * k + wash[i][v] * (1 - k)));
       }
@@ -2896,6 +2904,145 @@ function assertFloor(label, floor, worst, detail) {
     if (now.size < 40 || loaded.size) failures.push(`dust: ${loaded.size} of ${now.size} cells left on a scene loaded over them`);
     const loads = app.match(/const result = [^\n]*(loadLocal|applySnapshot)\(engine[^]*?\n  }\n/g) ?? [];
     if (loads.length < 2 || loads.some((body) => !body.includes("forgetLandings()"))) failures.push(`dust: ${loads.filter((body) => !body.includes("forgetLandings()")).length} of the ${loads.length} places the app loads a scene keep the old one's dust`);
+  }
+
+  // SMOKE AND STEAM ARE AIR. The sim lets vapour out a cell at a time and every cell climbs in step, so drawn cell
+  // by cell it is columns of dots. Judged on the frame with the vapour against the same frame just before it.
+  {
+    const M = MATERIAL, vapor = (c, i) => isVapor(c[i * 8]), lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11;
+    let touched = 0;
+    /** Draw a board, and say how much each cell's opacity owes to vapour. */
+    const veil = (e, time) => {
+      const c = e.getCellBytes().slice();
+      renderSandbox(e, targets, time);
+      const px = targets.base.frame, thick = new Float32Array(W * H), after = e.getCellBytes();
+      let hides = 0;
+      if (c.some((byte, o) => byte !== after[o])) touched++;
+      for (let i = 0; i < W * H; i++) {
+        if ([0, 1, 2, 3].every((v) => px[i * 4 + v] === clearAir[i * 4 + v])) continue;
+        if (c[i * 8] !== M.Empty && !vapor(c, i)) hides++;
+        else thick[i] = px[i * 4 + 3] / 255;
+      }
+      return { c, thick, hides, px: px.slice() };
+    };
+    const alone = (i, is) => ![i - 1, i + 1, i - W, i + W].some((n) => n >= 0 && n < W * H && Math.abs((n % W) - (i % W)) <= 1 && is(n));
+    let hidden = 0, dots = 0, vapors = 0, specks = 0, drawn = 0, heldStill = 0;
+    for (const seed of [1, 2, 3]) {
+      const e = createFallbackEngine(W, H, seed);
+      floorOf(e);
+      block(e, M.Wood, 70, 80, FLOOR - 4, FLOOR - 1);
+      for (let t = 0; t < 130; t++) {
+        if (t % 4 === 0) e.paint(75, FLOOR - 7, 1, M.Fire, BRUSH);
+        e.tick();
+        if (t < 70) continue;
+        const now = veil(e, t * 50);
+        hidden += now.hides;
+        for (let i = 0; i < W * H; i++) {
+          if (vapor(now.c, i)) { vapors++; if (alone(i, (n) => vapor(now.c, n))) dots++; }
+          if (now.thick[i]) { drawn++; if (alone(i, (n) => now.thick[n] > 0)) specks++; }
+        }
+        // Held on one tick, as when the game is paused, it holds still.
+        if (t === 100) { const later = veil(e, t * 50 + 700); for (let i = 0; i < W * H; i++) if (later.thick[i] !== now.thick[i]) heldStill++; }
+      }
+    }
+    const average = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+    const share = (part, whole) => Math.round((100 * part) / Math.max(1, whole));
+    // One steady column, a cell a row and a tick older each row up: what its drawing leans is the plume's own doing,
+    // where over a log it would be lost in which side the smoke happened to leave from.
+    const risen = (kind, tick, build) => {
+      const column = new Uint8Array(W * H * 8);
+      for (let y = 2; y < H; y++) { column[(y * W + 75) * 8] = kind; column[(y * W + 75) * 8 + 2] = H - 1 - y; }
+      build?.(column);
+      return veil({ width: () => W, height: () => H, tickCount: () => tick, getCellBytes: () => column }, 1000);
+    };
+    const leans = (tick, kind = M.Smoke) => {
+      const { thick } = risen(kind, tick);
+      return Array.from({ length: 35 }, (_, up) => { let weight = 0, to = 0; for (let x = 0; x < W; x++) { const here = thick[(up + 5) * W + x]; weight += here; to += here * (x - 75); } return to / Math.max(0.01, weight); });
+    };
+    const bends = [], rises = [], stays = [];
+    for (let tick = 500; tick < 560; tick++) {
+      const now = leans(tick), next = leans(tick + 1);
+      bends.push(Math.max(...now) - Math.min(...now));
+      for (let up = 1; up < now.length; up++) { rises.push(Math.abs(now[up] - next[up - 1])); stays.push(Math.abs(now[up] - next[up])); }
+    }
+    const bend = median(bends), carried = average(stays) > 0.05 ? Math.round(100 * (1 - average(rises) / average(stays))) : 0;
+    const steamy = leans(500, M.Steam), steamBend = Math.max(...steamy) - Math.min(...steamy);
+    const [white, grey] = [M.Steam, M.Smoke].map((kind) => { const { px } = risen(kind, 500), at = ((H - 6) * W + 75) * 4; return lum([px[at], px[at + 1], px[at + 2]]); });
+    note(`\nSmoke off a campfire: ${share(dots, vapors)}% of its cells touch no other, ${(100 * specks / Math.max(1, drawn)).toFixed(1)}% of what is drawn does not; a steady column of it bends across ${bend.toFixed(1)} cells, and a bend is ${average(rises).toFixed(2)} from itself a row up a tick later, ${average(stays).toFixed(2)} from the same row`);
+    if (vapors < 5000 || drawn < 20000) failures.push(`smoke: too little seen to judge (${vapors} cells, ${drawn} drawn)`);
+    if (hidden) failures.push(`smoke: ${hidden} cells of something else were drawn over. Vapour is air, and hides nothing on the board.`);
+    if (heldStill) failures.push(`smoke: ${heldStill} cells of it moved while the game was held on one tick`);
+    assertFloor("smoke is no dotted column (10 less the % drawn that touches no other)", 8, Math.round(10 - (100 * specks) / Math.max(1, drawn)), "A third of its cells touch no other, so drawn as cells it is dots.");
+    assertFloor("a steady column of smoke bends as it climbs (tenths of a cell across)", 40, Math.round(bend * 10), "A straight column is what the owner did not pick.");
+    assertFloor("steam bends too (tenths of a cell across)", 40, Math.round(steamBend * 10), "Both are the same air.");
+    assertFloor("steam is whiter than smoke (brightness)", 60, Math.round(white - grey), "A kettle and a bonfire have to be told apart by what comes off them.");
+    assertFloor("a bend climbs with the smoke (% of its change that is climbing)", 40, carried, "A bend that stays put while the smoke runs through it is a bent pipe.");
+
+    // A shut room with walls one cell thick, and a flue beside it.
+    const shut = createFallbackEngine(W, H, 5);
+    floorOf(shut);
+    const wall = (x0, x1, y0, y1) => { for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) shut.paint(x, y, 0, M.Wall, 100); };
+    for (const [x0, x1, y0, y1] of [[20, 60, 30, 32], [20, 22, 30, FLOOR], [58, 60, 30, FLOOR], [90, 92, 30, FLOOR], [100, 102, 30, FLOOR]]) wall(x0, x1, y0, y1);
+    // A dab is a cell wider all round than it was asked for, so the walls are pared to one cell by hand.
+    const pared = shut.getCellBytes().slice(), keep = (x, y) => y >= FLOOR || (y === 31 && x >= 21 && x <= 59) || (y >= 31 && [21, 59, 91, 101].includes(x));
+    for (let i = 0; i < W * H; i++) if (pared[i * 8] === M.Wall && !keep(i % W, Math.floor(i / W))) pared.fill(0, i * 8, i * 8 + 8);
+    shut.loadCellBytes(pared);
+    let kept = 0, leaked = 0, cellsOut = 0;
+    for (let t = 0; t < 160; t++) {
+      if (t % 5 === 0) for (const x of [25, 40, 55, 96]) shut.paint(x, FLOOR - 4, 1, M.Fire, BRUSH);
+      shut.tick();
+      const now = veil(shut, t * 50);
+      for (let i = 0; i < W * H; i++) {
+        const x = i % W, y = Math.floor(i / W), within = (x > 21 && x < 59 && y > 31) || (x > 91 && x < 101) || (y < 31 && x > 76);
+        if (!within && vapor(now.c, i)) cellsOut++;
+        if (now.thick[i]) within ? kept++ : leaked++;
+      }
+    }
+    note(`  in a shut room and a flue ${kept} cells of it are drawn, and ${leaked} outside them`);
+    if (kept < 20000 || cellsOut) failures.push(`smoke: ${kept} cells drawn in the room and ${cellsOut} vapour cells out of it, so its walls prove nothing`);
+    if (leaked) failures.push(`smoke: ${leaked} cells of it came through a wall`);
+    // The steady column again, up a flue as tall as the board, where its lean would take it through the wall.
+    let faintestRow = 1;
+    for (let tick = 500; tick < 560; tick += 6) {
+      const { thick } = risen(M.Smoke, tick, (cells) => { for (let y = 0; y < H; y++) for (const x of [72, 78]) cells[(y * W + x) * 8] = M.Wall; });
+      for (let y = 15; y < 40; y++) faintestRow = Math.min(faintestRow, Math.max(...thick.slice(y * W + 73, y * W + 78)));
+    }
+    assertFloor("smoke is seen all the way up a flue (opacity of its faintest row, %)", 45, share(faintestRow, 1), "Leaning into the wall, a puff is hidden by it, and the chimney has gaps.");
+
+    // The whole board alight: the smoke has to leave the night in the picture.
+    const blaze = createFallbackEngine(W, H, 6), sky = [];
+    floorOf(blaze);
+    for (let x = 1; x < W; x += 2) for (let y = FLOOR - 22; y < FLOOR; y += 2) blaze.paint(x, y, 1, M.Wood, 100);
+    for (let x = 4; x < W; x += 6) blaze.paint(x, FLOOR - 26, 3, M.Fire, BRUSH);
+    let crowd = 0;
+    for (let t = 0; t < 110; t++) {
+      blaze.tick();
+      if (t < 60 || t % 5) continue;
+      const now = veil(blaze, t * 50);
+      crowd = Math.max(crowd, now.c.filter((_, o) => o % 8 === 0 && isVapor(now.c[o])).length / (W * H));
+      for (let i = 0; i < W * 40; i++) if (now.c[i * 8] === M.Empty || vapor(now.c, i)) sky.push(now.thick[i]);
+    }
+    const hides = share(average(sky), 1);
+    note(`  with the board alight, vapour in ${share(crowd, 1)}% of its cells hides ${hides}% of the sky above`);
+    if (crowd < 0.12) failures.push(`smoke: only ${share(crowd, 1)}% of the board was vapour with everything alight, too little to judge`);
+    assertFloor("a great fire leaves the night in the picture (50 less the % of sky hidden)", 0, 50 - hides, "Drawn in full it turns the top half of the board grey.");
+
+    // Steam under water is a bubble: a lone one, and one inside a cluster that no water touches.
+    const pond = new Uint8Array(W * H * 8), bubbles = [[40, 60], [80, 60], [81, 60], [82, 60], [81, 59], [81, 61]];
+    for (let y = 50; y < H; y++) for (let x = 0; x < W; x++) pond[(y * W + x) * 8] = M.Water;
+    for (const [x, y] of bubbles) { pond[(y * W + x) * 8] = M.Steam; pond[(y * W + x) * 8 + 2] = 20; }
+    const boiled = veil({ width: () => W, height: () => H, tickCount: () => 900, getCellBytes: () => pond }, 1000);
+    const at4 = (x, y) => [0, 1, 2, 3].map((v) => boiled.px[(y * W + x) * 4 + v]), beside = lum(at4(60, 60));
+    assertFloor("steam under water is a bright, solid bubble (brightness over the water, 0 if see-through)", 60,
+      Math.round(Math.min(...bubbles.map(([x, y]) => (at4(x, y)[3] === 255 ? lum(at4(x, y)) - beside : 0)))), "Drawn as air it is a hole in the pond with the night in it.");
+
+    if (touched) failures.push(`smoke: drawing changed the board's own cells on ${touched} frames`);
+
+    // A meteor's tail crosses the smoke it falls through: smoke is see-through, and a gap in the tail would show.
+    const fall = new Uint8Array(W * H * 8), tail = new Set();
+    for (const [y, kind] of [[40, M.Meteor], [39, M.Smoke], [37, M.Steam]]) { fall[(y * W + 75) * 8] = kind; fall[(y * W + 75) * 8 + 2] = 30; }
+    wakes.drawWake(fall, W, H, 75, 40, 0, (x, y) => tail.add(y));
+    if (![39, 38, 37, 36].every((y) => tail.has(y))) failures.push(`streaks: a meteor's tail through smoke covers rows ${[...tail].join(", ")} above a rock on 40, with a gap at the smoke`);
   }
 }
 

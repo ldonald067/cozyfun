@@ -65,3 +65,4 @@ One rule stands over all of them:
 | [0048](0048-water-finds-its-level.md) | 2026-12-30 | Water finds its level, and a spring's lake keeps its size |
 | [0049](0049-phone-tiles.md) | 2026-12-30 | On a phone, small tiles under a board that stays put |
 | [0050](0050-one-speed.md) | 2026-12-31 | One speed on every screen |
+| [0051](0051-curling-smoke.md) | 2026-12-31 | Smoke and steam curl |

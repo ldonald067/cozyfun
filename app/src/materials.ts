@@ -324,7 +324,6 @@ export const MATERIALS: MaterialDef[] = [
     identity: ["Wet rising vapor", "Condenses or frosts"],
     color: "#d3dade",
     palette: ["#b3bcc3", "#d2d9de", "#edf0f2", "#a2abb2"],
-    glow: "#c7d4dc",
     group: "heat",
     userSelectable: false
   },

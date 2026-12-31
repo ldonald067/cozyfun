@@ -7,17 +7,17 @@ The sandbox renders as a grid of cells, but the grid does not need to look flat.
 - Wash canvas: the painted night behind the board (`rendering/nightWash.ts`, the owner's B2, 2026-10-29), a still watercolour of deep blue, indigo and violet with dried tide lines and paper grain, painted at 4 px a cell with at least 16 cells of sky past each edge, and more when the frame leaves a wider margin (`washMarginFor`), so a snapped board's margin is sky too. Postcard, clip and visual QA draw the board's part of it under the base. Harnesses measure air against `washAt(x, y)`, the same pixels averaged per cell.
 - Base canvas: crisp pixel data for the simulation, always one pixel a cell (220x140), which every export, capture and audit reads. Open air is transparent in it; a lit or outlined air cell (ember sparks, a meteor's halo, stardust's twinkle, a head's outline) is a colour laid over the wash at an opacity.
 - Display canvas: what is shown instead of the base under the "smooth" fit — the base blown up nearest-neighbour to the next whole multiple, which the browser scales down to fill the tray. Where the board sits, and which of the two is shown, is `rendering/pixelFit.ts`: every cell must reach the screen at one size, and `npm run pixels:even` measures that on screen. Below 2x, where it keeps at least 90% of the board, the base is shown instead at a whole number of device pixels a cell, centred ("snap"); everywhere else the fit smooths.
-- Glow canvas: blurred additive-feeling light for fire, lava, ember, steam, stardust, meteor, moonwater, pollen, flowers, cosmic moss, and firework sparks. Four materials reach it only in a particular state — an attuned wellspring, a lit rocket grain, glass while the vitrify flash is still cooling (`age < 70`), and constellation-etched stone — so `hasGlow` is a predicate over `(kind, flags, energy, age)`, not a set membership test. New rock reaches it too, by `crustHeat`, which has to look at what is near the cell and so is asked apart.
+- Glow canvas: blurred additive-feeling light for fire, lava, ember, stardust, meteor, moonwater, pollen, flowers, cosmic moss, and firework sparks. Four materials reach it only in a particular state — an attuned wellspring, a lit rocket grain, glass while the vitrify flash is still cooling (`age < 70`), and constellation-etched stone — so `hasGlow` is a predicate over `(kind, flags, energy, age)`, not a set membership test. New rock reaches it too, by `crustHeat`, which has to look at what is near the cell and so is asked apart.
 - Motes canvas: full-screen room dust, separate from the simulation.
 
-Steam is deliberately the dimmest thing on the glow layer. It is lit *by* sources rather than being one, and an earlier shared floor had a kettle out-glowing the fire boiling it.
+Smoke and steam are not on the glow layer: they are lit *by* sources rather than being one, and an earlier shared floor had a kettle out-glowing the fire boiling it.
 
 ## Cell Rendering
 
 Each frame, `renderer.ts` asks `materialColor.ts` for a color per cell. That color is built in three stages:
 
 1. Palette lookup from `materials.ts`.
-2. Broad animation and state treatment, such as fire pulse, water shimmer, smoke fade, or seed sprout tint.
+2. Broad animation and state treatment, such as fire pulse, water shimmer, or seed sprout tint.
 3. Shape-language treatment in `shapeLanguage.ts`, such as ice facets or stone cracks.
 
 ## Shape Language
@@ -53,7 +53,7 @@ Broken faces, each a plane tilted to the light, cracks that run and show through
 
 ### Smoke and steam
 
-Edge-softened puff clusters with age fade. Smoke starts dense and sooty and pales as it ages, steam starts white and only thins, a soft billow rolls through both, and thin vapour fades into the wash behind it. Smoke carries dry soot cues, steam wet condensation and frost cues. A solid body of steam draws as a soft white cloud and a lone cell as a speck; steam forms bodies because the sim billows hot steam into puffs (`billow`, `FLAG_PUFF`), which no shading could do. `vaporColor`. Why: [0017](decisions/0017-steam-billows.md), [0027](decisions/0027-heat-one-scale.md).
+Drawn as air, not as cells, once every cell is down (`rendering/plume.ts`). Each cell of vapour is a soft puff that widens, thins and leans as it climbs; the lean is the breeze at the tick it was born, so a curl rises whole. Puffs add up into the open air round them in seven steps of opacity, are lit from the upper left and by the cast light, and stop at anything solid. Smoke starts dense and sooty and pales as it climbs, steam starts white and only thins. Over 4% of the board in vapour, all of it thins, so a great fire leaves the night showing. Smoke carries dry soot cues, steam wet condensation and frost cues, and hot steam still billows into bodies in the sim (`billow`, `FLAG_PUFF`). `colorForCell` answers for one cell of vapour on its own, which is what the audits ask. Why: [0051](decisions/0051-curling-smoke.md), [0017](decisions/0017-steam-billows.md), [0027](decisions/0027-heat-one-scale.md).
 
 ### Water and moonwater
 

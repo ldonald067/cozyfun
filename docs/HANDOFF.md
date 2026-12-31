@@ -3,22 +3,19 @@
 *Rewritten at each handoff, never appended to. Shipped work lives in `git log`, whose commit messages
 carry each batch's measurements. Written 2026-12-31.*
 
-**Nothing is half done.** The live game is `86d6b93` (one speed on every screen, 0050), pushed on the owner's word and
-checked on 2026-12-31: `deploy:verify`, and `test:browser` and `visual:qa` against the live game.
+**Smoke and steam that curl (0051) are built on `phone-note-row` and wait for the owner's "push it".** The live game is
+`86d6b93` (one speed on every screen, 0050), pushed on the owner's word and checked on 2026-12-31: `deploy:verify`, and
+`test:browser` and `visual:qa` against the live game.
 
 **These chats are about fixing the game, on the owner's word (2026-12-30).** The list below is in the order suggested to
-them; water, the cut-off discovery notes, the phone's tools (0049) and the game's speed (0050) are done and gone from
-it. Say in a line or two what each one looks like to a player, recommend the first, and ask. New looks and new effects
-wait until they bring them up.
+them; water, the cut-off discovery notes, the phone's tools (0049), the game's speed (0050) and smoke that rose in
+dots (0051) are done and gone from it. **What is left is small, so ask the owner what they have noticed.** Say in a line or
+two what each one looks like to a player, recommend the first, and ask. New looks and new effects wait until they bring
+them up.
 
 ## What to fix
 
 Every item was tried on the live game on 2026-12-30, except where it says otherwise.
-
-### 1. Smoke and steam rise as dotted columns
-
-Plain to see over any fire. The sim lets them out one cell at a time, so this is a sim change, as steam's
-puffs were (0017). It needs a moving mock first, by the recipe below.
 
 ### Left over from the water fix, and small
 
@@ -268,5 +265,6 @@ them. Each script's header gives its purpose and arguments. The long list, scrip
 - **The whole gate in parallel, about five minutes:** `.tmp/lavasplash/lanes.sh`.
 - **Breaking a rule on purpose:** `.tmp/halves/sab.mjs <name> [seeds] [id,id]`. Any `sab.py` that edits the real renderer
   leaves it broken after a hard kill: diff against the `*.keep.ts` beside it.
-- **Steam and smoke:** `.tmp/steam/` — `variant.mjs`, `scenes.mjs`, `film.mjs` + `sheet.py`, from the batch that made the puffs.
+- **Steam and smoke:** `.tmp/smoke/` — `film.mjs` (a game per folder, on the same scene, with its cost a frame), `rooms.mjs`,
+  `mist.mjs`, `boil.mjs`, `still.py`, and `sabotage.mjs`, which breaks a copy and never the real files. `.tmp/steam/` made 0017's puffs.
 - **Phone and desktop captures:** `npm run visual:qa` (15 seconds, needs a build) writes to `.tmp/visual-qa/`.

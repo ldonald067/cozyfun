@@ -1,6 +1,7 @@
 import { CELL_FLAG, GLOW_MATERIALS, MATERIAL, MATERIAL_BY_ID, POLLEN_PETAL, type MaterialId } from "../materials";
 import { clampColor, hexToRgb, mixRgb, type Rgb } from "./color";
 import { washAt } from "./nightWash";
+import { isVapor, vaporColor } from "./plume";
 import { airColor, applyShapeLanguage, FIREWORK_HUES, trailHeat, WELLSPRING_TINTS } from "./shapeLanguage";
 
 export function colorForCell(options: {
@@ -24,6 +25,8 @@ export function colorForCell(options: {
     const [r, g, b, a] = airColor(cells, width, height, x, y, time, behind);
     return mixRgb(behind, [r, g, b], a / 255);
   }
+
+  if (isVapor(kind)) return vaporColor(kind, age, energy, flags, options.backdrop ?? washAt(x, y));
 
   const material = MATERIAL_BY_ID.get(kind as MaterialId);
   if (!material) return [255, 0, 255];
@@ -60,13 +63,6 @@ export function colorForCell(options: {
     r = clampColor(r - sprout * 0.35);
   }
 
-  if (kind === MATERIAL.Smoke || kind === MATERIAL.Steam) {
-    const fade = Math.max(0.35, 1 - age / (kind === MATERIAL.Steam ? 180 : 220));
-    r = clampColor(r * fade + 9 * (1 - fade));
-    g = clampColor(g * fade + 14 * (1 - fade));
-    b = clampColor(b * fade + 20 * (1 - fade));
-  }
-
   return applyShapeLanguage({ kind, color: [r, g, b], variant, age, energy, flags, time, cells, width, height, x, y });
 }
 
@@ -90,9 +86,6 @@ export function glowIntensity(kind: number, energy: number, age: number, time: n
   if (kind === MATERIAL.Moss) return clampColor(46 + energy * 0.28 + pulse * 26);
   if (kind === MATERIAL.Pollen) return clampColor(30 + energy * 0.25 + pulse * 20);
   if (kind === MATERIAL.Spark) return clampColor(50 + energy * 0.6 + pulse * 45);
-  // Steam is lit BY sources, it is not one: a faint moonlit sheen that fades as the
-  // wisp ages, far below fire's floor so a kettle never outshines its own flame.
-  if (kind === MATERIAL.Steam) return clampColor(16 + energy * 0.06 + pulse * 8 - age * 0.2);
   // A wellspring's energy stores a material id, not a magnitude — steady rune light.
   if (kind === MATERIAL.Wellspring) return clampColor(56 + pulse * 30);
   if (kind === MATERIAL.Rocket) return clampColor(70 + energy * 0.35 + pulse * 40);

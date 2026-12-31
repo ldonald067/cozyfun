@@ -63,6 +63,9 @@ function burns(kind: number, energy: number, age: number) {
 function takes(kind: number, energy: number, age: number) {
   switch (kind) {
     case MATERIAL.Empty:
+    // Vapour is lit as it is drawn (plume.ts).
+    case MATERIAL.Smoke:
+    case MATERIAL.Steam:
     case MATERIAL.Fire:
     case MATERIAL.Lava:
     case MATERIAL.Meteor:
@@ -76,9 +79,8 @@ function takes(kind: number, energy: number, age: number) {
       return hasGlow(kind, 0, energy, age) ? 0 : 0.4;
     case MATERIAL.Moonwater:
       return 0.6;
-    // Living things and ice are told apart by hue more than by grain, and smoke and steam have no grain
-    // at all: in full firelight ice went beige, fungus red, smoke the brown of soil, and a wisp of steam
-    // the orange of a flame.
+    // Living things and ice are told apart by hue more than by grain: in full firelight ice went beige
+    // and fungus red.
     case MATERIAL.Moss:
     case MATERIAL.Fungus:
     case MATERIAL.Flower:
@@ -88,12 +90,8 @@ function takes(kind: number, energy: number, age: number) {
     // A log lit in full is the orange of a hot coal, and which of them is burning has to show.
     case MATERIAL.Wood:
       return 0.55;
-    case MATERIAL.Smoke:
-      return 0.5;
     case MATERIAL.Ice:
       return 0.4;
-    case MATERIAL.Steam:
-      return 0.25;
     case MATERIAL.Glass:
       return 0.55 * Math.min(1, age / GLASS_COOL);
     default:

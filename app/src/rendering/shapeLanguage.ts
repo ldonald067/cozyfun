@@ -200,7 +200,6 @@ export function applyShapeLanguage(context: ShapeContext): Rgb {
   else if (kind === MATERIAL.Rocket) out = rocketColor(context);
   else if (kind === MATERIAL.Spark) out = sparkColor(context);
   else if (kind === MATERIAL.Wellspring) out = wellspringColor(context);
-  else if (kind === MATERIAL.Smoke || kind === MATERIAL.Steam) out = vaporColor(context);
   else if (kind === MATERIAL.Seed) out = seedColor(context);
   else if (kind === MATERIAL.Stem) out = stemColor(context);
   else if (kind === MATERIAL.Flower) out = flowerColor(context);
@@ -241,10 +240,10 @@ function nearbyLight({ kind, cells, width, height, x, y }: ShapeContext, color: 
     return color;
   let out = color;
   if (hasNearbyKind(cells, width, height, x, y, HOT_LIGHT_KINDS)) {
-    out = mixRgb(out, [255, 166, 82], kind === MATERIAL.Smoke || kind === MATERIAL.Steam ? 0.2 : 0.11);
+    out = mixRgb(out, [255, 166, 82], 0.11);
   }
   if (kind !== MATERIAL.Moonwater && hasNearbyKind(cells, width, height, x, y, COSMIC_LIGHT_KINDS)) {
-    const amount = kind === MATERIAL.Water || kind === MATERIAL.Ice ? 0.18 : kind === MATERIAL.Smoke || kind === MATERIAL.Steam ? 0.16 : 0.1;
+    const amount = kind === MATERIAL.Water || kind === MATERIAL.Ice ? 0.18 : 0.1;
     out = mixRgb(out, [150, 181, 255], amount);
   }
   if (kind === MATERIAL.Stone && hasNearbyKind(cells, width, height, x, y, COOL_LIQUID_KINDS)) {
@@ -902,29 +901,6 @@ function rocketColor({ color, variant, energy, time, x, y }: ShapeContext) {
   let out = mixRgb(color, [58, 18, 22], (hash & 3) * 0.09);
   if (hash % 6 === 0) out = mixRgb(out, [232, 220, 210], 0.55);
   return out;
-}
-
-function vaporColor({ kind, variant, age, time, cells, width, height, x, y }: ShapeContext) {
-  const hash = hashCell(x, y, variant);
-  const sameNeighbors = cardinalNeighborCount(cells, width, height, x, y, kind);
-  const edge = sameNeighbors < 3;
-  const fade = Math.max(0, 1 - age / (kind === MATERIAL.Steam ? 155 : 210));
-  const hotContact = contactInfo(cells, width, height, x, y, HOT_LIGHT_KINDS);
-  const cosmicContact = contactInfo(cells, width, height, x, y, COSMIC_LIGHT_KINDS);
-  const warm = hotContact.count > 0;
-  const cosmic = cosmicContact.count > 0;
-
-  const steam = kind === MATERIAL.Steam;
-  // Young smoke is dense and sooty and pales as it rises; steam starts white and only thins. A soft
-  // billow rolls up through either, in place of a fixed speckle that never moved.
-  const billow = Math.sin(y * 0.6 + x * 0.3 + time * 0.0025 + (hash & 3) * 0.4);
-  let out: Rgb = steam ? [226, 234, 238] : mixRgb([66, 62, 60], [134, 136, 140], 1 - fade);
-  out = mixRgb(out, steam ? [255, 255, 255] : [168, 170, 172], Math.max(0, billow) * 0.2);
-  if (edge) out = mixRgb(out, steam ? [188, 208, 220] : [54, 52, 54], 0.3);
-  if (warm) out = mixRgb(out, [255, 183, 116], steam ? (hotContact.bottom ? 0.24 : 0.18) : 0.1);
-  if (cosmic) out = mixRgb(out, [178, 186, 255], steam ? (cosmicContact.bottom ? 0.28 : 0.22) : 0.12);
-  // Thin vapour is see-through: it fades into the sky behind it, not into a flat dark.
-  return mixRgb(washAt(x, y), out, steam ? 0.58 + fade * 0.38 : 0.5 + fade * 0.42);
 }
 
 // A seed is drawn as the seed of the flower it will grow into. That reads state, it does not
